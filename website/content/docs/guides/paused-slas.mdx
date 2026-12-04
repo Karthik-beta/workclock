@@ -1,0 +1,200 @@
+---
+title: Paused SLAs
+description: Stop an SLA clock while a ticket waits on the customer and restart it later, by summing between over the running stretches and adding the rest.
+---
+
+Many support desks stop a ticket's SLA clock while they wait on the customer, and restart it when the customer replies. workclock has no clock object to pause, because a schedule has no state, but the two operations it has are enough: `between` for the working time used while the clock ran, and `add` for the due time once it runs again. This guide shows the pattern in Rust, Python and JavaScript.
+
+## The pattern
+
+Keep the moments the clock stopped and started next to the ticket, then:
+
+1. Sum `between` over each stretch when the clock ran: from opening to the first pause, and from each resume to the next pause.
+2. If the clock is paused now, there is no due time yet: the ticket waits on the customer, and an invented date would mislead.
+3. Otherwise, `add` the SLA minus the time used before the last resume to the moment of that resume. The result is the due time, and stays the same while the clock keeps running.
+
+## The scenario
+
+The London support desk from the README works 09:00–17:00 on weekdays with a lunch hour, and is closed on 25 and 28 December 2026. A ticket opened at 16:30 on Thursday 24 December has an 8-hour SLA. At 11:00 on Tuesday 29 December the desk asks the customer a question, and the customer replies at 15:00, so the clock stops for four hours.
+
+- Before the pause the clock ran for 2 hours 30 minutes: 30 minutes on Thursday and 2 hours on Tuesday morning.
+- 5 hours 30 minutes are left when the clock restarts at 15:00 on Tuesday: 2 hours that afternoon, 3 hours on Wednesday morning and 30 minutes after lunch. The ticket is due at 13:30 on Wednesday 30 December, four hours later than without the pause.
+- At 16:00 on Tuesday the ticket has used 3 hours 30 minutes.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use jiff::{SignedDuration, Timestamp, Zoned};
+use workclock::{Break, Error, Holidays, Schedule, Weekdays, WorkDay};
+
+/// A pause: when the clock stopped, and when it started again, if it has.
+type Pause = (Timestamp, Option<Timestamp>);
+
+/// The working time used by `now`, and the due time unless the clock is paused.
+fn sla_status(
+    support: &Schedule,
+    opened: Timestamp,
+    sla: SignedDuration,
+    pauses: &[Pause],
+    now: Timestamp,
+) -> Result<(SignedDuration, Option<Timestamp>), Error> {
+    let mut used = SignedDuration::ZERO;
+    let mut running_since = opened;
+    for &(paused, resumed) in pauses {
+        if paused >= now {
+            break;
+        }
+        used += support.between(running_since, paused);
+        match resumed {
+            Some(resumed) if resumed <= now => running_since = resumed,
+            _ => return Ok((used, None)), // paused now: no due time yet
+        }
+    }
+    let due = support.add(running_since, sla - used)?;
+    Ok((used + support.between(running_since, now), Some(due)))
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let support = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Break::new(time(12, 0, 0, 0), time(13, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
+        .build()?;
+
+    let at = |s: &str| s.parse::<Zoned>().map(|z| z.timestamp());
+    let opened = at("2026-12-24T16:30[Europe/London]")?;
+    let asked = at("2026-12-29T11:00[Europe/London]")?;
+    let replied = at("2026-12-29T15:00[Europe/London]")?;
+    let now = at("2026-12-29T16:00[Europe/London]")?;
+    let sla = SignedDuration::from_hours(8);
+
+    let (used, due) = sla_status(&support, opened, sla, &[(asked, Some(replied))], now)?;
+    assert_eq!(used, SignedDuration::from_mins(210));
+    assert_eq!(due.map(|t| t.to_string()), Some("2026-12-30T13:30:00Z".into()));
+
+    // Still waiting on the customer at 16:00: no due time.
+    let (used, due) = sla_status(&support, opened, sla, &[(asked, None)], now)?;
+    assert_eq!((used, due), (SignedDuration::from_mins(150), None));
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+
+
+def sla_status(
+    opened: datetime,
+    sla: timedelta,
+    pauses: list[tuple[datetime, datetime | None]],
+    now: datetime,
+) -> tuple[timedelta, datetime | None]:
+    """Return the working time used by `now`, and the due time unless paused."""
+    used = timedelta()
+    running_since = opened
+    for paused, resumed in pauses:
+        if paused >= now:
+            break
+        used += support.between(running_since, paused)
+        if resumed is None or resumed > now:
+            return used, None  # paused now: no due time yet
+        running_since = resumed
+    due = support.add(running_since, sla - used)
+    return used + support.between(running_since, now), due
+
+
+opened = datetime(2026, 12, 24, 16, 30, tzinfo=london)
+asked = datetime(2026, 12, 29, 11, tzinfo=london)
+replied = datetime(2026, 12, 29, 15, tzinfo=london)
+now = datetime(2026, 12, 29, 16, tzinfo=london)
+sla = timedelta(hours=8)
+
+sla_status(opened, sla, [(asked, replied)], now)
+# (3:30:00, 2026-12-30 13:30, London time)
+sla_status(opened, sla, [(asked, None)], now)
+# (2:30:00, None): still waiting on the customer
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+
+/**
+ * The working time used by `now` in milliseconds, and the due time unless the
+ * clock is paused. Each pause is `[paused, resumed]`, with `resumed` null
+ * while the clock is still stopped.
+ */
+function slaStatus(opened, slaMs, pauses, now) {
+  const at = (t) => new Date(t).getTime();
+  let used = 0;
+  let runningSince = opened;
+  for (const [paused, resumed] of pauses) {
+    if (at(paused) >= at(now)) break;
+    used += support.between(runningSince, paused);
+    if (resumed === null || at(resumed) > at(now)) {
+      return { used, due: null }; // paused now: no due time yet
+    }
+    runningSince = resumed;
+  }
+  const due = support.add(runningSince, slaMs - used);
+  return { used: used + support.between(runningSince, now), due };
+}
+
+const opened = "2026-12-24T16:30:00Z";
+const pause = ["2026-12-29T11:00:00Z", "2026-12-29T15:00:00Z"];
+const now = "2026-12-29T16:00:00Z";
+
+slaStatus(opened, 8 * 3_600_000, [pause], now);
+// { used: 12600000, due: Date 2026-12-30T13:30:00.000Z }
+slaStatus(opened, 8 * 3_600_000, [[pause[0], null]], now);
+// { used: 9000000, due: null }
+```
+
+</Tab>
+</Tabs>
+
+London's offset from UTC is zero in December, so the UTC instants in the JavaScript tab are also London wall-clock times.
+
+## Notes
+
+- **Pauses outside working hours** cost nothing: `between` counts only working time, so a pause from Friday evening to Monday morning changes neither the time used nor the due time.
+- **The due time stays put** while the clock runs, because it only depends on the time used before the last resume. Recompute it when the clock stops or starts, not on every request.
+- **Keep the pauses in order**, each starting after the previous one ended. The helper does not merge overlapping pauses.
+- **Escalation thresholds**, such as a warning at 75% of the SLA, are the same calculation with `0.75 × sla` in place of `sla`.
+
+## See also
+
+- [Support SLAs](/docs/guides/support-slas/): the same ticket without a pause.
+- [Adding time](/docs/concepts/adding-time/) and [Measuring time](/docs/concepts/measuring-time/): `add` and `between` in detail.
+- [Issue #161](https://github.com/Karthik-beta/workclock/issues/161): why pausable clocks are a pattern on top of workclock rather than part of it.

@@ -1,0 +1,130 @@
+---
+title: Holiday calendars
+description: Fill a Holidays rule from python-holidays in Python, date-holidays in JavaScript or your own list in Rust, and keep the search bound in mind.
+---
+
+workclock ships no holiday data: keeping every country's holidays correct, year after year, is a project of its own. A `Holidays` rule takes plain dates instead, so any source works. This guide fills one from a maintained holiday library in Python and JavaScript, and from your own list in Rust.
+
+## What to load
+
+- **Public holidays only**, as the business observes them. Libraries also list observances and optional days; filter them out.
+- **Substitute days.** When a holiday falls on a weekend, many countries give the next weekday off. In England, Boxing Day 2026 is a Saturday, so Monday 28 December is a bank holiday. Both libraries below include these days.
+- **A few years at a time.** Each holiday date adds seven days to the search bound of `add`, `sub`, `next_period` and `previous_period`, so a list of decades makes a search that finds no working time take longer to give up. Load the years your instants fall in, and rebuild the schedule each year.
+
+## England and Wales, 2026 and 2027
+
+The London support desk works 09:00–17:00 on weekdays with a lunch hour, and closes on the bank holidays of England and Wales. Each tab builds the schedule for 2026 and 2027, then finds when a ticket opened at 16:30 on Christmas Eve with an 8-hour SLA is due: 09:30 on Wednesday 30 December, after Christmas Day, the weekend and the substitute Boxing Day holiday.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+Rust has no holiday library that workclock recommends, so read the dates from wherever your service keeps them, such as a configuration file:
+
+```rust
+use jiff::civil::{time, Date};
+use jiff::{SignedDuration, Zoned};
+use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
+
+// Bank holidays in England and Wales, as kept in the service's configuration.
+const BANK_HOLIDAYS: &str = "
+    2026-01-01 2026-04-03 2026-04-06 2026-05-04 2026-05-25 2026-08-31
+    2026-12-25 2026-12-28
+    2027-01-01 2027-03-26 2027-03-29 2027-05-03 2027-05-31 2027-08-30
+    2027-12-27 2027-12-28
+";
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dates = BANK_HOLIDAYS
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<Result<Vec<Date>, _>>()?;
+    let days = Weekdays::MON_TO_FRI;
+    let support = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Break::new(time(12, 0, 0, 0), time(13, 0, 0, 0), days))
+        .rule(Holidays::new(dates))
+        .build()?;
+
+    let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+    let due = support.add(&opened, SignedDuration::from_hours(8))?;
+    assert_eq!(due.to_string(), "2026-12-30T09:30:00Z");
+    Ok(())
+}
+```
+
+Boxing Day 2026 and Christmas Day and Boxing Day 2027 fall on weekends, so the list holds only their substitute days.
+
+</Tab>
+<Tab value="Python">
+
+[python-holidays](https://github.com/vacanza/holidays) covers most countries and their subdivisions. `workclock.Holidays` takes one of its objects directly, and reads the years the object holds when the schedule is built, so pass `years=`:
+
+```python
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+
+import holidays
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+england = holidays.country_holidays("GB", subdiv="ENG", years=range(2026, 2028))
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Break(time(12), time(13)),
+        Holidays(england),
+    ],
+    time_zone=london,
+)
+
+opened = datetime(2026, 12, 24, 16, 30, tzinfo=london)
+support.add(opened, hours=8)  # 2026-12-30 09:30, London time
+```
+
+python-holidays lists Boxing Day on Saturday 26 December as well as the substitute day on Monday 28 December; the weekend date changes nothing, because nobody works then.
+
+</Tab>
+<Tab value="JavaScript">
+
+[date-holidays](https://github.com/commenthol/date-holidays) covers most countries and their regions. Keep the `public` holidays and pass their dates:
+
+```js
+import Holidays from "date-holidays";
+import { Schedule } from "workclock";
+
+const england = new Holidays("GB", "ENG");
+const dates = [2026, 2027].flatMap((year) =>
+  england
+    .getHolidays(year)
+    .filter((holiday) => holiday.type === "public")
+    .map((holiday) => holiday.date.slice(0, 10)), // "2026-12-25 00:00:00" to "2026-12-25"
+);
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates },
+  ],
+});
+
+support.add("2026-12-24T16:30:00Z", 8 * 3_600_000); // Date 2026-12-30T09:30:00.000Z
+```
+
+</Tab>
+</Tabs>
+
+## Regional and company days
+
+- **Regions.** Pass the subdivision, such as `subdiv="SCT"` for Scotland in python-holidays or `new Holidays("GB", "SCT")` in date-holidays, and build one schedule per region.
+- **Company days**, such as an office closure between Christmas and New Year, are another `Holidays` rule. Holidays from several rules add up.
+- **Half days**, such as closing at 13:00 on Christmas Eve, are a [`SpecialDay`](/docs/concepts/rules/#specialday), not a holiday.
+- **Holidays in another zone.** A `Holidays` rule takes its own time zone, for a team that follows another country's holidays ([Rules](/docs/concepts/rules/)).
+
+## See also
+
+- [Rules: Holidays](/docs/concepts/rules/#holidays): how a holiday removes working time, including overnight shifts.
+- [Errors](/docs/concepts/errors/): the search bound, and why each holiday date extends it.
+- [FAQ: Does workclock include holiday data?](/docs/faq/#holiday-data)

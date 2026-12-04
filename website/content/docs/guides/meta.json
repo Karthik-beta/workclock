@@ -4,6 +4,8 @@
     "payroll-and-overtime",
     "overnight-shifts",
     "delivery-etas",
+    "paused-slas",
+    "holiday-calendars",
     "batch-operations",
     "migrating-from-businesstimedelta"
   ]
