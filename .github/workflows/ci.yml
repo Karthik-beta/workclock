@@ -316,6 +316,42 @@ jobs:
           source .venv/bin/activate 2>/dev/null || source .venv/Scripts/activate
           test "$(python -c 'import workclock; print(workclock.__version__)')" = "$expected"
 
+  # The free-threaded build of CPython: the test suite on a version-specific
+  # build, then the abi3t wheel the release publishes (ADR 0013), imported
+  # into fresh free-threaded and GIL environments.
+  python-free-threaded:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.15t"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - run: uv sync --locked
+      - run: uv run pytest
+      - name: Build the abi3t wheel and import it
+        run: |
+          uv python install 3.15
+          uvx --from 'maturin>=1.15,<2' maturin build --release --locked --features abi3t \
+            --interpreter "$(uv python find 3.15)" --out "$RUNNER_TEMP/abi3t"
+          ls "$RUNNER_TEMP"/abi3t/*-cp315-abi3.abi3t-*.whl
+          cd "$RUNNER_TEMP"
+          for python in 3.15t 3.15; do
+            uv venv --python "$python" "venv-$python"
+            uv pip install --python "venv-$python" --no-index --find-links abi3t workclock
+            uv run --no-project --python "venv-$python" python -c 'import sys, workclock; print(sys.version, workclock._workclock.__file__)'
+          done
+          uv run --no-project --python venv-3.15t python -c 'import sys, workclock; assert not sys._is_gil_enabled()'
+
   wasm:
     strategy:
       fail-fast: false
@@ -461,7 +497,7 @@ jobs:
   # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, deny, python-lint, python-test, wasm, website, commits, workflows]
+    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, deny, python-lint, python-test, python-free-threaded, wasm, website, commits, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
