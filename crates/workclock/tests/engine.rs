@@ -26,6 +26,10 @@ fn run(spec: &ScheduleSpec, op: &Op) -> Result<Outcome, workclock::Error> {
         }
         Op::NextPeriod { t } => Outcome::Period(schedule.next_period(instant(t))?),
         Op::PreviousPeriod { t } => Outcome::Period(schedule.previous_period(instant(t))?),
+        Op::IsWorking { t } => Outcome::Working(schedule.is_working(instant(t))),
+        Op::Periods { a, b } => {
+            Outcome::Periods(schedule.periods(instant(a), instant(b)).collect())
+        }
         Op::Build => Outcome::Built,
     })
 }

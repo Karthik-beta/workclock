@@ -6,8 +6,10 @@ from support.fixture import (
     Between,
     Build,
     Case,
+    IsWorking,
     NextPeriod,
     Op,
+    Periods,
     PreviousPeriod,
     RuleSpec,
     ScheduleSpec,
@@ -21,7 +23,15 @@ FIXTURE = load()
 # E4 walks ten years minute by minute, and P19-P21 a year of working time.
 SLOW = {"E4", "P19", "P20", "P21"}
 
-Outcome = timedelta | datetime | tuple[datetime, datetime] | str | None
+Outcome = (
+    timedelta
+    | datetime
+    | tuple[datetime, datetime]
+    | bool
+    | list[tuple[datetime, datetime]]
+    | str
+    | None
+)
 
 
 def run(spec: ScheduleSpec, op: Op) -> Outcome:
@@ -37,6 +47,10 @@ def run(spec: ScheduleSpec, op: Op) -> Outcome:
             return oracle.next_period(op.t)
         if isinstance(op, PreviousPeriod):
             return oracle.previous_period(op.t)
+        if isinstance(op, IsWorking):
+            return oracle.is_working(op.t)
+        if isinstance(op, Periods):
+            return oracle.periods(op.a, op.b)
         assert isinstance(op, Build)
         return None
     except OracleError as e:

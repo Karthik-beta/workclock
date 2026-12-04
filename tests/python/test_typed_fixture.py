@@ -8,8 +8,10 @@ from support.fixture import (
     Between,
     Build,
     Case,
+    IsWorking,
     NextPeriod,
     Op,
+    Periods,
     PreviousPeriod,
     ScheduleSpec,
     Sub,
@@ -23,7 +25,15 @@ FIXTURE = load()
 
 def run(
     spec: ScheduleSpec, op: Op
-) -> timedelta | datetime | tuple[datetime, datetime] | str | None:
+) -> (
+    timedelta
+    | datetime
+    | tuple[datetime, datetime]
+    | bool
+    | list[tuple[datetime, datetime]]
+    | str
+    | None
+):
     try:
         schedule = build(spec)
         if isinstance(op, Between):
@@ -36,6 +46,10 @@ def run(
             return schedule.next_period(op.t)
         if isinstance(op, PreviousPeriod):
             return schedule.previous_period(op.t)
+        if isinstance(op, IsWorking):
+            return schedule.is_working(op.t)
+        if isinstance(op, Periods):
+            return schedule.periods(op.a, op.b)
         assert isinstance(op, Build)
         return None
     except WorkclockError as e:

@@ -93,13 +93,32 @@ class PreviousPeriod:
 
 
 @dataclass(frozen=True)
+class IsWorking:
+    t: datetime
+
+
+@dataclass(frozen=True)
+class Periods:
+    a: datetime
+    b: datetime
+
+
+@dataclass(frozen=True)
 class Build:
     pass
 
 
-Op = Between | Add | Sub | NextPeriod | PreviousPeriod | Build
-# A `between` result, an `add`/`sub` result, a period, or the kind of error.
-Expect = timedelta | datetime | tuple[datetime, datetime] | str
+Op = Between | Add | Sub | NextPeriod | PreviousPeriod | IsWorking | Periods | Build
+# A `between` result, an `add`/`sub` result, a period, an `is_working` result,
+# a list of periods, or the kind of error.
+Expect = (
+    timedelta
+    | datetime
+    | tuple[datetime, datetime]
+    | bool
+    | list[tuple[datetime, datetime]]
+    | str
+)
 
 
 @dataclass(frozen=True)
@@ -131,6 +150,10 @@ def _op(case: dict[str, Any]) -> Op:
         return NextPeriod(instant(case["t"]))
     if case["op"] == "previous_period":
         return PreviousPeriod(instant(case["t"]))
+    if case["op"] == "is_working":
+        return IsWorking(instant(case["t"]))
+    if case["op"] == "periods":
+        return Periods(instant(case["a"]), instant(case["b"]))
     assert case["op"] == "build", case["op"]
     return Build()
 
@@ -143,6 +166,10 @@ def _expect(expect: dict[str, Any]) -> Expect:
     if "period" in expect:
         start, end = expect["period"]
         return instant(start), instant(end)
+    if "working" in expect:
+        return bool(expect["working"])
+    if "periods" in expect:
+        return [(instant(start), instant(end)) for start, end in expect["periods"]]
     return str(expect["error"])
 
 

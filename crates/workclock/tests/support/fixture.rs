@@ -36,6 +36,8 @@ pub enum Op {
     Sub { t: String, seconds: i64 },
     NextPeriod { t: String },
     PreviousPeriod { t: String },
+    IsWorking { t: String },
+    Periods { a: String, b: String },
     Build,
 }
 
@@ -45,6 +47,8 @@ pub enum Expect {
     Seconds(i64),
     Instant(String),
     Period([String; 2]),
+    Working(bool),
+    Periods(Vec<[String; 2]>),
     Error(String),
 }
 
@@ -54,6 +58,8 @@ pub enum Outcome {
     Seconds(i64),
     Instant(Timestamp),
     Period(Range<Timestamp>),
+    Working(bool),
+    Periods(Vec<Range<Timestamp>>),
     Built,
 }
 
@@ -64,6 +70,13 @@ impl Case {
             Expect::Seconds(s) => Ok(Outcome::Seconds(*s)),
             Expect::Instant(t) => Ok(Outcome::Instant(instant(t))),
             Expect::Period([start, end]) => Ok(Outcome::Period(instant(start)..instant(end))),
+            Expect::Working(w) => Ok(Outcome::Working(*w)),
+            Expect::Periods(periods) => Ok(Outcome::Periods(
+                periods
+                    .iter()
+                    .map(|[start, end]| instant(start)..instant(end))
+                    .collect(),
+            )),
             Expect::Error(e) => Err(e),
         }
     }

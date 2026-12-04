@@ -16,8 +16,15 @@ workclock answers two questions:
 - Which instant is reached after adding or subtracting an amount of working
   time?
 
-Not in 0.2.0: converting a duration into business days or weeks (upstream
+From 0.3.0 it also answers two questions that follow from the same working
+time: whether an instant is working time, and which periods of working time
+lie inside a range.
+
+Not in 0.3.0: counting business days, or converting a duration into business
+days or weeks (upstream
 [seppemans/businesstimedelta#3](https://github.com/seppemans/businesstimedelta/issues/3)).
+[ADR 0015](docs/adr/0015-business-days.md) proposes how business days will be
+defined, for 0.4.0.
 
 ## Model
 
@@ -306,6 +313,63 @@ otherwise run one day past it. P22's schedule builds because the break missed
 the shift while Sao Paulo kept summer time; since Brazil dropped it in 2019,
 the break covers the whole shift.
 
+### is_working(t)
+
+`is_working(t)` is true if `t` is working time, that is, if `t` lies in `W`.
+Because blocks are half-open, a period's start is working time and its end is
+not (W2, W3). It returns a boolean and never fails for an instant inside the
+supported range: `is_working` in Rust and Python, `isWorking` in JavaScript.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| W1 | 9–17 Mon–Fri | `is_working(Mon 10:00)` | true |
+| W2 | same | `is_working(Mon 09:00)` | true |
+| W3 | same | `is_working(Mon 17:00)` | false |
+| W4 | same | `is_working(Sat 10:00)` | false |
+| W5 | 9–17 Mon–Fri, break 12–13 | `is_working(Mon 12:30)` (inside the break) | false |
+| W6 | 22–06 Mon–Fri | `is_working(Tue 02:00)` (Monday's shift) | true |
+| W7 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `is_working(Wed 10:00)` | false |
+| W8 | 9–17 Mon–Fri, special day 10–14 on Sat 2026-01-10 | `is_working(Sat 11:00)` | true |
+
+For every `t`, `is_working(t)` is true exactly when `next_period(t)` starts at
+`t`.
+
+### periods(a, b)
+
+`periods(a, b)` returns the periods of working time inside `[a, b)`, in order,
+each clipped to `[a, b)`: the maximal blocks of `W ∩ [a, b)`.
+
+- A period that contains `a` starts at `a`, and one that contains the instant
+  just before `b` ends at `b` (R2).
+- Periods are maximal as in `next_period`: an overnight shift is one period
+  across midnight (R6), touching shifts form one period, and breaks and
+  holidays split periods (R5, R9).
+- `b <= a` returns no periods (R4, R10). There is no signed form.
+- There is no search bound and no cap on a period's length, because the range
+  bounds the work (R8). A range without working time returns no periods
+  rather than the no-working-time error (R3).
+- The sum of the periods' lengths is `between(a, b)` for `a <= b`.
+
+Rust returns an iterator of `Range<Timestamp>`, so a long range is produced
+lazily; Python returns a list of `(start, end)` tuples in the `tzinfo` of `a`,
+and JavaScript an array of `{ start, end }` `Date`s.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| R1 | 9–17 Mon–Fri | `periods(Mon 00:00, Wed 00:00)` | Mon 09:00–17:00, Tue 09:00–17:00 |
+| R2 | same | `periods(Mon 10:00, Tue 12:00)` | Mon 10:00–17:00, Tue 09:00–12:00 |
+| R3 | same | `periods(Sat 00:00, Mon 2026-01-12 00:00)` | none |
+| R4 | same | `periods(Mon 12:00, Mon 10:00)` | none |
+| R5 | 9–17 Mon–Fri, break 12–13 | `periods(Mon 00:00, Tue 00:00)` | Mon 09:00–12:00, Mon 13:00–17:00 |
+| R6 | 22–06 Mon–Fri | `periods(Mon 00:00, Wed 00:00)` | Mon 22:00–Tue 06:00, Tue 22:00–Wed 00:00 |
+| R7 | 00–00 Mon–Fri | `periods(Mon 00:00, Mon 2026-01-19 00:00)` | Mon 00:00–Sat 00:00, Mon 2026-01-12 00:00–Sat 2026-01-17 00:00 |
+| R8 | 00–00 Mon–Sun | `periods(Mon 00:00, Thu 2026-01-15 00:00)` | Mon 00:00–Thu 2026-01-15 00:00 |
+| R9 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `periods(Mon 00:00, Fri 00:00)` | Mon, Tue and Thu, each 09:00–17:00 |
+| R10 | 9–17 Mon–Fri | `periods(Mon 10:00, Mon 10:00)` | none |
+
+R8 runs across the engine's weekly chunks, which split the period internally
+and are joined again.
+
 ## Time zones and DST
 
 Rule times are wall-clock times in the rule's zone. Durations are elapsed real
@@ -580,4 +644,6 @@ crossing is cheap: a loop is only about 5% slower than `betweenMany` on
 | python-holidays objects | typed `Holidays`: only the years the object holds, and `ValueError` if it holds none; compat `HolidayRule`: every year from 1970 to 2100 first | Keeps "convert once at construction"; no per-date or per-year FFI. Rejecting an object with no years stops it from silently removing nothing. Compat fills in years because upstream code passes objects that fill them in on demand. |
 | Special day vs breaks and holidays | breaks and holidays still apply | Time off always wins, as for every other available rule, so a special day never depends on rules for its neighbouring dates. Working on a holiday is already written by leaving the date out of `Holidays` (ADR 0011). |
 | Special day vs WorkDay shifts | replaces the shifts that start on its dates | A shift belongs to the date it starts on, so the night shift that runs into a special date is kept. Replacing the whole calendar day would cut it in half (ADR 0011). |
-| Duration-to-business-days (upstream issue 3) | not in 0.2.0 | A formatting feature, not a correctness fix. |
+| Duration-to-business-days (upstream issue 3) | not in 0.3.0; business days proposed for 0.4.0 | A formatting feature, not a correctness fix. ADR 0015 defines a business day before any API is added. |
+| `periods(a, b)` for `b <= a` | no periods | A list of periods has no sign, and `W ∩ [a, b)` is empty (ADR 0012). |
+| Search bound in `periods` | none | The range bounds the work, and a range without working time is an answer, not an error (ADR 0012). |
