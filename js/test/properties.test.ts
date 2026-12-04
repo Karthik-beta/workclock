@@ -182,6 +182,33 @@ describe("the engine agrees with the oracle", () => {
   });
 });
 
+describe("the engine agrees with the oracle on the new queries", () => {
+  test("isWorking", () => {
+    fc.assert(
+      fc.property(spec, instant, (s, t) => {
+        const built = build(s);
+        if (built !== undefined) {
+          expect(built.engine.isWorking(new Date(t))).toBe(built.oracle.isWorking(t));
+        }
+      }),
+    );
+  });
+
+  test("periods", () => {
+    fc.assert(
+      fc.property(spec, instant, minutes(3 * 24 * 60), (s, a, d) => {
+        const built = build(s);
+        if (built !== undefined) {
+          const periods = built.engine
+            .periods(new Date(a), new Date(a + d))
+            .map(({ start, end }) => [start.getTime(), end.getTime()]);
+          expect(periods).toEqual(built.oracle.periods(a, a + d));
+        }
+      }),
+    );
+  });
+});
+
 describe("engine invariants", () => {
   test("between undoes add", () => {
     fc.assert(

@@ -139,6 +139,22 @@ export class Oracle {
     return x;
   }
 
+  /** The maximal runs of working minutes inside `[a, b)`. */
+  periods(a: number, b: number): Block[] {
+    const periods: Block[] = [];
+    for (let m = a; m < b; m += MINUTE) {
+      if (this.isWorking(m)) {
+        const last = periods.at(-1);
+        if (last !== undefined && last[1] === m) {
+          last[1] = m + MINUTE;
+        } else {
+          periods.push([m, m + MINUTE]);
+        }
+      }
+    }
+    return periods;
+  }
+
   nextPeriod(t: number): Block {
     let start = t;
     while (!this.isWorking(start)) {
