@@ -110,3 +110,27 @@ def test_previous_period_matches_oracle(spec: ScheduleSpec, t: datetime) -> None
     assert all(working_minutes(oracle, max(start, end - REACH), end))
     if end - start < REACH:
         assert not oracle.is_working(start - MINUTE)
+
+
+@given(spec=schedules, t=moments)
+def test_is_working_matches_oracle(spec: ScheduleSpec, t: datetime) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, oracle = pair
+    assert schedule.is_working(t) == oracle.is_working(t)
+
+
+@given(spec=schedules, a=moments, length=durations(72))
+def test_periods_match_oracle(
+    spec: ScheduleSpec, a: datetime, length: timedelta
+) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, oracle = pair
+    b = a + length
+    periods = schedule.periods(a, b)
+    assert periods == oracle.periods(a, b)
+    total = sum((end - start for start, end in periods), timedelta())
+    assert total == max(schedule.between(a, b), timedelta())

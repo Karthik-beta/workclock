@@ -176,6 +176,15 @@ impl Schedule {
         )
     }
 
+    fn is_working(&self, t: i64) -> PyResult<bool> {
+        engine(instant(t).map(|t| self.0.is_working(t)))
+    }
+
+    fn periods(&self, py: Python<'_>, a: i64, b: i64) -> PyResult<Vec<(i64, i64)>> {
+        let (a, b) = (engine(instant(a))?, engine(instant(b))?);
+        Ok(py.detach(|| self.0.periods(a, b).map(period).collect()))
+    }
+
     fn between_many(&self, py: Python<'_>, a: Vec<i64>, b: Vec<i64>) -> PyResult<Vec<i64>> {
         batch(py, a, b, |a, b| self.between_micros(a, b))
     }

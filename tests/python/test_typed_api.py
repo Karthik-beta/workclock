@@ -136,6 +136,9 @@ def test_instants_that_are_not_datetimes_are_type_errors(office: Schedule) -> No
         lambda: office.sub(text, hours=1),  # type: ignore[arg-type]
         lambda: office.next_period(text),  # type: ignore[arg-type]
         lambda: office.previous_period(text),  # type: ignore[arg-type]
+        lambda: office.is_working(text),  # type: ignore[arg-type]
+        lambda: office.periods(text, utc(5, 12)),  # type: ignore[arg-type]
+        lambda: office.periods(utc(5, 12), text),  # type: ignore[arg-type]
     ):
         with pytest.raises(TypeError, match="expected a datetime, got '2026"):
             call()
@@ -523,3 +526,50 @@ def test_periods(office: Schedule) -> None:
     assert office.previous_period(utc(5, 9)) == (utc(2, 13), utc(2, 17))
     london = datetime(2026, 1, 10, 10, tzinfo=ZoneInfo("Europe/London"))
     assert all(t.tzinfo is london.tzinfo for t in office.next_period(london))
+
+
+def test_is_working(office: Schedule, nights: Schedule) -> None:
+    # W2, W3, W5, W6
+    assert office.is_working(utc(5, 9))
+    assert not office.is_working(utc(5, 17))
+    assert not office.is_working(utc(5, 12, 30))
+    assert nights.is_working(utc(6, 2))
+    kolkata = datetime(2026, 1, 5, 14, 30, tzinfo=ZoneInfo("Asia/Kolkata"))
+    assert office.is_working(kolkata)  # 09:00 UTC
+    with pytest.raises(ValueError, match="naive"):
+        office.is_working(datetime(2026, 1, 5, 10))
+
+
+def test_periods_in_a_range(office: Schedule, nights: Schedule) -> None:
+    # R2, R4, R6
+    assert office.periods(utc(5, 10), utc(6, 12)) == [
+        (utc(5, 10), utc(5, 12)),
+        (utc(5, 13), utc(5, 17)),
+        (utc(6, 9), utc(6, 12)),
+    ]
+    assert office.periods(utc(5, 12), utc(5, 10)) == []
+    assert nights.periods(utc(5, 0), utc(7, 0)) == [
+        (utc(5, 22), utc(6, 6)),
+        (utc(6, 22), utc(7, 0)),
+    ]
+    london = ZoneInfo("Europe/London")
+    periods = office.periods(
+        datetime(2026, 1, 5, tzinfo=london), datetime(2026, 1, 6, tzinfo=UTC)
+    )
+    assert periods == [(utc(5, 9), utc(5, 12)), (utc(5, 13), utc(5, 17))]
+    assert all(t.tzinfo is london for period in periods for t in period)
+    with pytest.raises(ValueError, match="naive"):
+        office.periods(datetime(2026, 1, 5), utc(6, 0))
+
+
+def test_periods_never_fail_where_searches_do() -> None:
+    # The schedule of P22: no working time from 2019, so searches fail.
+    schedule = Schedule(
+        [
+            WorkDay(time(9), time(10), range(7), time_zone="Etc/GMT+3"),
+            Break(time(9), time(10), range(7), time_zone="America/Sao_Paulo"),
+        ]
+    )
+    start = datetime(2021, 1, 1, tzinfo=UTC)
+    assert not schedule.is_working(start)
+    assert schedule.periods(start, start + timedelta(days=800)) == []
