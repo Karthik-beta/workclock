@@ -247,4 +247,29 @@ proptest! {
         prop_assert!(oracle.is_working(period.start));
         prop_assert!(!oracle.is_working(period.start - MINUTE) || period.end.duration_since(period.start) >= YEAR);
     }
+
+    #[test]
+    fn is_working_matches_oracle(spec in schedule(), t in moment()) {
+        let Some((engine, oracle)) = both(&spec) else { return Ok(()) };
+        prop_assert_eq!(engine.is_working(t), oracle.is_working(t));
+    }
+
+    #[test]
+    fn periods_match_oracle(spec in schedule(), (a, b) in span(7)) {
+        let Some((engine, oracle)) = both(&spec) else { return Ok(()) };
+        prop_assert_eq!(engine.periods(a, b).collect::<Vec<_>>(), oracle.periods(a, b));
+    }
+
+    #[test]
+    fn periods_sum_to_between_over_long_ranges(spec in schedule(), (a, b) in span(400)) {
+        let Some(engine) = engine(&spec) else { return Ok(()) };
+        let periods: Vec<_> = engine.periods(a, b).collect();
+        let total: SignedDuration = periods.iter().map(|p| p.end.duration_since(p.start)).sum();
+        prop_assert_eq!(total, engine.between(a, b));
+        for pair in periods.windows(2) {
+            prop_assert!(pair[0].end < pair[1].start);
+            prop_assert!(!engine.is_working(pair[0].end));
+        }
+        prop_assert!(periods.iter().all(|p| a <= p.start && p.start < p.end && p.end <= b));
+    }
 }

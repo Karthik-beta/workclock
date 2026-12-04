@@ -337,6 +337,85 @@ impl Schedule {
             .ok_or(Error::OutOfRange)
     }
 
+    /// Returns whether `t` is working time.
+    ///
+    /// Periods are half-open, so a period's start is working time and its end
+    /// is not. `is_working(t)` is true exactly when
+    /// [`next_period`](Self::next_period) of `t` starts at `t`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::time;
+    /// use jiff::Timestamp;
+    /// use workclock::{Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// assert!(schedule.is_working("2026-01-05T09:00:00Z".parse::<Timestamp>()?));
+    /// assert!(!schedule.is_working("2026-01-05T17:00:00Z".parse::<Timestamp>()?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn is_working(&self, t: impl Into<Timestamp>) -> bool {
+        let t = t.into();
+        // No block contains the last representable instant, as no block can
+        // end after it.
+        t.checked_add(SignedDuration::from_nanos(1))
+            .is_ok_and(|next| !self.working_time(t, next).is_empty())
+    }
+
+    /// Returns the periods of working time inside `[a, b)`, in order, each
+    /// clipped to it.
+    ///
+    /// A period is a maximal stretch of working time, as in
+    /// [`next_period`](Self::next_period), so an overnight shift is one period
+    /// across midnight and breaks and holidays split periods. A period that
+    /// contains `a` starts at `a`, and one that runs past `b` ends at `b`.
+    /// There are no periods when `b` is at or before `a`.
+    ///
+    /// The periods are produced lazily, a week of the range at a time. Unlike
+    /// `next_period`, this never fails: the range bounds the search, so a
+    /// range without working time has no periods, and a period is never cut
+    /// at the search bound.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::time;
+    /// use jiff::Timestamp;
+    /// use workclock::{Break, Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .rule(Break::new(time(12, 0, 0, 0), time(13, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// let monday: Timestamp = "2026-01-05T00:00:00Z".parse()?;
+    /// let tuesday: Timestamp = "2026-01-06T00:00:00Z".parse()?;
+    /// let periods: Vec<String> = schedule
+    ///     .periods(monday, tuesday)
+    ///     .map(|p| format!("{}/{}", p.start, p.end))
+    ///     .collect();
+    /// assert_eq!(
+    ///     periods,
+    ///     [
+    ///         "2026-01-05T09:00:00Z/2026-01-05T12:00:00Z",
+    ///         "2026-01-05T13:00:00Z/2026-01-05T17:00:00Z",
+    ///     ]
+    /// );
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn periods(&self, a: impl Into<Timestamp>, b: impl Into<Timestamp>) -> Periods<'_> {
+        Periods {
+            schedule: self,
+            lo: a.into(),
+            end: b.into(),
+            blocks: Vec::new().into_iter(),
+            pending: None,
+        }
+    }
+
     /// `period`, ending no later than the search bound after its start.
     fn cap_after_start(&self, period: Block) -> Range<Timestamp> {
         let end = period.start.checked_add(self.search_limit);
@@ -486,6 +565,71 @@ impl Schedule {
         subtract(&on, &off)
     }
 }
+
+/// An iterator over the periods of working time in a range, returned by
+/// [`Schedule::periods`].
+///
+/// # Examples
+///
+/// ```
+/// use jiff::civil::time;
+/// use jiff::{SignedDuration, Timestamp};
+/// use workclock::{Schedule, Weekdays, WorkDay};
+///
+/// let schedule = Schedule::builder()
+///     .rule(WorkDay::new(time(22, 0, 0, 0), time(6, 0, 0, 0), Weekdays::MON_TO_FRI))
+///     .build()?;
+/// let monday: Timestamp = "2026-01-05T00:00:00Z".parse()?;
+/// let next_monday: Timestamp = "2026-01-12T00:00:00Z".parse()?;
+/// let shifts = schedule.periods(monday, next_monday);
+/// assert_eq!(shifts.count(), 5);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug)]
+pub struct Periods<'a> {
+    schedule: &'a Schedule,
+    /// Where the next chunk starts.
+    lo: Timestamp,
+    /// The end of the range.
+    end: Timestamp,
+    /// The blocks of the current chunk not yet looked at.
+    blocks: std::vec::IntoIter<Block>,
+    /// A period that the next block may still extend.
+    pending: Option<Block>,
+}
+
+impl Iterator for Periods<'_> {
+    type Item = Range<Timestamp>;
+
+    fn next(&mut self) -> Option<Range<Timestamp>> {
+        loop {
+            if let Some(block) = self.blocks.next() {
+                match &mut self.pending {
+                    // Chunks split periods at their edges; join the pieces.
+                    Some(period) if block.start == period.end => period.end = block.end,
+                    Some(period) => {
+                        let done = std::mem::replace(period, block);
+                        return Some(done.start..done.end);
+                    }
+                    None => self.pending = Some(block),
+                }
+                continue;
+            }
+            if self.lo >= self.end {
+                return self.pending.take().map(|period| period.start..period.end);
+            }
+            let hi = self
+                .lo
+                .checked_add(CHUNK)
+                .unwrap_or(Timestamp::MAX)
+                .min(self.end);
+            self.blocks = self.schedule.working_time(self.lo, hi).into_iter();
+            self.lo = hi;
+        }
+    }
+}
+
+impl std::iter::FusedIterator for Periods<'_> {}
 
 /// Builder for a [`Schedule`].
 ///
@@ -755,6 +899,37 @@ mod tests {
 
     fn at(s: &str) -> Timestamp {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn is_working_and_periods_reach_the_ends_of_jiff_range() {
+        let schedule = Schedule::builder()
+            .rule(WorkDay::new(
+                Time::midnight(),
+                Time::midnight(),
+                Weekdays::ALL,
+            ))
+            .build()
+            .unwrap();
+        assert!(schedule.is_working(Timestamp::MIN));
+        assert!(!schedule.is_working(Timestamp::MAX));
+        let month = SignedDuration::from_hours(30 * 24);
+        let last = Timestamp::MAX.checked_sub(month).unwrap();
+        let periods: Vec<_> = schedule.periods(last, Timestamp::MAX).collect();
+        assert_eq!(periods, [last..Timestamp::MAX]);
+        let first = Timestamp::MIN.checked_add(month).unwrap();
+        let periods: Vec<_> = schedule.periods(Timestamp::MIN, first).collect();
+        assert_eq!(periods, [Timestamp::MIN..first]);
+    }
+
+    #[test]
+    fn periods_is_empty_for_reversed_ranges_and_stays_exhausted() {
+        let schedule = Schedule::builder().rule(office()).build().unwrap();
+        let (mon, wed) = (at("2026-01-05T00:00:00Z"), at("2026-01-07T00:00:00Z"));
+        assert_eq!(schedule.periods(wed, mon).count(), 0);
+        let mut periods = schedule.periods(mon, wed);
+        assert_eq!(periods.by_ref().count(), 2);
+        assert_eq!(periods.next(), None);
     }
 
     #[test]
