@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `is_working(t)` tells whether an instant is working time: `Schedule::is_working`
+  in Rust, `Schedule.is_working` in Python and `isWorking` in JavaScript. A
+  period's start is working time and its end is not, and it never fails for an
+  instant in the supported range.
+- `periods(a, b)` lists the periods of working time in a range, in order and
+  clipped to it: a lazy `Periods` iterator in Rust, a list of `(start, end)`
+  tuples in Python and an array of `{ start, end }` in JavaScript. It never
+  searches past the range, so a range without working time returns no periods
+  rather than an error, and periods are not capped at the search bound.
+- JavaScript: `Temporal.Instant` and `Temporal.ZonedDateTime` are accepted
+  wherever an instant is, and `Temporal.Duration` wherever milliseconds are,
+  in single and batch methods. Native `Temporal` and polyfills both work.
+  Results are still `Date`s and numbers. A `Temporal.Duration` with years,
+  months, weeks or days throws `RangeError`.
+- Python: an `abi3t` wheel per platform, which free-threaded CPython 3.15 and
+  later loads, next to the `abi3` wheel for CPython 3.11 and later. CI runs the
+  test suite on free-threaded Python 3.15.
+- Documentation: guides to pausing an SLA clock and to filling `Holidays` from
+  python-holidays and date-holidays, and a section on pandas and polars
+  columns in the batch guide.
+- ADR 0015 proposes how business days will be defined, for 0.4.0.
+
+### Changed
+
+- JavaScript: the `TypeError` messages for an instant or a duration of the
+  wrong type now mention the Temporal types.
+
 ## [0.2.0] - 2026-11-15
 
 ### Added
