@@ -159,6 +159,19 @@ class Oracle:
             start -= MINUTE
         return start, end
 
+    def periods(self, a: datetime, b: datetime) -> list[Block]:
+        """The maximal runs of working minutes inside ``[a, b)``."""
+        periods: list[Block] = []
+        m, b = a.astimezone(UTC), b.astimezone(UTC)
+        while m < b:
+            if self.is_working(m):
+                if periods and periods[-1][1] == m:
+                    periods[-1] = (periods[-1][0], m + MINUTE)
+                else:
+                    periods.append((m, m + MINUTE))
+            m += MINUTE
+        return periods
+
     def _available(self, t: datetime) -> bool:
         """Workday shifts that do not start on a special date, and special days."""
         return any(r.contains(t) for r in self.workdays) or any(

@@ -539,6 +539,53 @@ class Schedule:
             start, end = self._schedule.previous_period(t)
         return _datetime(start, dt.tzinfo), _datetime(end, dt.tzinfo)
 
+    def is_working(self, dt: datetime) -> bool:
+        """Return whether ``dt`` is working time.
+
+        A period's start is working time and its end is not. Raises
+        `TypeError`, `ValueError` or `OutOfRangeError` for ``dt`` as described
+        on `Schedule`.
+
+        >>> from datetime import datetime, time, timezone
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> office.is_working(datetime(2026, 1, 5, 9, tzinfo=timezone.utc))
+        True
+        >>> office.is_working(datetime(2026, 1, 5, 17, tzinfo=timezone.utc))
+        False
+        """
+        t = _micros(dt)
+        with _engine_errors():
+            return self._schedule.is_working(t)
+
+    def periods(self, a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
+        """Return the working periods inside ``a`` to ``b``, in order.
+
+        Each period is a maximal stretch of working time, clipped to the
+        range and returned as ``(start, end)`` in the ``tzinfo`` of ``a``. A
+        period that contains ``a`` starts at ``a``, and one that runs past
+        ``b`` ends at ``b``. The list is empty if ``b`` is at or before ``a``,
+        or if the range holds no working time; unlike `next_period`, this
+        never searches past the range.
+
+        Raises `TypeError`, `ValueError` or `OutOfRangeError` for ``a`` or
+        ``b`` as described on `Schedule`.
+
+        >>> from datetime import datetime, time, timezone
+        >>> from workclock import Break, Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17)), Break(time(12), time(13))])
+        >>> monday = datetime(2026, 1, 5, tzinfo=timezone.utc)
+        >>> for start, end in office.periods(monday, monday.replace(day=6)):
+        ...     print(start.time(), end.time())
+        09:00:00 12:00:00
+        13:00:00 17:00:00
+        """
+        lo, hi = _micros(a), _micros(b)
+        with _engine_errors():
+            periods = self._schedule.periods(lo, hi)
+        tz = a.tzinfo
+        return [(_datetime(start, tz), _datetime(end, tz)) for start, end in periods]
+
     @overload
     def between_many(
         self, starts: Sequence[datetime], ends: Sequence[datetime]
