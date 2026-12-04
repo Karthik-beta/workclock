@@ -110,8 +110,8 @@ jobs:
         shell: bash
         run: |
           ls dist
-          test "$(ls dist/*-cp311-abi3-*.whl | wc -l)" -eq 1
-          test "$(ls dist/*-cp315-abi3.abi3t-*.whl | wc -l)" -eq 1
+          test "$(find dist -name '*-cp311-abi3-*.whl' | wc -l)" -eq 1
+          test "$(find dist -name '*-cp315-abi3.abi3t-*.whl' | wc -l)" -eq 1
       - if: matrix.manylinux != 'musllinux_1_2'
         shell: bash
         run: |
