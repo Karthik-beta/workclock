@@ -11,15 +11,15 @@ Every input is converted to an instant, an absolute point in time, before workcl
 |---|---|---|---|
 | Rust | `jiff::Timestamp` or `jiff::Zoned` | `jiff::SignedDuration` | Nanoseconds |
 | Python | Timezone-aware `datetime` | `timedelta`, or `hours=`, `minutes=` and `seconds=` keywords on `add` and `sub` | Microseconds |
-| JavaScript | `Date` or ISO 8601 string with a UTC offset | Number of milliseconds | Milliseconds |
+| JavaScript | `Date`, ISO 8601 string with a UTC offset, `Temporal.Instant` or `Temporal.ZonedDateTime` | Number of milliseconds or `Temporal.Duration` | Milliseconds |
 
 Results combine input instants, input durations and rule boundaries, and a rule boundary is a wall-clock time shifted by a whole-second UTC offset. So results are exact at each language's precision; nothing is rounded.
 
 Results come back as:
 
-- **Rust:** a `jiff::Timestamp` from `add`, `sub` and the period methods, and a `jiff::SignedDuration` from `between`.
-- **Python:** a `datetime` in the `tzinfo` of the datetime passed in, and a `timedelta` from `between`.
-- **JavaScript:** a `Date`, and a number of milliseconds from `between`.
+- **Rust:** a `jiff::Timestamp` from `add`, `sub` and the period methods, a `jiff::SignedDuration` from `between`, and a `bool` from `is_working`.
+- **Python:** a `datetime` in the `tzinfo` of the datetime passed in, a `timedelta` from `between`, and a `bool` from `is_working`.
+- **JavaScript:** a `Date`, a number of milliseconds from `between`, and a boolean from `isWorking`, whatever the input types.
 
 ## Instants in any zone
 
@@ -97,6 +97,30 @@ support.between(opened, now); // 9000000 ms
 </Tab>
 </Tabs>
 
+## Temporal in JavaScript
+
+From 0.3, JavaScript also takes `Temporal.Instant` and `Temporal.ZonedDateTime` wherever it takes an instant, and `Temporal.Duration` wherever it takes milliseconds, in the single and batch methods. Native `Temporal`, as in Node.js 26 and Chrome 144, and polyfills both work, because values are recognised by their `Symbol.toStringTag`. Results are still `Date`s and numbers ([ADR 0014](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0014-temporal-inputs-in-javascript.md)).
+
+A `Temporal.Duration` may use hours and smaller units. Years, months, weeks and days are rejected, because working time is elapsed time and a day of it has no fixed length: write `{ hours: 24 }`, not `{ days: 1 }`.
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+
+const opened = Temporal.ZonedDateTime.from("2026-12-24T16:30[Europe/London]");
+const due = support.add(opened, Temporal.Duration.from({ hours: 8 }));
+due; // Date 2026-12-30T09:30:00.000Z
+Temporal.Instant.fromEpochMilliseconds(due.getTime()); // back to Temporal
+```
+
 ## Time zones
 
 Time zones are IANA names, such as `Europe/London`. Python also accepts a `zoneinfo.ZoneInfo` (its `key`), a pytz zone (its `zone`) and `datetime.timezone.utc` for a schedule's or rule's `time_zone`, and converts them to names. Any other `tzinfo` there raises `TypeError`, because it carries no IANA name. A `datetime` passed as an instant can have any `tzinfo` that gives a UTC offset.
@@ -110,7 +134,7 @@ Instants run from `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00Z`, the range
 Inputs finer than a language's precision are rejected, not truncated:
 
 - **Python:** NumPy `datetime64` and `timedelta64` values with digits below a microsecond raise `ValueError`.
-- **JavaScript:** rule times and ISO 8601 strings with digits below a millisecond raise `RangeError`, and so do instants in a `Float64Array` that are not whole milliseconds. Durations must be whole milliseconds within ±`Number.MAX_SAFE_INTEGER`, or they raise `RangeError`. A duration that is not a number, such as a string or a `BigInt`, raises `TypeError` and is not converted.
+- **JavaScript:** rule times and ISO 8601 strings with digits below a millisecond raise `RangeError`, and so do instants in a `Float64Array` that are not whole milliseconds. Durations must be whole milliseconds within ±`Number.MAX_SAFE_INTEGER`, or they raise `RangeError`. A duration that is not a number or a `Temporal.Duration`, such as a string or a `BigInt`, raises `TypeError` and is not converted. Temporal instants and durations with digits below a millisecond raise `RangeError`, and so does a `Temporal.Duration` with years, months, weeks or days.
 
 Instants without a zone are rejected too, except in the compatibility layer and in NumPy arrays, which are read as UTC.
 

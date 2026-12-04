@@ -1,9 +1,9 @@
 ---
 title: Periods
-description: Find the stretch of working time at, after or before an instant, with next_period and previous_period.
+description: Find the stretch of working time at, after or before an instant with next_period and previous_period, check an instant with is_working, and list the periods in a range with periods.
 ---
 
-A period is a maximal stretch of working time, written `[start, end)`: it includes `start` but not `end`. `next_period` and `previous_period` return the period at, after or before an instant; JavaScript names them `nextPeriod` and `previousPeriod`. This page covers Rust, Python and JavaScript.
+A period is a maximal stretch of working time, written `[start, end)`: it includes `start` but not `end`. `next_period` and `previous_period` return the period at, after or before an instant; JavaScript names them `nextPeriod` and `previousPeriod`. From 0.3, `is_working` (`isWorking` in JavaScript) tells whether an instant is inside a period, and `periods` lists the periods in a range. This page covers Rust, Python and JavaScript.
 
 ## Which period is returned
 
@@ -122,9 +122,197 @@ previous.end; // Date 2026-12-24T17:00:00.000Z
 
 London's offset from UTC is zero in December, so the UTC instants in the Rust and JavaScript tabs are also London wall-clock times.
 
+## Is an instant working time?
+
+`is_working(t)` is true if `t` is inside a period. A period's start is working time and its end is not, so the desk is working at 09:00 and not at 17:00. It never searches, so it never fails for an instant in the supported range, whatever the schedule.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use jiff::Zoned;
+use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let support = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Break::new(time(12, 0, 0, 0), time(13, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
+        .build()?;
+
+    let at = |s: &str| s.parse::<Zoned>();
+    assert!(support.is_working(&at("2026-12-29T09:00[Europe/London]")?));
+    assert!(!support.is_working(&at("2026-12-29T12:30[Europe/London]")?)); // break
+    assert!(!support.is_working(&at("2026-12-29T17:00[Europe/London]")?)); // end
+    assert!(!support.is_working(&at("2026-12-28T11:00[Europe/London]")?)); // holiday
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+
+support.is_working(datetime(2026, 12, 29, 9, tzinfo=london))  # True
+support.is_working(datetime(2026, 12, 29, 12, 30, tzinfo=london))  # False, the break
+support.is_working(datetime(2026, 12, 29, 17, tzinfo=london))  # False, the end
+support.is_working(datetime(2026, 12, 28, 11, tzinfo=london))  # False, a holiday
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+
+support.isWorking("2026-12-29T09:00:00Z"); // true
+support.isWorking("2026-12-29T12:30:00Z"); // false, the break
+support.isWorking("2026-12-29T17:00:00Z"); // false, the end
+support.isWorking("2026-12-28T11:00:00Z"); // false, a holiday
+```
+
+</Tab>
+</Tabs>
+
+## Periods in a range
+
+`periods(a, b)` lists the periods inside `[a, b)`, in order, each clipped to the range: a period that contains `a` starts at `a`, and one that runs past `b` ends at `b`. Periods are maximal, as for `next_period`. The list is empty when `b` is at or before `a`, or when the range has no working time.
+
+`periods` never searches past the range. It never fails with the no-working-time error, and it does not cap a period at the search bound, so a round-the-clock schedule gives one period as long as the range (R8). The lengths of the periods add up to `between(a, b)`.
+
+| Language | Method | Returns |
+|---|---|---|
+| Rust | `workclock::Schedule::periods` | `workclock::Periods`, a lazy iterator of `std::ops::Range<jiff::Timestamp>` |
+| Python | `workclock.Schedule.periods` | A list of `(start, end)` tuples of `datetime`s in the `tzinfo` of `a` |
+| JavaScript | `Schedule.periods` | An array of `Period`s, `{ start, end }`, of two `Date`s |
+
+From 10:00 on Thursday 24 December to midnight before Wednesday 30 December, the desk has four periods: the rest of Thursday's morning, Thursday's afternoon, and both halves of Tuesday 29 December.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use jiff::Zoned;
+use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let support = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Break::new(time(12, 0, 0, 0), time(13, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
+        .build()?;
+
+    let from: Zoned = "2026-12-24T10:00[Europe/London]".parse()?;
+    let to: Zoned = "2026-12-30T00:00[Europe/London]".parse()?;
+    let periods: Vec<String> = support
+        .periods(&from, &to)
+        .map(|p| format!("{}/{}", p.start, p.end))
+        .collect();
+    assert_eq!(
+        periods,
+        [
+            "2026-12-24T10:00:00Z/2026-12-24T12:00:00Z",
+            "2026-12-24T13:00:00Z/2026-12-24T17:00:00Z",
+            "2026-12-29T09:00:00Z/2026-12-29T12:00:00Z",
+            "2026-12-29T13:00:00Z/2026-12-29T17:00:00Z",
+        ]
+    );
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+
+for start, end in support.periods(
+    datetime(2026, 12, 24, 10, tzinfo=london),
+    datetime(2026, 12, 30, tzinfo=london),
+):
+    print(start.strftime("%a %d %H:%M"), end.strftime("%H:%M"))
+# Thu 24 10:00 12:00
+# Thu 24 13:00 17:00
+# Tue 29 09:00 12:00
+# Tue 29 13:00 17:00
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+
+for (const { start, end } of support.periods("2026-12-24T10:00:00Z", "2026-12-30T00:00:00Z")) {
+  console.log(start.toISOString(), end.toISOString());
+}
+// 2026-12-24T10:00:00.000Z 2026-12-24T12:00:00.000Z
+// 2026-12-24T13:00:00.000Z 2026-12-24T17:00:00.000Z
+// 2026-12-29T09:00:00.000Z 2026-12-29T12:00:00.000Z
+// 2026-12-29T13:00:00.000Z 2026-12-29T17:00:00.000Z
+```
+
+</Tab>
+</Tabs>
+
+In Python and JavaScript the whole list is built at once, so a range of decades on a weekday schedule holds thousands of periods. Rust produces them one at a time.
+
 ## Long periods and errors
 
-Every search stops at the search bound: 366 days, plus seven days per holiday date and per distinct special date in the schedule.
+This section is about `next_period` and `previous_period`; `is_working` and `periods` never search. Every search stops at the search bound: 366 days, plus seven days per holiday date and per distinct special date in the schedule.
 
 - **Round-the-clock schedules.** A period is capped at the search bound. `next_period` returns at most the bound from the period's start, and `previous_period` at most the bound up to its end. Only schedules that work round the clock have periods that long (P19–P21).
 - **No working time.** `next_period` fails with the no-working-time error if no period starts within the search bound after `t`, and `previous_period` if none ends within the bound before `t` (P22, P23). That is `workclock::Error::NoWorkingTime` in Rust and `NoWorkingTimeError` in Python and JavaScript.
@@ -165,9 +353,32 @@ These are the period examples from [DESIGN.md](https://github.com/Karthik-beta/w
 
 In P20 and P21 each period would otherwise run one day past the bound. P22's schedule builds because the break missed the shift while São Paulo kept summer time; since Brazil dropped it in 2019, the break covers the whole shift.
 
+The examples for `is_working` and `periods` come from [DESIGN.md: is_working(t)](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#is_workingt) and [periods(a, b)](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#periodsa-b), and are in the same fixture:
+
+| ID | Schedule | Query | Result | Shows |
+|---|---|---|---|---|
+| W1 | 9–17 Mon–Fri | `is_working(Mon 10:00)` | true | Inside a period |
+| W2 | same | `is_working(Mon 09:00)` | true | A period's start is working time |
+| W3 | same | `is_working(Mon 17:00)` | false | A period's end is not |
+| W4 | same | `is_working(Sat 10:00)` | false | Outside working time |
+| W5 | 9–17 Mon–Fri, break 12–13 | `is_working(Mon 12:30)` | false | Inside a break |
+| W6 | 22–06 Mon–Fri | `is_working(Tue 02:00)` | true | Monday's overnight shift |
+| W7 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `is_working(Wed 10:00)` | false | On a holiday |
+| W8 | 9–17 Mon–Fri, special day 10–14 on Sat 2026-01-10 | `is_working(Sat 11:00)` | true | On a special day |
+| R1 | 9–17 Mon–Fri | `periods(Mon 00:00, Wed 00:00)` | Mon 09:00–17:00, Tue 09:00–17:00 | One period per day |
+| R2 | same | `periods(Mon 10:00, Tue 12:00)` | Mon 10:00–17:00, Tue 09:00–12:00 | Periods are clipped to the range |
+| R3 | same | `periods(Sat 00:00, Mon 2026-01-12 00:00)` | none | A range without working time |
+| R4 | same | `periods(Mon 12:00, Mon 10:00)` | none | A reversed range |
+| R5 | 9–17 Mon–Fri, break 12–13 | `periods(Mon 00:00, Tue 00:00)` | Mon 09:00–12:00, Mon 13:00–17:00 | A break splits a period |
+| R6 | 22–06 Mon–Fri | `periods(Mon 00:00, Wed 00:00)` | Mon 22:00–Tue 06:00, Tue 22:00–Wed 00:00 | An overnight shift is one period |
+| R7 | 00–00 Mon–Fri | `periods(Mon 00:00, Mon 2026-01-19 00:00)` | Mon 00:00–Sat 00:00, Mon 2026-01-12 00:00–Sat 2026-01-17 00:00 | 24-hour shifts that touch form one period |
+| R8 | 00–00 Mon–Sun | `periods(Mon 00:00, Thu 2026-01-15 00:00)` | Mon 00:00–Thu 2026-01-15 00:00 | No cap at the search bound |
+| R9 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `periods(Mon 00:00, Fri 00:00)` | Mon, Tue and Thu, each 09:00–17:00 | A holiday is skipped |
+| R10 | 9–17 Mon–Fri | `periods(Mon 10:00, Mon 10:00)` | none | An empty range |
+
 ## See also
 
 - [Adding time](/docs/concepts/adding-time/): `add` and `sub`, which walk through the same periods.
 - [Rules](/docs/concepts/rules/): overnight shifts, breaks and holidays, which decide where periods start and end.
 - [Errors](/docs/concepts/errors/): the no-working-time and out-of-range errors in each language.
-- [DESIGN.md: next_period(t) and previous_period(t)](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#next_periodt-and-previous_periodt), the specification.
+- [DESIGN.md: next_period(t) and previous_period(t)](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#next_periodt-and-previous_periodt), [is_working(t)](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#is_workingt) and [periods(a, b)](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#periodsa-b), the specification.

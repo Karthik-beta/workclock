@@ -175,6 +175,58 @@ used = support.between_many(opened, now)  # one end for every start
 
 Results are `datetime64[us]` and `timedelta64[us]` arrays of the broadcast shape. A value with digits below a microsecond raises `ValueError` rather than being rounded ([Inputs and precision](/docs/concepts/inputs-and-precision/)).
 
+## pandas and polars columns
+
+A pandas or polars column of zoned datetimes becomes a NumPy `datetime64` array once it is converted to UTC and its zone is dropped, and the results go back into the frame the same way. Neither library is a dependency of workclock.
+
+With pandas:
+
+```python
+from datetime import date, time, timedelta
+
+import numpy as np
+import pandas as pd
+from workclock import Break, Holidays, Schedule, WorkDay
+
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone="Europe/London",
+)
+
+tickets = pd.DataFrame(
+    {"opened": pd.to_datetime(["2026-12-24 16:30", "2026-12-24 17:30", "2026-12-29 11:00"])}
+)
+tickets["opened"] = tickets["opened"].dt.tz_localize("Europe/London")
+
+# Zoned column to UTC datetime64, and back.
+opened = tickets["opened"].dt.tz_convert("UTC").dt.tz_localize(None).to_numpy("datetime64[us]")
+due = support.add_many(opened, timedelta(hours=8))
+tickets["due"] = pd.Series(due).dt.tz_localize("UTC").dt.tz_convert("Europe/London")
+tickets["used"] = support.between_many(opened, np.datetime64("2026-12-29T11:00", "us"))
+# due: 2026-12-30 09:30, 10:00 and 12:00, London time; used: 2:30, 2:00 and 0
+```
+
+With polars, `convert_time_zone` and `replace_time_zone` do the same, with `support` as above:
+
+```python
+import polars as pl
+
+tickets = pl.DataFrame(
+    {"opened": ["2026-12-24 16:30", "2026-12-24 17:30", "2026-12-29 11:00"]}
+).with_columns(pl.col("opened").str.to_datetime(time_unit="us", time_zone="Europe/London"))
+
+opened = tickets["opened"].dt.convert_time_zone("UTC").dt.replace_time_zone(None).to_numpy()
+tickets = tickets.with_columns(
+    due=pl.Series(support.add_many(opened, timedelta(hours=8)))
+    .dt.replace_time_zone("UTC")
+    .dt.convert_time_zone("Europe/London"),
+)
+```
+
 ## Float64Array in JavaScript
 
 `betweenMany`, `addMany` and `subMany` also take a `Float64Array` of milliseconds since the Unix epoch, and then return a `Float64Array`: epoch milliseconds from `addMany` and `subMany`, durations in milliseconds from `betweenMany`. In JavaScript:

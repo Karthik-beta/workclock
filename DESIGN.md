@@ -410,7 +410,7 @@ Sunday 2026-03-08 and back on Sunday 2026-11-01.
 |---|---|---|---|
 | Rust | `jiff::Timestamp` or `jiff::Zoned` | `jiff::SignedDuration` | nanoseconds |
 | Python | timezone-aware `datetime` | `timedelta` | microseconds |
-| JavaScript | `Date` or ISO 8601 string with an offset | number of milliseconds | milliseconds |
+| JavaScript | `Date`, ISO 8601 string with an offset, `Temporal.Instant` or `Temporal.ZonedDateTime` | number of milliseconds or `Temporal.Duration` | milliseconds |
 
 Time zones are IANA names. Python accepts `zoneinfo.ZoneInfo` (via `.key`),
 pytz zones (via `.zone`) and `datetime.timezone.utc`, and converts them to
@@ -427,7 +427,11 @@ Inputs finer than a binding's precision are rejected rather than truncated:
 - JavaScript: rule times and ISO 8601 strings with digits below a millisecond
   raise `RangeError`, and so do instants in a `Float64Array` that are not
   whole milliseconds. Durations must be whole milliseconds within
-  ±`Number.MAX_SAFE_INTEGER`, or they raise `RangeError`.
+  ±`Number.MAX_SAFE_INTEGER`, or they raise `RangeError`. Temporal instants
+  and durations with digits below a millisecond raise `RangeError` too, and so
+  does a `Temporal.Duration` with years, months, weeks or days, because
+  working time is elapsed time ([ADR 0014](docs/adr/0014-temporal-inputs-in-javascript.md)).
+  Results are always `Date`s and numbers.
 
 **Naive datetimes.** The typed Python API raises `ValueError` for a datetime
 without `tzinfo`, and the JavaScript API rejects an ISO string without an

@@ -458,6 +458,94 @@ support.previous_period(now)
 # (2026-12-29 09:00, 2026-12-29 11:00), London time
 ```
 
+## `Schedule.is_working`
+
+```python
+Schedule.is_working(dt: datetime) -> bool
+```
+
+Tells whether an instant is working time. A period's start is working time and its end is not. New in 0.3. [Periods](/docs/concepts/periods/#is-an-instant-working-time) has more examples.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `dt` | `datetime` | The aware datetime to check. |
+
+Returns `True` if `dt` is working time. It never searches, so it never raises `NoWorkingTimeError`.
+
+| Raises | When |
+|---|---|
+| `TypeError` | `dt` is not a `datetime`. |
+| `ValueError` | `dt` is naive. |
+| `OutOfRangeError` | `dt` is outside the supported range. |
+
+In Python:
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+support.is_working(datetime(2026, 12, 29, 11, tzinfo=london))  # True
+support.is_working(datetime(2026, 12, 29, 12, 30, tzinfo=london))  # False, the break
+support.is_working(datetime(2026, 12, 28, 11, tzinfo=london))  # False, a holiday
+```
+
+## `Schedule.periods`
+
+```python
+Schedule.periods(a: datetime, b: datetime) -> list[tuple[datetime, datetime]]
+```
+
+Lists the periods of working time between two instants, in order. New in 0.3. [Periods](/docs/concepts/periods/#periods-in-a-range) explains how they are clipped.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `a` | `datetime` | The aware start of the range. |
+| `b` | `datetime` | The aware end of the range. |
+
+Returns a list of `(start, end)` tuples in the `tzinfo` of `a`. Each period is clipped to the range: a period that contains `a` starts at `a`, and one that runs past `b` ends at `b`. The list is empty if `b` is at or before `a`, or if the range has no working time. It never searches past the range, so it never raises `NoWorkingTimeError`, and periods are not capped at the search bound.
+
+| Raises | When |
+|---|---|
+| `TypeError` | `a` or `b` is not a `datetime`. |
+| `ValueError` | `a` or `b` is naive. |
+| `OutOfRangeError` | `a` or `b` is outside the supported range, or a period is outside `datetime`'s years 1 to 9999. |
+
+In Python:
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+support.periods(
+    datetime(2026, 12, 24, 10, tzinfo=london),
+    datetime(2026, 12, 30, tzinfo=london),
+)
+# [(2026-12-24 10:00, 12:00), (2026-12-24 13:00, 17:00),
+#  (2026-12-29 09:00, 12:00), (2026-12-29 13:00, 17:00)], London time
+```
+
 ## `Schedule.between_many`
 
 ```python
@@ -618,7 +706,7 @@ except WorkclockError as error:
 class NoWorkingTimeError(WorkclockError, ValueError)
 ```
 
-`workclock.NoWorkingTimeError` is raised when a schedule has no working time, or a search finds none within its bound of 366 days, plus seven days per holiday date and per distinct special date. `Schedule` raises it when built; `add`, `sub`, `next_period`, `previous_period`, `add_many` and `sub_many` raise it when a search fails. The message names the cause:
+`workclock.NoWorkingTimeError` is raised when a schedule has no working time, or a search finds none within its bound of 366 days, plus seven days per holiday date and per distinct special date. `Schedule` raises it when built; `add`, `sub`, `next_period`, `previous_period`, `add_many` and `sub_many` raise it when a search fails; `between`, `is_working` and `periods` never search. The message names the cause:
 
 - Building: `schedule has no working time: its working hours minus its breaks are empty`.
 - A failed search: `no working time within 366 days, plus seven days per holiday date and per special date, of {start}`, where `start` is the datetime the search began from.

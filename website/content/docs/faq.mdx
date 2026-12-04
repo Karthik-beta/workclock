@@ -3,7 +3,7 @@ title: FAQ
 description: Short answers about workclock's relationship to businesstimedelta, installation, time zone data, naive datetimes, termination and scope.
 ---
 
-Short answers to common questions about workclock in Rust, Python and JavaScript, each with a link to the page or file that covers it in full. Answers describe workclock 0.2.
+Short answers to common questions about workclock in Rust, Python and JavaScript, each with a link to the page or file that covers it in full. Answers describe workclock 0.3.
 
 <Accordions type="single">
 <Accordion title="Is workclock affiliated with businesstimedelta?" id="businesstimedelta">
@@ -18,7 +18,7 @@ Not on the platforms that have wheels. PyPI has wheels for Linux x86_64 and aarc
 </Accordion>
 <Accordion title="Which versions are supported?" id="supported-versions">
 
-Rust 1.85 or later, CPython 3.11 or later from workclock 0.2, and Node.js 22 or later. The Python wheels use the stable ABI (abi3), so one wheel per platform covers CPython 3.11 and later; free-threaded CPython cannot load abi3 wheels. On CPython 3.9 and 3.10, pip and uv install workclock 0.1.x, the last release that supports them. Browsers load the npm package through a bundler, or without one from `workclock/web`, whose default export `init` is called once with `await init()` before anything else.
+Rust 1.85 or later, CPython 3.11 or later from workclock 0.2, and Node.js 22 or later. The Python wheels use the stable ABI: one abi3 wheel per platform covers CPython 3.11 and later, and from 0.3 an abi3t wheel covers free-threaded CPython 3.15 and later. Free-threaded CPython 3.14 builds from the source distribution. On CPython 3.9 and 3.10, pip and uv install workclock 0.1.x, the last release that supports them. Browsers load the npm package through a bundler, or without one from `workclock/web`, whose default export `init` is called once with `await init()` before anything else.
 
 </Accordion>
 <Accordion title="Where does the time zone data come from?" id="time-zone-data">
@@ -40,7 +40,17 @@ No. Building a schedule fails if its working hours minus its breaks are empty: `
 </Accordion>
 <Accordion title="Can workclock count business days?" id="business-days">
 
-Not in 0.2. workclock measures and adds working time as a duration; converting a duration into business days or weeks is out of scope ([DESIGN.md, Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope); upstream [businesstimedelta#3](https://github.com/seppemans/businesstimedelta/issues/3)).
+Not in 0.3. workclock measures and adds working time as a duration; counting business days, or converting a duration into business days or weeks, is out of scope for now ([DESIGN.md, Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope); upstream [businesstimedelta#3](https://github.com/seppemans/businesstimedelta/issues/3)). [ADR 0015](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0015-business-days.md) proposes how business days will be defined for 0.4, and comments on it are welcome.
+
+</Accordion>
+<Accordion title="How do I check whether the desk is open right now?" id="open-now">
+
+From 0.3, call `is_working(now)`, or `isWorking(now)` in JavaScript. It returns a boolean and never fails for an instant in the supported range. To list the shifts of a week, call `periods(start, end)`. [Periods](/docs/concepts/periods/) has examples in every language.
+
+</Accordion>
+<Accordion title="Can workclock pause an SLA clock?" id="paused-sla">
+
+Not as a feature: a schedule has no state. Sum `between` over the stretches when the clock ran, then `add` what is left from the moment it resumed. [Paused SLAs](/docs/guides/paused-slas/) shows how.
 
 </Accordion>
 <Accordion title="Can I change the working hours on one date?" id="per-date-hours">
@@ -50,7 +60,7 @@ Yes, from 0.2. A `SpecialDay` rule gives chosen dates other working hours, and r
 </Accordion>
 <Accordion title="Does workclock include holiday data?" id="holiday-data">
 
-No. Pass the dates to a `Holidays` rule. In Python, a [python-holidays](https://github.com/vacanza/holidays) object works too; `workclock.Holidays` reads only the years it already holds, so create it with `years=...`, such as `years=range(2026, 2031)`.
+No. Pass the dates to a `Holidays` rule. In Python, a [python-holidays](https://github.com/vacanza/holidays) object works too; `workclock.Holidays` reads only the years it already holds, so create it with `years=...`, such as `years=range(2026, 2031)`. [Holiday calendars](/docs/guides/holiday-calendars/) shows where to get the dates in each language.
 
 </Accordion>
 <Accordion title="How fast is it?" id="speed">

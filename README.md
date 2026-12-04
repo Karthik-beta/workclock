@@ -122,8 +122,8 @@ support.add("2026-12-24T16:30:00Z", 8 * 3_600_000); // Date 2026-12-30T09:30:00.
 support.between("2026-12-24T16:30:00Z", new Date("2026-12-29T11:00:00Z")); // 9000000 ms
 ```
 
-Instants are `Date`s or ISO 8601 strings with an offset; durations are
-milliseconds. In browsers without a bundler, import the default `init` from
+Instants are `Date`s, ISO 8601 strings with an offset, or Temporal instants;
+durations are milliseconds or `Temporal.Duration`s. In browsers without a bundler, import the default `init` from
 `workclock/web` and `await init()` first.
 
 More complete programs are in
@@ -132,6 +132,13 @@ More complete programs are in
 [`js/examples`](https://github.com/Karthik-beta/workclock/tree/main/js/examples).
 The errors each binding raises are listed in
 [DESIGN.md](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#errors-and-termination).
+
+### Is it open now?
+
+`is_working` (`isWorking` in JavaScript) tells whether an instant is working
+time, and `periods` lists the periods of working time in a range, such as the
+shifts of a week. See
+[Periods](https://workclock.karthik.nz/docs/concepts/periods/).
 
 ### Special days
 
@@ -205,10 +212,12 @@ explains where the time goes.
 ## Requirements
 
 - **Rust:** 1.85 or later.
-- **Python:** CPython 3.11 or later. The wheels use the stable ABI (abi3), one
-  per platform: Linux x86_64 and aarch64 (manylinux and musllinux), macOS
-  x86_64 and arm64, and Windows x64. Free-threaded CPython cannot load abi3
-  wheels. Other platforms build from the sdist, which needs a Rust toolchain.
+- **Python:** CPython 3.11 or later. The wheels use the stable ABI, two per
+  platform: an abi3 wheel for CPython 3.11 and later, and an abi3t wheel that
+  free-threaded CPython 3.15 and later can load, for Linux x86_64 and aarch64
+  (manylinux and musllinux), macOS x86_64 and arm64, and Windows x64.
+  Free-threaded CPython 3.14 and other platforms build from the sdist, which
+  needs a Rust toolchain.
 - **JavaScript:** Node.js 22 or later. Browsers load the package through a
   bundler, or without one from `workclock/web`.
 
