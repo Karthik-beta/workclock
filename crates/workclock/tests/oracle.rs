@@ -25,6 +25,8 @@ fn run(spec: &ScheduleSpec, op: &Op) -> Result<Outcome, OracleError> {
         }
         Op::NextPeriod { t } => Outcome::Period(oracle.next_period(instant(t))?),
         Op::PreviousPeriod { t } => Outcome::Period(oracle.previous_period(instant(t))?),
+        Op::IsWorking { t } => Outcome::Working(oracle.is_working(instant(t))),
+        Op::Periods { a, b } => Outcome::Periods(oracle.periods(instant(a), instant(b))),
         Op::Build => Outcome::Built,
     })
 }

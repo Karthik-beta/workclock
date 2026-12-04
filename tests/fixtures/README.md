@@ -16,6 +16,9 @@ suites all run it, so the bindings cannot disagree on these cases.
     is the result.
   - `next_period` or `previous_period` with an instant `t`; `expect.period` is
     the result as `[start, end]`.
+  - `is_working` with an instant `t`; `expect.working` is the boolean result.
+  - `periods` with instants `a` and `b`; `expect.periods` is the list of
+    periods, each `[start, end]`.
   - `build`, which only constructs the schedule.
 - Instants are RFC 3339 with an offset and are compared as instants, not as
   strings. A case that must fail has `expect.error`: `no_working_time`,

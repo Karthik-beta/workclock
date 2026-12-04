@@ -11,6 +11,8 @@ type Outcome =
   | { seconds: number }
   | { instant: number }
   | { period: [number, number] }
+  | { working: boolean }
+  | { periods: [number, number][] }
   | { error: string }
   | { built: true };
 
@@ -20,6 +22,8 @@ interface Implementation {
   sub(t: string, ms: number): number;
   nextPeriod(t: string): [number, number];
   previousPeriod(t: string): [number, number];
+  isWorking(t: string): boolean;
+  periods(a: string, b: string): [number, number][];
 }
 
 const fixture = load();
@@ -31,6 +35,11 @@ function expected(c: Case): Outcome {
   if ("period" in c.expect) {
     const [start, end] = c.expect.period;
     return { period: [Date.parse(start), Date.parse(end)] };
+  }
+  if ("periods" in c.expect) {
+    return {
+      periods: c.expect.periods.map(([start, end]) => [Date.parse(start), Date.parse(end)]),
+    };
   }
   return c.expect;
 }
@@ -51,6 +60,10 @@ function outcome(c: Case, build: (spec: ScheduleSpec) => Implementation): Outcom
         return { period: schedule.nextPeriod(c.t) };
       case "previous_period":
         return { period: schedule.previousPeriod(c.t) };
+      case "is_working":
+        return { working: schedule.isWorking(c.t) };
+      case "periods":
+        return { periods: schedule.periods(c.a, c.b) };
     }
   } catch (error) {
     const kind = (error as { kind?: unknown }).kind;
@@ -69,6 +82,8 @@ function engine(spec: ScheduleSpec): Implementation {
     sub: (t, ms) => schedule.sub(t, ms).getTime(),
     nextPeriod: (t) => times(schedule.nextPeriod(t)),
     previousPeriod: (t) => times(schedule.previousPeriod(t)),
+    isWorking: (t) => schedule.isWorking(t),
+    periods: (a, b) => schedule.periods(a, b).map(times),
   };
 }
 
@@ -84,6 +99,8 @@ function oracle(spec: ScheduleSpec): Implementation {
     sub: (t, ms) => schedule.sub(Date.parse(t), ms),
     nextPeriod: (t) => schedule.nextPeriod(Date.parse(t)),
     previousPeriod: (t) => schedule.previousPeriod(Date.parse(t)),
+    isWorking: (t) => schedule.isWorking(Date.parse(t)),
+    periods: (a, b) => schedule.periods(Date.parse(a), Date.parse(b)),
   };
 }
 
