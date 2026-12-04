@@ -1,8 +1,9 @@
 //! WebAssembly bindings for workclock, built with wasm-pack into the `workclock`
 //! npm package.
 //!
-//! Instants come in as `Date` objects or ISO 8601 strings with an offset and go
-//! out as `Date` objects; durations are numbers of milliseconds.
+//! Instants come in as `Date` objects, ISO 8601 strings with an offset,
+//! `Temporal.Instant`s or `Temporal.ZonedDateTime`s, and go out as `Date`
+//! objects; durations are numbers of milliseconds or `Temporal.Duration`s.
 //!
 //! The doc comments on exported items become the `JSDoc` of the generated
 //! TypeScript declarations, so they are written for JavaScript users.
@@ -103,8 +104,43 @@ export interface ScheduleOptions {
   rules: readonly Rule[];
 }
 
-/** A `Date`, or an ISO 8601 string with a UTC offset. */
-export type Instant = Date | string;
+/**
+ * A `Temporal.Instant` or `Temporal.ZonedDateTime`, native or from a polyfill.
+ * Only `epochNanoseconds` is read, and it must be a whole number of
+ * milliseconds.
+ */
+export interface TemporalInstantLike {
+  readonly [Symbol.toStringTag]: "Temporal.Instant" | "Temporal.ZonedDateTime";
+  readonly epochNanoseconds: bigint;
+}
+
+/**
+ * A `Temporal.Duration` of hours, minutes, seconds and smaller units, adding
+ * up to a whole number of milliseconds. Years, months, weeks and days are
+ * rejected, because working time is elapsed time.
+ */
+export interface TemporalDurationLike {
+  readonly [Symbol.toStringTag]: "Temporal.Duration";
+  readonly years: number;
+  readonly months: number;
+  readonly weeks: number;
+  readonly days: number;
+  readonly hours: number;
+  readonly minutes: number;
+  readonly seconds: number;
+  readonly milliseconds: number;
+  readonly microseconds: number;
+  readonly nanoseconds: number;
+}
+
+/**
+ * A `Date`, an ISO 8601 string with a UTC offset, or a `Temporal.Instant` or
+ * `Temporal.ZonedDateTime`.
+ */
+export type Instant = Date | string | TemporalInstantLike;
+
+/** Working time as a number of milliseconds, or as a `Temporal.Duration`. */
+export type Duration = number | TemporalDurationLike;
 
 /** A period: a maximal stretch of working time. */
 export interface Period {
@@ -127,13 +163,13 @@ export interface Schedule {
   betweenMany(a: readonly Instant[], b: readonly Instant[]): number[];
   betweenMany(a: Float64Array | readonly Instant[], b: Float64Array | readonly Instant[]): Float64Array | number[];
   /** `add` for each instant. */
-  addMany(t: Float64Array, ms: number | readonly number[] | Float64Array): Float64Array;
-  addMany(t: readonly Instant[], ms: number | readonly number[] | Float64Array): Date[];
-  addMany(t: Float64Array | readonly Instant[], ms: number | readonly number[] | Float64Array): Float64Array | Date[];
+  addMany(t: Float64Array, ms: Duration | readonly Duration[] | Float64Array): Float64Array;
+  addMany(t: readonly Instant[], ms: Duration | readonly Duration[] | Float64Array): Date[];
+  addMany(t: Float64Array | readonly Instant[], ms: Duration | readonly Duration[] | Float64Array): Float64Array | Date[];
   /** `sub` for each instant. */
-  subMany(t: Float64Array, ms: number | readonly number[] | Float64Array): Float64Array;
-  subMany(t: readonly Instant[], ms: number | readonly number[] | Float64Array): Date[];
-  subMany(t: Float64Array | readonly Instant[], ms: number | readonly number[] | Float64Array): Float64Array | Date[];
+  subMany(t: Float64Array, ms: Duration | readonly Duration[] | Float64Array): Float64Array;
+  subMany(t: readonly Instant[], ms: Duration | readonly Duration[] | Float64Array): Date[];
+  subMany(t: Float64Array | readonly Instant[], ms: Duration | readonly Duration[] | Float64Array): Float64Array | Date[];
 }
 "#;
 
@@ -147,8 +183,10 @@ pub fn version() -> String {
 
 /// Working time defined by rules, evaluated in IANA time zones.
 ///
-/// Instants are `Date`s or ISO 8601 strings with a UTC offset, and durations
-/// are numbers of milliseconds. Results are exact to the millisecond.
+/// Instants are `Date`s, ISO 8601 strings with a UTC offset,
+/// `Temporal.Instant`s or `Temporal.ZonedDateTime`s, and durations are numbers
+/// of milliseconds or `Temporal.Duration`s. Results are `Date`s and numbers of
+/// milliseconds, exact to the millisecond.
 #[wasm_bindgen]
 pub struct Schedule(CoreSchedule);
 
@@ -208,7 +246,8 @@ impl Schedule {
     /// @returns The working time in milliseconds; negative when `b` is before
     /// `a`.
     /// @throws {OutOfRangeError} If an instant is outside the supported range.
-    /// @throws {TypeError} If an instant is neither a `Date` nor a string.
+    /// @throws {TypeError} If an instant is not a `Date`, a string or a Temporal
+    /// instant.
     /// @throws {RangeError} If an instant is an invalid `Date` or a string
     /// without a UTC offset.
     /// @example
@@ -234,10 +273,11 @@ impl Schedule {
     /// days, plus seven days per holiday date and per special date.
     /// @throws {OutOfRangeError} If `t` or the result is outside the supported
     /// range.
-    /// @throws {TypeError} If `t` is neither a `Date` nor a string, or `ms` is
-    /// not a number.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant, or `ms` is not a number or a `Temporal.Duration`.
     /// @throws {RangeError} If `t` is malformed, or `ms` is not a whole number
-    /// within ±`Number.MAX_SAFE_INTEGER`.
+    /// of milliseconds within ±`Number.MAX_SAFE_INTEGER`, or is a
+    /// `Temporal.Duration` with years, months, weeks or days.
     /// @example
     /// ```js
     /// const due = support.add("2026-12-24T16:30:00Z", 8 * 3_600_000);
@@ -246,10 +286,10 @@ impl Schedule {
     pub fn add(
         &self,
         #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "number")] ms: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Duration")] ms: &JsValue,
     ) -> Result<js_sys::Date, JsValue> {
         let t = instant(t)?;
-        let result = self.0.add(t, duration(number(ms)?)?);
+        let result = self.0.add(t, duration_value(ms)?);
         result.map(date).map_err(|e| search_error(&e, t))
     }
 
@@ -264,17 +304,18 @@ impl Schedule {
     /// days, plus seven days per holiday date and per special date.
     /// @throws {OutOfRangeError} If `t` or the result is outside the supported
     /// range.
-    /// @throws {TypeError} If `t` is neither a `Date` nor a string, or `ms` is
-    /// not a number.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant, or `ms` is not a number or a `Temporal.Duration`.
     /// @throws {RangeError} If `t` is malformed, or `ms` is not a whole number
-    /// within ±`Number.MAX_SAFE_INTEGER`.
+    /// of milliseconds within ±`Number.MAX_SAFE_INTEGER`, or is a
+    /// `Temporal.Duration` with years, months, weeks or days.
     pub fn sub(
         &self,
         #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "number")] ms: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Duration")] ms: &JsValue,
     ) -> Result<js_sys::Date, JsValue> {
         let t = instant(t)?;
-        let result = self.0.sub(t, duration(number(ms)?)?);
+        let result = self.0.sub(t, duration_value(ms)?);
         result.map(date).map_err(|e| search_error(&e, t))
     }
 
@@ -287,7 +328,8 @@ impl Schedule {
     /// days, plus seven days per holiday date and per special date.
     /// @throws {OutOfRangeError} If `t` is outside the supported range, or the
     /// search reaches its end.
-    /// @throws {TypeError} If `t` is neither a `Date` nor a string.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant.
     /// @throws {RangeError} If `t` is malformed.
     #[wasm_bindgen(js_name = nextPeriod, unchecked_return_type = "Period")]
     pub fn next_period(
@@ -308,7 +350,8 @@ impl Schedule {
     /// days, plus seven days per holiday date and per special date.
     /// @throws {OutOfRangeError} If `t` is outside the supported range, or the
     /// search reaches its start.
-    /// @throws {TypeError} If `t` is neither a `Date` nor a string.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant.
     /// @throws {RangeError} If `t` is malformed.
     #[wasm_bindgen(js_name = previousPeriod, unchecked_return_type = "Period")]
     pub fn previous_period(
@@ -318,6 +361,59 @@ impl Schedule {
         let t = instant(t)?;
         let period = self.0.previous_period(t).map_err(|e| search_error(&e, t))?;
         period_object(period.start, period.end)
+    }
+
+    /// Tells whether an instant is working time.
+    ///
+    /// @param t The instant.
+    /// @returns Whether `t` is working time. A period's start is working time
+    /// and its end is not.
+    /// @throws {OutOfRangeError} If `t` is outside the supported range.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant.
+    /// @throws {RangeError} If `t` is malformed.
+    /// @example
+    /// ```js
+    /// support.isWorking("2026-01-05T09:00:00Z"); // true
+    /// support.isWorking("2026-01-05T17:00:00Z"); // false
+    /// ```
+    #[wasm_bindgen(js_name = isWorking)]
+    pub fn is_working(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+    ) -> Result<bool, JsValue> {
+        Ok(self.0.is_working(instant(t)?))
+    }
+
+    /// Lists the periods of working time between two instants.
+    ///
+    /// @param a The start of the range.
+    /// @param b The end of the range.
+    /// @returns The periods inside the range, in order, each clipped to it: a
+    /// period that contains `a` starts at `a`, and one that runs past `b` ends
+    /// at `b`. Empty if `b` is at or before `a`, or if the range has no
+    /// working time; unlike `nextPeriod`, this never searches past the range.
+    /// @throws {OutOfRangeError} If an instant is outside the supported range.
+    /// @throws {TypeError} If an instant is not a `Date`, a string or a
+    /// Temporal instant.
+    /// @throws {RangeError} If an instant is malformed.
+    /// @example
+    /// ```js
+    /// support.periods("2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z");
+    /// // [{ start: 09:00, end: 12:00 }, { start: 13:00, end: 17:00 }], as Dates
+    /// ```
+    #[wasm_bindgen(unchecked_return_type = "Period[]")]
+    pub fn periods(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] a: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] b: &JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let (a, b) = (instant(a)?, instant(b)?);
+        let periods = Array::new();
+        for period in self.0.periods(a, b) {
+            periods.push(&period_object(period.start, period.end)?);
+        }
+        Ok(periods.into())
     }
 
     /// Returns `between` for each pair of `a` and `b`.
@@ -528,6 +624,9 @@ fn dates(rule: &JsValue, noun: &str) -> Result<Vec<Date>, JsValue> {
 }
 
 fn instant(value: &JsValue) -> Result<Timestamp, JsValue> {
+    if let Some(tag) = temporal_tag(value) {
+        return temporal_instant(value, &tag);
+    }
     if let Some(date) = value.dyn_ref::<js_sys::Date>() {
         let ms = date.get_time();
         if ms.is_nan() {
@@ -537,7 +636,7 @@ fn instant(value: &JsValue) -> Result<Timestamp, JsValue> {
     }
     let Some(text) = value.as_string() else {
         return Err(type_error(&format!(
-            "expected a Date or an ISO 8601 string, got {}",
+            "expected a Date, an ISO 8601 string, a Temporal.Instant or a Temporal.ZonedDateTime, got {}",
             show(value)
         )));
     };
@@ -558,6 +657,93 @@ fn instant(value: &JsValue) -> Result<Timestamp, JsValue> {
     // jiff parses instants up to a fraction of a second beyond either end of
     // the range it accepts as whole milliseconds.
     Timestamp::from_millisecond(t.as_millisecond()).map_err(|_| out_of_range(&text))
+}
+
+/// The `Symbol.toStringTag` of a Temporal object, such as
+/// `"Temporal.Instant"`. Native Temporal and polyfills both set it.
+fn temporal_tag(value: &JsValue) -> Option<String> {
+    if !value.is_object() {
+        return None;
+    }
+    let tag = Reflect::get(value, &js_sys::Symbol::to_string_tag())
+        .ok()?
+        .as_string()?;
+    tag.starts_with("Temporal.").then_some(tag)
+}
+
+/// `value` as Temporal prints it, such as `2026-01-05T09:00:00Z`.
+fn temporal_text(value: &JsValue) -> String {
+    value
+        .dyn_ref::<js_sys::Object>()
+        .map(|object| String::from(object.to_string()))
+        .unwrap_or_default()
+}
+
+/// The instant of a `Temporal.Instant` or `Temporal.ZonedDateTime`.
+fn temporal_instant(value: &JsValue, tag: &str) -> Result<Timestamp, JsValue> {
+    if tag != "Temporal.Instant" && tag != "Temporal.ZonedDateTime" {
+        return Err(type_error(&format!(
+            "a {tag} is not an instant; pass a Temporal.Instant or a Temporal.ZonedDateTime"
+        )));
+    }
+    let ns = property(value, "epochNanoseconds")?;
+    let ns = ns
+        .dyn_ref::<js_sys::BigInt>()
+        .and_then(|big| big.to_string(10).ok())
+        .and_then(|digits| String::from(digits).parse::<i128>().ok())
+        .ok_or_else(|| type_error(&format!("{tag} has no bigint `epochNanoseconds`")))?;
+    let text = temporal_text(value);
+    let t = Timestamp::from_nanosecond(ns).map_err(|_| out_of_range(&text))?;
+    if t.subsec_nanosecond() % 1_000_000 != 0 {
+        return Err(range_error(&format!(
+            "{text} has digits below a millisecond, which a Date cannot hold"
+        )));
+    }
+    Timestamp::from_millisecond(t.as_millisecond()).map_err(|_| out_of_range(&text))
+}
+
+/// The working time of a `Temporal.Duration`, which may use hours and
+/// smaller units only.
+fn temporal_duration(value: &JsValue) -> Result<SignedDuration, JsValue> {
+    let field = |name: &str| -> Result<i128, JsValue> {
+        let number = property(value, name)?.as_f64().unwrap_or(f64::NAN);
+        // Temporal keeps every field a whole number below 2^53 in magnitude.
+        if number.fract() != 0.0 || number.abs() > 9_007_199_254_740_991.0 {
+            return Err(type_error(&format!(
+                "Temporal.Duration `{name}` must be a whole number"
+            )));
+        }
+        #[allow(clippy::cast_possible_truncation)] // checked to be whole and in range
+        Ok(number as i128)
+    };
+    let text = temporal_text(value);
+    for name in ["years", "months", "weeks", "days"] {
+        if field(name)? != 0 {
+            return Err(range_error(&format!(
+                "a Temporal.Duration of working time cannot have years, months, weeks or days, got {text}; use hours"
+            )));
+        }
+    }
+    let ns = field("hours")? * 3_600_000_000_000
+        + field("minutes")? * 60_000_000_000
+        + field("seconds")? * 1_000_000_000
+        + field("milliseconds")? * 1_000_000
+        + field("microseconds")? * 1_000
+        + field("nanoseconds")?;
+    if ns % 1_000_000 != 0 {
+        return Err(range_error(&format!(
+            "{text} has digits below a millisecond, which cannot be represented"
+        )));
+    }
+    i64::try_from(ns / 1_000_000)
+        .ok()
+        .filter(|ms| ms.unsigned_abs() <= 9_007_199_254_740_991)
+        .map(SignedDuration::from_millis)
+        .ok_or_else(|| {
+            range_error(&format!(
+                "durations must be within ±Number.MAX_SAFE_INTEGER milliseconds, got {text}"
+            ))
+        })
 }
 
 /// Whether `text` is a well-formed date, time and offset that lies outside
@@ -616,33 +802,40 @@ fn instants(value: &JsValue) -> Result<(Vec<Timestamp>, bool), JsValue> {
 /// `len` durations from one number of milliseconds, or from an array or
 /// `Float64Array` of them.
 fn durations(value: &JsValue, len: usize) -> Result<Vec<SignedDuration>, JsValue> {
-    if let Some(ms) = value.as_f64() {
-        return Ok(vec![duration(ms)?; len]);
+    if value.as_f64().is_some() || temporal_tag(value).is_some() {
+        return Ok(vec![duration_value(value)?; len]);
     }
-    let ms = if let Some(array) = value.dyn_ref::<Float64Array>() {
-        array.to_vec()
-    } else if Array::is_array(value) {
-        Array::from(value)
-            .iter()
+    if let Some(array) = value.dyn_ref::<Float64Array>() {
+        let ms = array.to_vec();
+        same_length(len, ms.len())?;
+        return ms
+            .into_iter()
             .enumerate()
-            .map(|(i, ms)| {
-                ms.as_f64().ok_or_else(|| {
-                    at(
-                        i,
-                        type_error(&format!("durations must be numbers, got {}", show(&ms))),
-                    )
-                })
-            })
-            .collect::<Result<_, _>>()?
-    } else {
+            .map(|(i, ms)| duration(ms).map_err(|e| at(i, e)))
+            .collect();
+    }
+    if !Array::is_array(value) {
         return Err(type_error(
-            "expected milliseconds as a number, an array or a Float64Array",
+            "expected milliseconds as a number, a Temporal.Duration, an array or a Float64Array",
         ));
-    };
-    same_length(len, ms.len())?;
-    ms.into_iter()
+    }
+    let items = Array::from(value);
+    same_length(len, items.length() as usize)?;
+    items
+        .iter()
         .enumerate()
-        .map(|(i, ms)| duration(ms).map_err(|e| at(i, e)))
+        .map(|(i, item)| {
+            if item.as_f64().is_none() && temporal_tag(&item).is_none() {
+                return Err(at(
+                    i,
+                    type_error(&format!(
+                        "durations must be numbers or Temporal.Duration objects, got {}",
+                        show(&item)
+                    )),
+                ));
+            }
+            duration_value(&item).map_err(|e| at(i, e))
+        })
         .collect()
 }
 
@@ -700,14 +893,22 @@ fn number_text(number: f64) -> String {
     }
 }
 
-/// `ms` as a number, without the coercion JavaScript would apply.
-fn number(ms: &JsValue) -> Result<f64, JsValue> {
-    ms.as_f64().ok_or_else(|| {
-        type_error(&format!(
-            "`ms` must be a number of milliseconds, got {}",
+/// `ms` as working time: a number of milliseconds, without the coercion
+/// JavaScript would apply, or a `Temporal.Duration`.
+fn duration_value(ms: &JsValue) -> Result<SignedDuration, JsValue> {
+    if let Some(number) = ms.as_f64() {
+        return duration(number);
+    }
+    match temporal_tag(ms).as_deref() {
+        Some("Temporal.Duration") => temporal_duration(ms),
+        Some(tag) => Err(type_error(&format!(
+            "a {tag} is not a duration; pass milliseconds or a Temporal.Duration"
+        ))),
+        None => Err(type_error(&format!(
+            "`ms` must be a number of milliseconds or a Temporal.Duration, got {}",
             show(ms)
-        ))
-    })
+        ))),
+    }
 }
 
 fn duration(ms: f64) -> Result<SignedDuration, JsValue> {

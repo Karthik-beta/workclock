@@ -597,26 +597,26 @@ describe("malformed input", () => {
       "rules[0]: `timeZone` must be a string, got 5",
     ],
     // @ts-expect-error instants are Dates or strings
-    [() => office.between(0, "2026-01-05T09:00:00Z"), "expected a Date or an ISO 8601 string, got 0"],
+    [() => office.between(0, "2026-01-05T09:00:00Z"), "expected a Date, an ISO 8601 string, a Temporal.Instant or a Temporal.ZonedDateTime, got 0"],
     [
       // @ts-expect-error durations are numbers
       () => office.add("2026-01-05T09:00:00Z", "3600000"),
-      '`ms` must be a number of milliseconds, got "3600000"',
+      '`ms` must be a number of milliseconds or a Temporal.Duration, got "3600000"',
     ],
     [
       // @ts-expect-error durations are numbers
       () => office.add("2026-01-05T09:00:00Z", 3600000n),
-      "`ms` must be a number of milliseconds, got 3600000n",
+      "`ms` must be a number of milliseconds or a Temporal.Duration, got 3600000n",
     ],
     [
       // @ts-expect-error durations are numbers
       () => office.sub("2026-01-05T09:00:00Z", null),
-      "`ms` must be a number of milliseconds, got null",
+      "`ms` must be a number of milliseconds or a Temporal.Duration, got null",
     ],
     [
       // @ts-expect-error the duration is required
       () => office.add("2026-01-05T09:00:00Z"),
-      "`ms` must be a number of milliseconds, got undefined",
+      "`ms` must be a number of milliseconds or a Temporal.Duration, got undefined",
     ],
   ])("throws TypeError: %s", (call, message) => {
     expect(call).toThrow(TypeError);
@@ -683,5 +683,155 @@ describe("malformed input", () => {
     const build = () => new Schedule({ rules: [workday, { ...special, end: "12:00:00.0000001" }] });
     expect(build).toThrow(RangeError);
     expect(build).toThrow("rules[1]: `end` has digits below a millisecond");
+  });
+});
+
+describe("isWorking", () => {
+  test("is true from a period's start up to its end", () => {
+    // W2, W3, W5, in London's winter time
+    expect(office.isWorking("2026-01-05T09:00:00Z")).toBe(true);
+    expect(office.isWorking(new Date("2026-01-05T16:59:59.999Z"))).toBe(true);
+    expect(office.isWorking("2026-01-05T17:00:00Z")).toBe(false);
+    expect(office.isWorking("2026-01-05T12:30:00Z")).toBe(false);
+    expect(office.isWorking("2026-12-25T10:00:00Z")).toBe(false);
+  });
+
+  test("checks its instant like other methods", () => {
+    // @ts-expect-error instants are Dates, strings or Temporal instants
+    expect(() => office.isWorking(0)).toThrow(TypeError);
+    expect(() => office.isWorking("2026-01-05T09:00:00")).toThrow(RangeError);
+    expect(() => office.isWorking("9999-12-31T23:00:00Z")).toThrow(OutOfRangeError);
+  });
+});
+
+describe("periods", () => {
+  const times = (periods: Period[]) =>
+    periods.map(({ start, end }) => [start.toISOString(), end.toISOString()]);
+
+  test("lists the periods in a range, clipped to it", () => {
+    // R2 with the lunch break
+    expect(times(office.periods("2026-01-05T10:00:00Z", "2026-01-06T12:00:00Z"))).toEqual([
+      ["2026-01-05T10:00:00.000Z", "2026-01-05T12:00:00.000Z"],
+      ["2026-01-05T13:00:00.000Z", "2026-01-05T17:00:00.000Z"],
+      ["2026-01-06T09:00:00.000Z", "2026-01-06T12:00:00.000Z"],
+    ]);
+  });
+
+  test("is empty for a reversed or empty range", () => {
+    // R4, R3
+    expect(office.periods("2026-01-05T12:00:00Z", "2026-01-05T10:00:00Z")).toEqual([]);
+    expect(office.periods("2026-01-10T00:00:00Z", "2026-01-12T00:00:00Z")).toEqual([]);
+  });
+
+  test("returns one period across weeks for round-the-clock work", () => {
+    // R8
+    expect(times(always.periods("2026-01-05T00:00:00Z", "2026-01-15T00:00:00Z"))).toEqual([
+      ["2026-01-05T00:00:00.000Z", "2026-01-15T00:00:00.000Z"],
+    ]);
+  });
+});
+
+/** A stand-in for a Temporal object, recognised by its `Symbol.toStringTag`. */
+function temporal<Tag extends string, T extends object>(
+  tag: Tag,
+  fields: T,
+  text: string,
+): T & { readonly [Symbol.toStringTag]: Tag } {
+  return Object.assign(Object.create({ [Symbol.toStringTag]: tag, toString: () => text }), fields);
+}
+
+const temporalInstant = (iso: string) =>
+  temporal("Temporal.Instant", { epochNanoseconds: BigInt(Date.parse(iso)) * 1_000_000n }, iso);
+
+const temporalDuration = (fields: Partial<Record<string, number>>, text = "PT1H") =>
+  temporal(
+    "Temporal.Duration",
+    {
+      years: 0,
+      months: 0,
+      weeks: 0,
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      milliseconds: 0,
+      microseconds: 0,
+      nanoseconds: 0,
+      ...fields,
+    },
+    text,
+  );
+
+describe("Temporal inputs", () => {
+  test("instants are read from epochNanoseconds", () => {
+    const monday = temporalInstant("2026-01-05T09:00:00Z");
+    expect(office.between(monday, "2026-01-05T11:00:00Z")).toBe(2 * HOUR);
+    expect(office.isWorking(monday)).toBe(true);
+    expect(office.add(monday, HOUR).toISOString()).toBe("2026-01-05T10:00:00.000Z");
+    expect(office.betweenMany([monday], ["2026-01-05T11:00:00Z"])).toEqual([2 * HOUR]);
+    const zoned = temporal(
+      "Temporal.ZonedDateTime",
+      { epochNanoseconds: BigInt(Date.parse("2026-01-05T09:00:00Z")) * 1_000_000n },
+      "2026-01-05T09:00:00+00:00[Europe/London]",
+    );
+    expect(office.nextPeriod(zoned).start.toISOString()).toBe("2026-01-05T09:00:00.000Z");
+  });
+
+  test("durations may use hours and smaller units", () => {
+    const t = "2026-01-05T09:00:00Z";
+    const ninety = temporalDuration({ hours: 1, minutes: 30 }, "PT1H30M");
+    expect(office.add(t, ninety).toISOString()).toBe("2026-01-05T10:30:00.000Z");
+    expect(office.sub("2026-01-05T10:30:00Z", ninety).toISOString()).toBe("2026-01-05T09:00:00.000Z");
+    const micro = temporalDuration({ microseconds: 1_000 }, "PT0.001S");
+    expect(office.add(t, micro).toISOString()).toBe("2026-01-05T09:00:00.001Z");
+    expect(office.addMany([t, t], ninety).map((d) => d.toISOString())).toEqual([
+      "2026-01-05T10:30:00.000Z",
+      "2026-01-05T10:30:00.000Z",
+    ]);
+    expect(office.addMany([t, t], [HOUR, ninety]).map((d) => d.toISOString())).toEqual([
+      "2026-01-05T10:00:00.000Z",
+      "2026-01-05T10:30:00.000Z",
+    ]);
+  });
+
+  test("calendar units and sub-millisecond values are RangeErrors", () => {
+    const t = "2026-01-05T09:00:00Z";
+    const day = temporalDuration({ days: 1 }, "P1D");
+    expect(() => office.add(t, day)).toThrow(RangeError);
+    expect(() => office.add(t, day)).toThrow("cannot have years, months, weeks or days, got P1D");
+    expect(() => office.add(t, temporalDuration({ nanoseconds: 1 }, "PT0.000000001S"))).toThrow(
+      "PT0.000000001S has digits below a millisecond",
+    );
+    const fine = temporal(
+      "Temporal.Instant",
+      { epochNanoseconds: BigInt(Date.parse(t)) * 1_000_000n + 1n },
+      "2026-01-05T09:00:00.000000001Z",
+    );
+    expect(() => office.isWorking(fine)).toThrow(RangeError);
+    expect(() => office.isWorking(fine)).toThrow("has digits below a millisecond");
+  });
+
+  test("other Temporal types are TypeErrors", () => {
+    const plain = temporal("Temporal.PlainDateTime", {}, "2026-01-05T09:00:00");
+    // @ts-expect-error a PlainDateTime is not an instant
+    expect(() => office.isWorking(plain)).toThrow(
+      new TypeError("a Temporal.PlainDateTime is not an instant; pass a Temporal.Instant or a Temporal.ZonedDateTime"),
+    );
+    const instant = temporalInstant("2026-01-05T09:00:00Z");
+    // @ts-expect-error an Instant is not a duration
+    expect(() => office.add(instant, instant)).toThrow(
+      new TypeError("a Temporal.Instant is not a duration; pass milliseconds or a Temporal.Duration"),
+    );
+  });
+
+  test.skipIf(typeof Temporal === "undefined")("native Temporal values work", () => {
+    const monday = Temporal.Instant.from("2026-01-05T09:00:00Z");
+    const zoned = Temporal.ZonedDateTime.from("2026-01-05T09:00:00+00:00[Europe/London]");
+    const hour = Temporal.Duration.from("PT1H");
+    const Duration = Temporal.Duration;
+    expect(office.between(monday, zoned)).toBe(0);
+    expect(office.add(zoned, hour).toISOString()).toBe("2026-01-05T10:00:00.000Z");
+    expect(office.isWorking(monday)).toBe(true);
+    expect(() => office.add(monday, Duration.from("P1D"))).toThrow(RangeError);
   });
 });
