@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
 ### Added
 
 - `is_working(t)` tells whether an instant is working time: `Schedule::is_working`
@@ -146,7 +148,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Examples in Rust, Python and JavaScript: when a support ticket is due and
   how much of its SLA has been used.
 
-[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.2.0
 [0.1.4]: https://github.com/Karthik-beta/workclock/releases/tag/v0.1.4
 [0.1.3]: https://github.com/Karthik-beta/workclock/releases/tag/v0.1.3
