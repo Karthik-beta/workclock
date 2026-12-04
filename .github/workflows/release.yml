@@ -90,16 +90,37 @@ jobs:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
           args: --release --locked --out dist
-      - if: matrix.manylinux != 'musllinux_1_2'
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: false
+      # The second wheel is abi3t, which free-threaded CPython 3.15 and later
+      # loads (ADR 0013). Linux wheels build in maturin's container, which has
+      # its own python3.15; elsewhere maturin uses the one uv installs.
+      - if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          uv python install 3.15
+          echo "PYTHON_315=$(uv python find 3.15)" >> "$GITHUB_ENV"
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --locked --features abi3t --out dist --interpreter ${{ env.PYTHON_315 || 'python3.15' }}
+      - name: Exactly one abi3 and one abi3t wheel
+        shell: bash
+        run: |
+          ls dist
+          test "$(ls dist/*-cp311-abi3-*.whl | wc -l)" -eq 1
+          test "$(ls dist/*-cp315-abi3.abi3t-*.whl | wc -l)" -eq 1
       - if: matrix.manylinux != 'musllinux_1_2'
         shell: bash
         run: |
-          uv venv --python 3.11
-          uv pip install --no-index --find-links dist workclock
-          uv run --no-project python -c 'import workclock; print(workclock.__version__)'
+          uv venv --python 3.11 gil
+          uv pip install --python gil --no-index --find-links dist workclock
+          uv run --no-project --python gil python -c 'import workclock; print(workclock.__version__)'
+          uv venv --python 3.15t free-threaded
+          uv pip install --python free-threaded --no-index --find-links dist workclock
+          uv run --no-project --python free-threaded python -c 'import sys, workclock; print(workclock.__version__); assert not sys._is_gil_enabled()'
       # The image ships tzdata; deleting it checks that the wheel resolves zones
       # from the database it bundles.
       - if: matrix.manylinux == 'musllinux_1_2'

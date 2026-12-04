@@ -18,5 +18,11 @@ jiff = { version = "0.2.38", features = ["tzdb-bundle-always"] }
 pyo3 = { version = "0.30", features = ["abi3-py311"] }
 workclock = { path = "../workclock" }
 
+[features]
+# Builds the `abi3t` extension for free-threaded CPython 3.15 and later when
+# the interpreter is 3.15 or later. Release builds enable it for a second wheel
+# beside the `abi3` one; without it, the extension is `abi3` (ADR 0013).
+abi3t = ["pyo3/abi3t-py315"]
+
 [lints]
 workspace = true

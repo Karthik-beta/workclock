@@ -58,7 +58,8 @@ Rust crate also follows Cargo's
 
 The commands below are the ones CI runs, except that CI runs `cargo fmt` with
 `--check`. CI runs the Rust and Python tests on Linux, macOS and Windows, with
-Python 3.11 and 3.15, and the JavaScript tests on Node.js 22, 24 and 26.
+Python 3.11 and 3.15, the Python tests on free-threaded Python 3.15 on Linux,
+and the JavaScript tests on Node.js 22, 24 and 26.
 
 ### Rust
 
@@ -100,6 +101,17 @@ uv run pytest
 ```
 
 `stubtest` checks that `_workclock.pyi` matches the compiled extension.
+
+The release builds two wheels per platform: an `abi3` wheel for CPython 3.11
+and later, and, with the crate's `abi3t` feature and a Python 3.15
+interpreter, an `abi3t` wheel that free-threaded CPython 3.15 and later can
+load ([ADR 0013](docs/adr/0013-free-threaded-python-wheels.md)). To build the
+second one locally:
+
+```sh
+uv python install 3.15
+uvx maturin build --release --locked --features abi3t --interpreter "$(uv python find 3.15)"
+```
 
 Tests marked `slow` are deselected by default, and property tests run 40
 examples each. CI runs neither the slow tests nor the deep profile; run them
