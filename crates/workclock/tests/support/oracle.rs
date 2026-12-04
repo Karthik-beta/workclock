@@ -218,6 +218,23 @@ impl Oracle {
         Ok(start..end)
     }
 
+    /// The maximal runs of working minutes inside `[a, b)`.
+    #[allow(dead_code, reason = "only some tests list periods")]
+    pub fn periods(&self, a: Timestamp, b: Timestamp) -> Vec<Range<Timestamp>> {
+        let mut periods: Vec<Range<Timestamp>> = Vec::new();
+        let mut m = a;
+        while m < b {
+            if self.is_working(m) {
+                match periods.last_mut() {
+                    Some(last) if last.end == m => last.end = m + MINUTE,
+                    _ => periods.push(m..m + MINUTE),
+                }
+            }
+            m += MINUTE;
+        }
+        periods
+    }
+
     /// Workday shifts that do not start on a special date, and special days.
     fn available(&self, t: Timestamp) -> bool {
         self.workdays
