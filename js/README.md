@@ -45,10 +45,13 @@ const support = new Schedule({
 support.add("2026-12-24T16:30:00Z", 8 * 3_600_000); // Date 2026-12-30T09:30:00.000Z
 support.between("2026-12-24T16:30:00Z", new Date("2026-12-29T11:00:00Z")); // 9000000 ms
 support.nextPeriod("2026-12-29T11:00:00Z").end; // Date 2026-12-29T12:00:00.000Z
+support.isWorking("2026-12-29T12:30:00Z"); // false, the lunch break
+support.periods("2026-12-29T00:00:00Z", "2026-12-30T00:00:00Z").length; // 2
 ```
 
-`sub` counts back, and `previousPeriod` finds the period of working time at or
-before an instant. Rules are `"workday"`, `"break"`, `"holidays"` or
+`sub` counts back, `previousPeriod` finds the period of working time at or
+before an instant, `isWorking` tells whether an instant is working time, and
+`periods` lists the periods in a range. Rules are `"workday"`, `"break"`, `"holidays"` or
 `"specialday"`; times are `HH:MM[:SS[.fff]]`, `days` defaults to Monday to
 Friday, and each rule can set its own `timeZone`. A `"specialday"` replaces the
 workday hours that start on its `dates`; breaks and holidays still apply.
@@ -57,9 +60,11 @@ workday hours that start on its `dates`; breaks and holidays still apply.
 
 - Instants are `Date`s or ISO 8601 strings with a UTC offset, such as
   `"2026-01-05T09:00:00Z"` or `"2026-01-05T10:00:00+01:00"`. A string without
-  an offset is rejected.
-- Durations are whole numbers of milliseconds, negative to go back in time.
-  Any other type throws `TypeError`; it is not converted.
+  an offset is rejected. `Temporal.Instant` and `Temporal.ZonedDateTime`
+  values work too, native or from a polyfill.
+- Durations are whole numbers of milliseconds, negative to go back in time,
+  or `Temporal.Duration`s of hours and smaller units. Any other type throws
+  `TypeError`; it is not converted.
 - Results are `Date`s and numbers, exact to the millisecond.
 - The supported range is -009999-01-02T01:59:59Z to 9999-12-30T22:00:00Z.
 

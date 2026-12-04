@@ -3,7 +3,7 @@ title: JavaScript
 description: Every export of the workclock npm package, with TypeScript signatures, parameters, return values and errors.
 ---
 
-This page lists the public API of the `workclock` npm package for JavaScript and TypeScript: `Schedule`, its option and rule types, the operations, the batch methods, the error classes and the WebAssembly setup of `workclock/web`. The package needs Node.js 22 or later. In Node.js and with a bundler, import from `"workclock"`; in a browser without a bundler, import from `"workclock/web"` and call [`init`](#init) first. Instants are `Date`s or ISO 8601 strings with a UTC offset, and durations are numbers of milliseconds. The signatures are copied from the package's TypeScript declarations.
+This page lists the public API of the `workclock` npm package for JavaScript and TypeScript: `Schedule`, its option and rule types, the operations, the batch methods, the error classes and the WebAssembly setup of `workclock/web`. The package needs Node.js 22 or later. In Node.js and with a bundler, import from `"workclock"`; in a browser without a bundler, import from `"workclock/web"` and call [`init`](#init) first. Instants are `Date`s, ISO 8601 strings with a UTC offset, or Temporal instants, and durations are numbers of milliseconds or `Temporal.Duration`s. Results are `Date`s and numbers of milliseconds. The signatures are copied from the package's TypeScript declarations.
 
 ## `Schedule`
 
@@ -232,15 +232,20 @@ weekend.between("2026-12-26T00:00:00Z", "2026-12-28T00:00:00Z");
 ## `Instant`
 
 ```ts
-type Instant = Date | string;
+type Instant = Date | string | TemporalInstantLike;
+
+interface TemporalInstantLike {
+  readonly [Symbol.toStringTag]: "Temporal.Instant" | "Temporal.ZonedDateTime";
+  readonly epochNanoseconds: bigint;
+}
 ```
 
-An instant: a `Date`, or an ISO 8601 string with a UTC offset, such as `"2026-01-05T09:00:00Z"` or `"2026-01-05T10:00:00+01:00"`. Instants run from `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00Z`. [Inputs and precision](/docs/concepts/inputs-and-precision/) lists what is rejected.
+An instant: a `Date`, an ISO 8601 string with a UTC offset, such as `"2026-01-05T09:00:00Z"` or `"2026-01-05T10:00:00+01:00"`, or, from 0.3, a `Temporal.Instant` or `Temporal.ZonedDateTime`, native or from a polyfill. A Temporal value is read from its `epochNanoseconds`. Instants run from `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00Z`. [Inputs and precision](/docs/concepts/inputs-and-precision/) lists what is rejected.
 
 | Throws | When |
 |---|---|
-| `TypeError` | The value is neither a `Date` nor a string. |
-| `RangeError` | The `Date` is invalid, or the string has no UTC offset, is malformed or has digits below a millisecond (N2). |
+| `TypeError` | The value is not a `Date`, a string, a `Temporal.Instant` or a `Temporal.ZonedDateTime`. |
+| `RangeError` | The `Date` is invalid, or the string has no UTC offset, is malformed or has digits below a millisecond (N2), or the Temporal value has digits below a millisecond. |
 | `OutOfRangeError` | The instant is outside the supported range. |
 
 In JavaScript, a `Date` and a string with an offset:
@@ -261,6 +266,32 @@ const now = "2026-12-29T06:00:00-05:00"; // 06:00 in New York
 support.between(opened, now); // 9000000 ms
 ```
 
+## `Duration`
+
+```ts
+type Duration = number | TemporalDurationLike;
+```
+
+Working time to add or subtract: a whole number of milliseconds within ±`Number.MAX_SAFE_INTEGER`, or, from 0.3, a `Temporal.Duration`. A `Temporal.Duration` may use hours, minutes, seconds and smaller units that add up to whole milliseconds; years, months, weeks and days are a `RangeError`, because working time is elapsed time and a day of it has no fixed length.
+
+In JavaScript, with Node.js 26 or another runtime that has `Temporal`:
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+const opened = Temporal.ZonedDateTime.from("2026-12-24T16:30[Europe/London]");
+support.add(opened, Temporal.Duration.from({ hours: 8 }));
+// Date 2026-12-30T09:30:00.000Z
+```
+
 ## `Period`
 
 ```ts
@@ -270,7 +301,7 @@ interface Period {
 }
 ```
 
-A period: a maximal stretch of working time, from `start` up to but not including `end`. `Schedule.nextPeriod` and `Schedule.previousPeriod` return one.
+A period: a maximal stretch of working time, from `start` up to but not including `end`. `Schedule.nextPeriod` and `Schedule.previousPeriod` return one, and `Schedule.periods` returns an array of them.
 
 In JavaScript:
 
@@ -292,7 +323,7 @@ end; // Date 2026-12-24T17:00:00.000Z
 ## `Schedule.add`
 
 ```ts
-add(t: Instant, ms: number): Date
+add(t: Instant, ms: Duration): Date
 ```
 
 Finds the instant a given amount of working time after another. [Adding time](/docs/concepts/adding-time/) explains where results land.
@@ -300,7 +331,7 @@ Finds the instant a given amount of working time after another. [Adding time](/d
 | Parameter | Type | Description |
 |---|---|---|
 | `t` | `Instant` | The instant to count from. |
-| `ms` | `number` | Working time in milliseconds; a negative amount counts back. |
+| `ms` | `Duration` | Working time in milliseconds, or a `Temporal.Duration`; a negative amount counts back. |
 
 Returns the earliest `Date` with exactly `ms` of working time between `t` and it, or `t` itself when `ms` is zero. A negative `ms` returns `sub(t, -ms)`, the latest `Date` before `t` with that much working time between them.
 
@@ -331,7 +362,7 @@ support.add("2026-12-24T16:30:00Z", 8 * 3_600_000);
 ## `Schedule.sub`
 
 ```ts
-sub(t: Instant, ms: number): Date
+sub(t: Instant, ms: Duration): Date
 ```
 
 Finds the instant a given amount of working time before another. It takes the same parameters as `Schedule.add` and throws the same errors.
@@ -339,7 +370,7 @@ Finds the instant a given amount of working time before another. It takes the sa
 | Parameter | Type | Description |
 |---|---|---|
 | `t` | `Instant` | The instant to count back from. |
-| `ms` | `number` | Working time in milliseconds; a negative amount counts forward. |
+| `ms` | `Duration` | Working time in milliseconds, or a `Temporal.Duration`; a negative amount counts forward. |
 
 Returns the latest `Date` with exactly `ms` of working time between it and `t`, or `t` itself when `ms` is zero. A negative `ms` returns `add(t, -ms)`, the earliest `Date` after `t` with that much working time between them.
 
@@ -416,7 +447,7 @@ Returns a `Period`. If `t` is inside a period, its `start` is `t`.
 |---|---|
 | `NoWorkingTimeError` | No working time is found within 366 days, plus seven days per holiday date and per distinct special date. |
 | `OutOfRangeError` | `t` is outside the supported range, or the search reaches its end. |
-| `TypeError` | `t` is neither a `Date` nor a string. |
+| `TypeError` | `t` is not an `Instant`. |
 | `RangeError` | `t` is malformed. |
 
 In JavaScript:
@@ -461,6 +492,86 @@ const support = new Schedule({
 });
 support.previousPeriod("2026-12-29T11:00:00Z").start;
 // Date 2026-12-29T09:00:00.000Z
+```
+
+## `Schedule.isWorking`
+
+```ts
+isWorking(t: Instant): boolean
+```
+
+Tells whether an instant is working time. A period's start is working time and its end is not. New in 0.3. [Periods](/docs/concepts/periods/#is-an-instant-working-time) has more examples.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `t` | `Instant` | The instant to check. |
+
+Returns `true` if `t` is working time. It never searches, so it never throws `NoWorkingTimeError`.
+
+| Throws | When |
+|---|---|
+| `OutOfRangeError` | `t` is outside the supported range. |
+| `TypeError` | `t` is not an `Instant`. |
+| `RangeError` | `t` is malformed. |
+
+In JavaScript:
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+support.isWorking("2026-12-29T11:00:00Z"); // true
+support.isWorking("2026-12-29T12:30:00Z"); // false, the break
+support.isWorking("2026-12-28T11:00:00Z"); // false, a holiday
+```
+
+## `Schedule.periods`
+
+```ts
+periods(a: Instant, b: Instant): Period[]
+```
+
+Lists the periods of working time between two instants, in order. New in 0.3. [Periods](/docs/concepts/periods/#periods-in-a-range) explains how they are clipped.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `a` | `Instant` | The start of the range. |
+| `b` | `Instant` | The end of the range. |
+
+Returns an array of `Period`s. Each is clipped to the range: a period that contains `a` starts at `a`, and one that runs past `b` ends at `b`. The array is empty if `b` is at or before `a`, or if the range has no working time. It never searches past the range, so it never throws `NoWorkingTimeError`, and periods are not capped at the search bound.
+
+| Throws | When |
+|---|---|
+| `OutOfRangeError` | `a` or `b` is outside the supported range. |
+| `TypeError` | `a` or `b` is not an `Instant`. |
+| `RangeError` | `a` or `b` is malformed. |
+
+In JavaScript:
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+const periods = support.periods("2026-12-24T10:00:00Z", "2026-12-30T00:00:00Z");
+periods.map((p) => [p.start.toISOString(), p.end.toISOString()]);
+// [["2026-12-24T10:00:00.000Z", "2026-12-24T12:00:00.000Z"],
+//  ["2026-12-24T13:00:00.000Z", "2026-12-24T17:00:00.000Z"],
+//  ["2026-12-29T09:00:00.000Z", "2026-12-29T12:00:00.000Z"],
+//  ["2026-12-29T13:00:00.000Z", "2026-12-29T17:00:00.000Z"]]
 ```
 
 ## `Schedule.betweenMany`
@@ -512,15 +623,15 @@ support.betweenMany(opened, [now, now]); // [9000000, 7200000] ms
 ```ts
 addMany(
   t: Float64Array,
-  ms: number | readonly number[] | Float64Array,
+  ms: Duration | readonly Duration[] | Float64Array,
 ): Float64Array;
 addMany(
   t: readonly Instant[],
-  ms: number | readonly number[] | Float64Array,
+  ms: Duration | readonly Duration[] | Float64Array,
 ): Date[];
 addMany(
   t: Float64Array | readonly Instant[],
-  ms: number | readonly number[] | Float64Array,
+  ms: Duration | readonly Duration[] | Float64Array,
 ): Float64Array | Date[];
 ```
 
@@ -565,15 +676,15 @@ new Date(due[0]); // Date 2026-12-30T09:30:00.000Z
 ```ts
 subMany(
   t: Float64Array,
-  ms: number | readonly number[] | Float64Array,
+  ms: Duration | readonly Duration[] | Float64Array,
 ): Float64Array;
 subMany(
   t: readonly Instant[],
-  ms: number | readonly number[] | Float64Array,
+  ms: Duration | readonly Duration[] | Float64Array,
 ): Date[];
 subMany(
   t: Float64Array | readonly Instant[],
-  ms: number | readonly number[] | Float64Array,
+  ms: Duration | readonly Duration[] | Float64Array,
 ): Float64Array | Date[];
 ```
 
@@ -658,7 +769,7 @@ class NoWorkingTimeError extends WorkclockError {
 }
 ```
 
-Thrown when the rules have no working time, or a search finds none within 366 days, plus seven days per holiday date and per distinct special date. `new Schedule` throws it when building; `add`, `sub`, `nextPeriod`, `previousPeriod`, `addMany` and `subMany` throw it when a search fails. The message names the cause:
+Thrown when the rules have no working time, or a search finds none within 366 days, plus seven days per holiday date and per distinct special date. `new Schedule` throws it when building; `add`, `sub`, `nextPeriod`, `previousPeriod`, `addMany` and `subMany` throw it when a search fails; `between`, `isWorking` and `periods` never search. The message names the cause:
 
 - Building: `schedule has no working time: its working hours minus its breaks are empty`.
 - A failed search: `no working time within 366 days, plus seven days per holiday date and per special date, of {t}`, where `t` is the instant the search began from.

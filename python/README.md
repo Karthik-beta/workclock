@@ -25,10 +25,12 @@ pip install workclock
 uv add workclock
 ```
 
-Requires CPython 3.11 or later. The wheels use the stable ABI (abi3), one per
-platform: Linux x86_64 and aarch64 (manylinux and musllinux), macOS x86_64
-and arm64, and Windows x64. Free-threaded CPython cannot load abi3 wheels.
-Other platforms build from the sdist, which needs a Rust toolchain.
+Requires CPython 3.11 or later. The wheels use the stable ABI, two per
+platform: an abi3 wheel for CPython 3.11 and later, and an abi3t wheel that
+free-threaded CPython 3.15 and later can load, for Linux x86_64 and aarch64
+(manylinux and musllinux), macOS x86_64 and arm64, and Windows x64.
+Free-threaded CPython 3.14 and other platforms build from the sdist, which
+needs a Rust toolchain.
 
 The wheels bundle the IANA time zone database. They use the system database
 when there is one, and the bundled copy otherwise, so they need no `tzdata`
@@ -60,6 +62,9 @@ opened = datetime(2026, 12, 24, 16, 30, tzinfo=london)
 support.add(opened, hours=8)  # 2026-12-30 09:30, London time
 support.between(opened, datetime(2026, 12, 29, 11, tzinfo=london))  # 2:30:00
 support.next_period(opened)  # (16:30, 17:00) on 24 December
+support.is_working(opened)  # True
+support.periods(opened, datetime(2026, 12, 30, tzinfo=london))
+# [(16:30, 17:00) on 24 December, (09:00, 12:00) and (13:00, 17:00) on 29 December]
 ```
 
 Datetimes must be timezone-aware, and results keep the `tzinfo` you pass in.

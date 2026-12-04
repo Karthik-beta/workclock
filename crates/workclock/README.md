@@ -15,6 +15,8 @@ with Python and JavaScript bindings.
 
 - How much working time lies between two datetimes?
 - What datetime do you reach after adding or subtracting N working hours?
+- Is a datetime working time, and which periods of working time lie in a
+  range?
 
 ```sh
 cargo add workclock jiff

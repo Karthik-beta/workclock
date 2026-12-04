@@ -25,16 +25,18 @@ A `Schedule` has the same operations in every language:
 | `between(a, b)` | The working time between two instants, negative when `b` is before `a` | [Measuring time](/docs/concepts/measuring-time/) |
 | `add(t, d)`, `sub(t, d)` | The instant reached after adding or subtracting working time | [Adding time](/docs/concepts/adding-time/) |
 | `next_period(t)`, `previous_period(t)` | The stretch of working time at, after or before an instant | [Periods](/docs/concepts/periods/) |
+| `is_working(t)` | Whether an instant is working time | [Periods](/docs/concepts/periods/#is-an-instant-working-time) |
+| `periods(a, b)` | The stretches of working time in a range | [Periods](/docs/concepts/periods/#periods-in-a-range) |
 
-JavaScript names the period operations `nextPeriod` and `previousPeriod`. Python and JavaScript also have batch methods, which run an operation over many instants in one call: `between_many`, `add_many` and `sub_many` in Python, which take lists or NumPy arrays, and `betweenMany`, `addMany` and `subMany` in JavaScript, which take arrays or a `Float64Array` of epoch milliseconds.
+JavaScript names the period operations `nextPeriod`, `previousPeriod` and `isWorking`. Python and JavaScript also have batch methods, which run an operation over many instants in one call: `between_many`, `add_many` and `sub_many` in Python, which take lists or NumPy arrays, and `betweenMany`, `addMany` and `subMany` in JavaScript, which take arrays or a `Float64Array` of epoch milliseconds.
 
-Not in 0.2: converting a duration into business days or weeks ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)).
+Not in 0.3: counting business days, or converting a duration into business days or weeks ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)). Business days are proposed for 0.4 in [ADR 0015](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0015-business-days.md).
 
 ## Use cases
 
 - **Support-ticket SLAs.** When is a ticket due, and how much of its SLA has elapsed? Use `add` and `between` ([Adding time](/docs/concepts/adding-time/)).
 - **Payroll and overtime.** How many hours of a shift fell inside contracted time? Use `between` ([Measuring time](/docs/concepts/measuring-time/)).
-- **Staff rosters, including overnight shifts.** When does the next shift start and end? Use `next_period` ([Periods](/docs/concepts/periods/)). A 22:00–06:00 shift is one rule ([Rules](/docs/concepts/rules/)).
+- **Staff rosters, including overnight shifts.** When does the next shift start and end, and which shifts fall in a week? Use `next_period` and `periods` ([Periods](/docs/concepts/periods/)). A 22:00–06:00 shift is one rule ([Rules](/docs/concepts/rules/)).
 - **Delivery ETAs that only count operating hours.** When does a parcel arrive? Use `add` with the operating hours as the schedule.
 
 ## Languages
