@@ -9,6 +9,7 @@ import { pageMarkdownUrl } from '@/lib/llms';
 import { pageImageUrl } from '@/lib/og';
 import { siteUrl } from '@/lib/shared';
 import { source } from '@/lib/source';
+import { docStructuredData, faqFromMdx, jsonLdHtml } from '@/lib/structured-data';
 
 export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const params = await props.params;
@@ -17,6 +18,15 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const MDX = page.data.body;
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLdHtml(
+          docStructuredData(
+            { url: page.url, title: page.data.title, description: page.data.description },
+            page.path === 'faq.mdx' ? faqFromMdx(page.path) : null,
+          ),
+        )}
+      />
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
       <PageActions markdownPath={pageMarkdownUrl(page).slice(siteUrl.length)} />
@@ -39,7 +49,8 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
   return {
     title: page.data.title,
     description: page.data.description,
-    alternates: { types: { 'text/markdown': pageMarkdownUrl(page) } },
+    // trailingSlash is on, so the canonical needs the slash too
+    alternates: { canonical: `${page.url}/`, types: { 'text/markdown': pageMarkdownUrl(page) } },
     openGraph: {
       title: page.data.title,
       description: page.data.description,
