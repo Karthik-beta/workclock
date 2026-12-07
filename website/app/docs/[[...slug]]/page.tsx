@@ -47,7 +47,10 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
   const page = source.getPage(params.slug);
   if (!page) notFound();
   return {
-    title: page.data.title,
+    // The docs home's own title, "Overview", says nothing in search results.
+    title: page.path === 'index.mdx'
+        ? { absolute: 'workclock docs: business hours, SLAs and shifts in Rust, Python, JS' }
+        : page.data.title,
     description: page.data.description,
     // trailingSlash is on, so the canonical needs the slash too
     alternates: { canonical: `${page.url}/`, types: { 'text/markdown': pageMarkdownUrl(page) } },
