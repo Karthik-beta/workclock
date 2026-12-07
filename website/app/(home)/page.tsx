@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { Schedule } from 'workclock/web';
 import { CheckIt } from '@/components/landing/check-it';
 import { InstallCommands } from '@/components/landing/install-commands';
@@ -7,9 +8,12 @@ import { SameAnswer } from '@/components/landing/same-answer';
 import { UseCases } from '@/components/landing/use-cases';
 import { SiteFooter } from '@/components/site-footer';
 import { WeekStripDemo } from '@/components/week-strip/demo';
-import { repoUrl } from '@/lib/shared';
+import { repoUrl, siteDescription } from '@/lib/shared';
+import { jsonLdHtml, siteStructuredData } from '@/lib/structured-data';
 import { computeStrip, readmeInputs } from '@/lib/week-strip';
 import { initWorkclock } from '@/lib/workclock-build';
+
+export const metadata: Metadata = { alternates: { canonical: '/' } };
 
 async function readmeStrip() {
   await initWorkclock();
@@ -28,6 +32,7 @@ export default async function HomePage() {
   const strip = await readmeStrip();
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(siteStructuredData(siteDescription))} />
       <div id="main-content" className="landing-container w-full pt-16 pb-16 md:pb-20 lg:pt-24 lg:pb-24">
         <section aria-labelledby="hero-title" className="flex flex-col gap-6">
           <h1 id="hero-title" className="text-display-sm text-balance text-text lg:text-display">

@@ -8,6 +8,7 @@ import { initWorkclock } from '@/lib/workclock-build';
 export const metadata: Metadata = {
   title: 'Playground',
   description: 'Change a working-time schedule and see where added working hours land, with the code for it.',
+  alternates: { canonical: '/playground/' },
 };
 
 export default async function PlaygroundPage() {
