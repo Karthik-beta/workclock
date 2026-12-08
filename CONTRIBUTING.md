@@ -3,6 +3,17 @@
 Thanks for helping. By participating you agree to the
 [code of conduct](CODE_OF_CONDUCT.md).
 
+## Find something to work on
+
+- Issues labelled
+  [good first issue](https://github.com/Karthik-beta/workclock/labels/good%20first%20issue)
+  are small and say where to start and how to check the result.
+- [help wanted](https://github.com/Karthik-beta/workclock/labels/help%20wanted)
+  issues are larger.
+- Comment on an issue before starting so two people don't do the same work,
+  and ask in [Discussions](https://github.com/Karthik-beta/workclock/discussions)
+  if anything is unclear.
+
 ## Ground rules
 
 - **No fix without a failing test.** A bug fix starts with a test that fails on

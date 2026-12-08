@@ -237,6 +237,15 @@ distroless images are, every named zone, even `"UTC"`, is an unknown-zone
 error. Install the `tzdata` package, point `TZDIR` at a zoneinfo directory,
 or enable jiff's `tzdb-bundle-always` feature to bundle the database.
 
+## Contributing
+
+Contributions are welcome in Rust, Python and JavaScript. Start with an issue
+labelled
+[good first issue](https://github.com/Karthik-beta/workclock/labels/good%20first%20issue),
+and read
+[CONTRIBUTING.md](https://github.com/Karthik-beta/workclock/blob/main/CONTRIBUTING.md)
+for setup and conventions.
+
 ## Prior art & credits
 
 workclock ports the test suite and the API of
