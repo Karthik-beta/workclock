@@ -4,6 +4,8 @@
 //! Instants come in as `Date` objects, ISO 8601 strings with an offset,
 //! `Temporal.Instant`s or `Temporal.ZonedDateTime`s, and go out as `Date`
 //! objects; durations are numbers of milliseconds or `Temporal.Duration`s.
+//! Dates are `YYYY-MM-DD` strings or `Temporal.PlainDate`s, and go out as
+//! `YYYY-MM-DD` strings.
 //!
 //! The doc comments on exported items become the `JSDoc` of the generated
 //! TypeScript declarations, so they are written for JavaScript users.
@@ -18,7 +20,7 @@ use jiff::{SignedDuration, Timestamp};
 use js_sys::{Array, Float64Array, Reflect};
 use wasm_bindgen::prelude::*;
 use workclock::{
-    Break, Error, Holidays, Rule, Schedule as CoreSchedule, SpecialDay, Weekdays, WorkDay,
+    Break, Error, Holidays, Roll, Rule, Schedule as CoreSchedule, SpecialDay, Weekdays, WorkDay,
 };
 
 /// The repository README's Rust example. It runs here because the README is
@@ -29,6 +31,9 @@ pub struct RepositoryReadmeDoctests;
 
 /// The instants a `Date` can hold that the engine supports.
 const RANGE: &str = "-009999-01-02T01:59:59Z to 9999-12-30T22:00:00Z";
+
+/// The dates the engine supports, as they are printed.
+const DATES: &str = "-009999-01-01 to 9999-12-31";
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
@@ -142,6 +147,32 @@ export type Instant = Date | string | TemporalInstantLike;
 /** Working time as a number of milliseconds, or as a `Temporal.Duration`. */
 export type Duration = number | TemporalDurationLike;
 
+/**
+ * A `Temporal.PlainDate`, native or from a polyfill. Only its ISO date, as
+ * `toString()` prints it, is read, so any calendar works.
+ */
+export interface TemporalPlainDateLike {
+  readonly [Symbol.toStringTag]: "Temporal.PlainDate";
+}
+
+/**
+ * A calendar date: a `YYYY-MM-DD` string, such as `"2026-01-05"`, or a
+ * `Temporal.PlainDate`. Years before 0000 take the extended form
+ * `-YYYYYY-MM-DD`, such as `"-000001-01-01"`; dates run from
+ * `"-009999-01-01"` to `"9999-12-31"`. A `Date` is not a calendar date: it is
+ * an instant, whose date depends on a time zone.
+ */
+export type PlainDate = string | TemporalPlainDateLike;
+
+/**
+ * How `addBusinessDays` moves a date that is not a business day when `n` is
+ * 0: to the next business day (`"following"`), to the previous one
+ * (`"preceding"`), or to the next or previous one unless that lands in
+ * another month, then the other way (`"modifiedFollowing"`,
+ * `"modifiedPreceding"`).
+ */
+export type Roll = "following" | "preceding" | "modifiedFollowing" | "modifiedPreceding";
+
 /** A period: a maximal stretch of working time. */
 export interface Period {
   start: Date;
@@ -151,8 +182,9 @@ export interface Period {
 /**
  * Batch methods. Instants come as an array of `Instant`s, returning numbers or
  * `Date`s, or as a `Float64Array` of milliseconds since the epoch, returning a
- * `Float64Array`. Durations come as one number for every item, or one per item.
- * A failing item throws, naming its index.
+ * `Float64Array`. Dates come as an array of `PlainDate`s. Durations and day
+ * counts come as one number for every item, or one per item. A failing item
+ * throws, naming its index.
  */
 export interface Schedule {
   /**
@@ -170,6 +202,18 @@ export interface Schedule {
   subMany(t: Float64Array, ms: Duration | readonly Duration[] | Float64Array): Float64Array;
   subMany(t: readonly Instant[], ms: Duration | readonly Duration[] | Float64Array): Date[];
   subMany(t: Float64Array | readonly Instant[], ms: Duration | readonly Duration[] | Float64Array): Float64Array | Date[];
+  /** `isBusinessDay` for each date. */
+  isBusinessDayMany(dates: readonly PlainDate[]): boolean[];
+  /**
+   * `businessDays` for each pair.
+   * @throws {RangeError} If `a` and `b` differ in length.
+   */
+  businessDaysMany(a: readonly PlainDate[], b: readonly PlainDate[]): number[];
+  /**
+   * `addBusinessDays` for each date, with one `roll` for every date.
+   * @throws {RangeError} If `dates` and `n` differ in length.
+   */
+  addBusinessDaysMany(dates: readonly PlainDate[], n: number | readonly number[], roll?: Roll): string[];
 }
 "#;
 
@@ -186,7 +230,8 @@ pub fn version() -> String {
 /// Instants are `Date`s, ISO 8601 strings with a UTC offset,
 /// `Temporal.Instant`s or `Temporal.ZonedDateTime`s, and durations are numbers
 /// of milliseconds or `Temporal.Duration`s. Results are `Date`s and numbers of
-/// milliseconds, exact to the millisecond.
+/// milliseconds, exact to the millisecond. Dates are `YYYY-MM-DD` strings or
+/// `Temporal.PlainDate`s, and come back as `YYYY-MM-DD` strings.
 #[wasm_bindgen]
 pub struct Schedule(CoreSchedule);
 
@@ -465,6 +510,210 @@ impl Schedule {
     pub fn sub_many(&self, t: &JsValue, ms: &JsValue) -> Result<JsValue, JsValue> {
         shift_many(t, ms, |t, d| self.0.sub(t, d))
     }
+
+    /// Lists the working time of the shifts whose date is `date`.
+    ///
+    /// A workday shift's date is the date it starts on in its rule's time
+    /// zone, and a special day's date is its own.
+    ///
+    /// @param date The date.
+    /// @returns The periods of those shifts, minus breaks and holidays, in
+    /// order. They are not clipped to `date`: a night shift runs into the next
+    /// date. Empty for a date without working time of its own.
+    /// @throws {TypeError} If `date` is not a string or a `Temporal.PlainDate`.
+    /// @throws {RangeError} If `date` is not a `YYYY-MM-DD` date in the
+    /// supported range.
+    /// @example
+    /// ```js
+    /// support.hoursOn("2026-01-05");
+    /// // [{ start: 09:00, end: 12:00 }, { start: 13:00, end: 17:00 }], as Dates
+    /// ```
+    #[wasm_bindgen(js_name = hoursOn, unchecked_return_type = "Period[]")]
+    pub fn hours_on(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "PlainDate")] date: &JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let periods = Array::new();
+        for period in self.0.hours_on(plain_date(date)?) {
+            periods.push(&period_object(period.start, period.end)?);
+        }
+        Ok(periods.into())
+    }
+
+    /// Tells whether a date is a business day: whether `hoursOn(date)` has any
+    /// working time.
+    ///
+    /// @param date The date.
+    /// @throws {TypeError} If `date` is not a string or a `Temporal.PlainDate`.
+    /// @throws {RangeError} If `date` is not a `YYYY-MM-DD` date in the
+    /// supported range.
+    /// @example
+    /// ```js
+    /// support.isBusinessDay("2026-12-24"); // true
+    /// support.isBusinessDay("2026-12-25"); // false
+    /// ```
+    #[wasm_bindgen(js_name = isBusinessDay)]
+    pub fn is_business_day(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "PlainDate")] date: &JsValue,
+    ) -> Result<bool, JsValue> {
+        Ok(self.0.is_business_day(plain_date(date)?))
+    }
+
+    /// Counts the business days from one date up to another.
+    ///
+    /// @param a The first date, counted if it is a business day.
+    /// @param b The date to stop at, not counted.
+    /// @returns The number of business days in `[a, b)`; negative when `b` is
+    /// before `a`.
+    /// @throws {TypeError} If a date is not a string or a `Temporal.PlainDate`.
+    /// @throws {RangeError} If a date is not a `YYYY-MM-DD` date in the
+    /// supported range.
+    /// @example
+    /// ```js
+    /// support.businessDays("2026-12-21", "2026-12-28"); // 4
+    /// ```
+    #[wasm_bindgen(js_name = businessDays)]
+    pub fn business_days(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "PlainDate")] a: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "PlainDate")] b: &JsValue,
+    ) -> Result<f64, JsValue> {
+        Ok(count(self.0.business_days(plain_date(a)?, plain_date(b)?)))
+    }
+
+    /// Moves a date by a number of business days.
+    ///
+    /// @param date The date to move from; it is never counted itself.
+    /// @param n Business days to move; a negative number moves back. With 0,
+    /// `date` is rolled to a business day.
+    /// @param roll How to roll `date` when `n` is 0; defaults to
+    /// `"following"`.
+    /// @returns The `n`th business day after `date`, or before it, as
+    /// `YYYY-MM-DD`.
+    /// @throws {NoWorkingTimeError} If no business day is found within 366
+    /// days, plus seven days per holiday date and per special date.
+    /// @throws {OutOfRangeError} If the result is outside the supported dates.
+    /// @throws {TypeError} If `date` is not a string or a `Temporal.PlainDate`,
+    /// `n` is not a number or `roll` is not a string.
+    /// @throws {RangeError} If `date` is malformed, `n` is not a whole number
+    /// within ±`Number.MAX_SAFE_INTEGER`, or `roll` is not a known roll.
+    /// @example
+    /// ```js
+    /// support.addBusinessDays("2026-12-24", 1); // "2026-12-29"
+    /// support.addBusinessDays("2026-12-26", 0, "preceding"); // "2026-12-24"
+    /// ```
+    #[wasm_bindgen(js_name = addBusinessDays)]
+    pub fn add_business_days(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "PlainDate")] date: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number")] n: &JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "Roll")] roll: &JsValue,
+    ) -> Result<String, JsValue> {
+        let date = plain_date(date)?;
+        let (n, roll) = (day_count(n)?, roll_value(roll)?);
+        let result = self.0.add_business_days(date, n, roll);
+        result
+            .map(|d| d.to_string())
+            .map_err(|e| date_error(&e, date))
+    }
+
+    /// Finds the business day an instant counts towards, such as the day an
+    /// order is booked on.
+    ///
+    /// @param t The instant, read as a date and time in the schedule's
+    /// `timeZone`.
+    /// @param cutoff A time such as `"15:00"`; an instant at or after it on
+    /// its date counts towards the next date.
+    /// @returns That date, or the next business day after it, as
+    /// `YYYY-MM-DD`.
+    /// @throws {NoWorkingTimeError} If no business day is found within 366
+    /// days, plus seven days per holiday date and per special date.
+    /// @throws {OutOfRangeError} If `t` or the result is outside the supported
+    /// range.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant, or `cutoff` is not a string.
+    /// @throws {RangeError} If `t` or `cutoff` is malformed.
+    /// @example
+    /// ```js
+    /// support.businessDateOf("2026-12-24T16:00:00Z", "15:00"); // "2026-12-29"
+    /// ```
+    #[wasm_bindgen(js_name = businessDateOf)]
+    pub fn business_date_of(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "string")] cutoff: &JsValue,
+    ) -> Result<String, JsValue> {
+        let t = instant(t)?;
+        let cutoff = if cutoff.is_undefined() {
+            None
+        } else {
+            let text = cutoff.as_string().ok_or_else(|| {
+                type_error(&format!("`cutoff` must be a string, got {}", show(cutoff)))
+            })?;
+            Some(parse_time(&text, "cutoff")?)
+        };
+        let result = self.0.business_date_of(t, cutoff);
+        result.map(|d| d.to_string()).map_err(|e| date_error(&e, t))
+    }
+
+    /// Returns `isBusinessDay` for each date.
+    ///
+    /// @throws What `isBusinessDay` throws, with the failing item's index in
+    /// the message.
+    #[wasm_bindgen(js_name = isBusinessDayMany, skip_typescript)]
+    pub fn is_business_day_many(&self, dates: &JsValue) -> Result<JsValue, JsValue> {
+        let dates = plain_dates(dates)?;
+        let results = dates
+            .into_iter()
+            .map(|d| JsValue::from_bool(self.0.is_business_day(d)));
+        Ok(results.collect::<Array>().into())
+    }
+
+    /// Returns `businessDays` for each pair of `a` and `b`.
+    ///
+    /// @throws {RangeError} If `a` and `b` differ in length.
+    /// @throws What `businessDays` throws, with the failing item's index in
+    /// the message.
+    #[wasm_bindgen(js_name = businessDaysMany, skip_typescript)]
+    pub fn business_days_many(&self, a: &JsValue, b: &JsValue) -> Result<JsValue, JsValue> {
+        let (a, b) = (plain_dates(a)?, plain_dates(b)?);
+        same_length(a.len(), b.len())?;
+        let results = a
+            .into_iter()
+            .zip(b)
+            .map(|(a, b)| JsValue::from_f64(count(self.0.business_days(a, b))));
+        Ok(results.collect::<Array>().into())
+    }
+
+    /// Returns `addBusinessDays` for each date.
+    ///
+    /// @throws {RangeError} If `dates` and `n` differ in length.
+    /// @throws What `addBusinessDays` throws, with the failing item's index in
+    /// the message.
+    #[wasm_bindgen(js_name = addBusinessDaysMany, skip_typescript)]
+    pub fn add_business_days_many(
+        &self,
+        dates: &JsValue,
+        n: &JsValue,
+        roll: &JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let dates = plain_dates(dates)?;
+        let n = day_counts(n, dates.len())?;
+        let roll = roll_value(roll)?;
+        dates
+            .into_iter()
+            .zip(n)
+            .enumerate()
+            .map(|(i, (d, n))| {
+                let result = self.0.add_business_days(d, n, roll);
+                result
+                    .map(|d| JsValue::from_str(&d.to_string()))
+                    .map_err(|e| at(i, date_error(&e, d)))
+            })
+            .collect::<Result<Array, JsValue>>()
+            .map(Into::into)
+    }
 }
 
 fn shift_many(
@@ -567,6 +816,11 @@ fn hours(rule: &JsValue) -> Result<(Time, Time, Weekdays), JsValue> {
 fn time(rule: &JsValue, key: &str) -> Result<Time, JsValue> {
     let text =
         optional_string(rule, key)?.ok_or_else(|| type_error(&format!("`{key}` is required")))?;
+    parse_time(&text, key)
+}
+
+/// `text` as a time; `key` names it in error messages.
+fn parse_time(text: &str, key: &str) -> Result<Time, JsValue> {
     let parsed: Time = text.parse().map_err(|_| {
         range_error(&format!(
             "`{key}` must be a time such as \"09:00\", got {text:?}"
@@ -621,6 +875,127 @@ fn dates(rule: &JsValue, noun: &str) -> Result<Vec<Date>, JsValue> {
             })
         })
         .collect()
+}
+
+/// A calendar date from a `YYYY-MM-DD` string or a `Temporal.PlainDate`.
+fn plain_date(value: &JsValue) -> Result<Date, JsValue> {
+    const EXPECTED: &str = "a \"YYYY-MM-DD\" string or a Temporal.PlainDate";
+    match temporal_tag(value).as_deref() {
+        // `year`, `month` and `day` are in the date's own calendar, but its
+        // text starts with the ISO date in every calendar.
+        Some("Temporal.PlainDate") => {
+            let text = temporal_text(value);
+            parse_date(text.split('[').next().unwrap_or_default())
+        }
+        Some(tag) => Err(type_error(&format!(
+            "a {tag} is not a calendar date; pass {EXPECTED}"
+        ))),
+        None if value.is_instance_of::<js_sys::Date>() => Err(type_error(&format!(
+            "a Date is an instant, not a calendar date; pass {EXPECTED}"
+        ))),
+        None => match value.as_string() {
+            Some(text) => parse_date(&text),
+            None => Err(type_error(&format!(
+                "expected {EXPECTED}, got {}",
+                show(value)
+            ))),
+        },
+    }
+}
+
+/// `text` as a date: `YYYY-MM-DD`, or `±YYYYYY-MM-DD` with an extended year as
+/// `Date` prints years before 0000.
+fn parse_date(text: &str) -> Result<Date, JsValue> {
+    let bytes = text.as_bytes();
+    let year = if matches!(bytes.first(), Some(b'+' | b'-')) {
+        7
+    } else {
+        4
+    };
+    let well_formed = bytes.len() == year + 6
+        && bytes.iter().enumerate().all(|(i, &c)| match i {
+            0 if year == 7 => true,
+            _ if i == year || i == year + 3 => c == b'-',
+            _ => c.is_ascii_digit(),
+        });
+    well_formed
+        .then(|| text.parse().ok())
+        .flatten()
+        .ok_or_else(|| {
+            range_error(&format!(
+                "{text:?} is not a date such as \"2026-01-05\" in the supported range {DATES}"
+            ))
+        })
+}
+
+fn plain_dates(value: &JsValue) -> Result<Vec<Date>, JsValue> {
+    if !Array::is_array(value) {
+        return Err(type_error(&format!(
+            "expected an array of dates, got {}",
+            show(value)
+        )));
+    }
+    Array::from(value)
+        .iter()
+        .enumerate()
+        .map(|(i, value)| plain_date(&value).map_err(|e| at(i, e)))
+        .collect()
+}
+
+/// `n` as a number of business days.
+fn day_count(n: &JsValue) -> Result<i64, JsValue> {
+    let number = n.as_f64().ok_or_else(|| {
+        type_error(&format!(
+            "`n` must be a number of business days, got {}",
+            show(n)
+        ))
+    })?;
+    integer(number).ok_or_else(|| {
+        range_error(&format!(
+            "`n` must be a whole number within ±Number.MAX_SAFE_INTEGER, got {}",
+            number_text(number)
+        ))
+    })
+}
+
+/// `len` numbers of business days from one number, or from an array of them.
+fn day_counts(value: &JsValue, len: usize) -> Result<Vec<i64>, JsValue> {
+    if value.as_f64().is_some() {
+        return Ok(vec![day_count(value)?; len]);
+    }
+    if !Array::is_array(value) {
+        return Err(type_error(&format!(
+            "`n` must be a number or an array of numbers, got {}",
+            show(value)
+        )));
+    }
+    let items = Array::from(value);
+    same_length(len, items.length() as usize)?;
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, n)| day_count(&n).map_err(|e| at(i, e)))
+        .collect()
+}
+
+fn roll_value(roll: &JsValue) -> Result<Roll, JsValue> {
+    if roll.is_undefined() {
+        return Ok(Roll::Following);
+    }
+    match roll.as_string().as_deref() {
+        Some("following") => Ok(Roll::Following),
+        Some("preceding") => Ok(Roll::Preceding),
+        Some("modifiedFollowing") => Ok(Roll::ModifiedFollowing),
+        Some("modifiedPreceding") => Ok(Roll::ModifiedPreceding),
+        Some(_) => Err(range_error(&format!(
+            "`roll` must be \"following\", \"preceding\", \"modifiedFollowing\" or \"modifiedPreceding\", got {}",
+            show(roll)
+        ))),
+        None => Err(type_error(&format!(
+            "`roll` must be a string, got {}",
+            show(roll)
+        ))),
+    }
 }
 
 fn instant(value: &JsValue) -> Result<Timestamp, JsValue> {
@@ -948,6 +1323,11 @@ fn millis(ms: i64) -> f64 {
     ms as f64
 }
 
+#[allow(clippy::cast_precision_loss)] // jiff's range has fewer than 2^53 dates
+fn count(days: i64) -> f64 {
+    days as f64
+}
+
 fn date(t: Timestamp) -> js_sys::Date {
     js_sys::Date::new(&JsValue::from_f64(millis(t.as_millisecond())))
 }
@@ -1001,6 +1381,26 @@ fn search_error(error: &Error, t: Timestamp) -> JsValue {
             &format!(
                 "no working time within 366 days, plus seven days per holiday date and per special date, of {t}"
             ),
+        ),
+        _ => engine_error(error),
+    }
+}
+
+/// An error from a business-day search that started at `from`, naming the
+/// search bound when no business day was found.
+fn date_error(error: &Error, from: impl std::fmt::Display) -> JsValue {
+    match error {
+        Error::NoWorkingTime => workclock_error(
+            "NoWorkingTimeError",
+            "no_working_time",
+            &format!(
+                "no business day within 366 days, plus seven days per holiday date and per special date, of {from}"
+            ),
+        ),
+        Error::OutOfRange => workclock_error(
+            "OutOfRangeError",
+            "out_of_range",
+            &format!("result is outside the supported dates {DATES}"),
         ),
         _ => engine_error(error),
     }

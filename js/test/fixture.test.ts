@@ -3,8 +3,8 @@
 
 import { describe, expect, test } from "vitest";
 
-import { type Period, Schedule } from "../node.js";
-import { type Case, load, scheduleOptions, type ScheduleSpec } from "./support/fixture.js";
+import { type Period, type Roll, Schedule } from "../node.js";
+import { type Case, type FixtureRoll, load, scheduleOptions, type ScheduleSpec } from "./support/fixture.js";
 import { Oracle, OracleError } from "./support/oracle.js";
 
 type Outcome =
@@ -13,6 +13,9 @@ type Outcome =
   | { period: [number, number] }
   | { working: boolean }
   | { periods: [number, number][] }
+  | { business_day: boolean }
+  | { count: number }
+  | { date: string }
   | { error: string }
   | { built: true };
 
@@ -24,7 +27,19 @@ interface Implementation {
   previousPeriod(t: string): [number, number];
   isWorking(t: string): boolean;
   periods(a: string, b: string): [number, number][];
+  hoursOn(date: string): [number, number][];
+  isBusinessDay(date: string): boolean;
+  businessDays(a: string, b: string): number;
+  addBusinessDays(date: string, n: number, roll?: Roll): string;
+  businessDateOf(t: string, cutoff?: string): string;
 }
+
+const ROLLS: Record<FixtureRoll, Roll> = {
+  following: "following",
+  preceding: "preceding",
+  modified_following: "modifiedFollowing",
+  modified_preceding: "modifiedPreceding",
+};
 
 const fixture = load();
 
@@ -64,6 +79,18 @@ function outcome(c: Case, build: (spec: ScheduleSpec) => Implementation): Outcom
         return { working: schedule.isWorking(c.t) };
       case "periods":
         return { periods: schedule.periods(c.a, c.b) };
+      case "hours_on":
+        return { periods: schedule.hoursOn(c.date) };
+      case "is_business_day":
+        return { business_day: schedule.isBusinessDay(c.date) };
+      case "business_days":
+        return { count: schedule.businessDays(c.a, c.b) };
+      case "add_business_days":
+        return {
+          date: schedule.addBusinessDays(c.date, c.n, c.roll === undefined ? undefined : ROLLS[c.roll]),
+        };
+      case "business_date_of":
+        return { date: schedule.businessDateOf(c.t, c.cutoff) };
     }
   } catch (error) {
     const kind = (error as { kind?: unknown }).kind;
@@ -84,6 +111,11 @@ function engine(spec: ScheduleSpec): Implementation {
     previousPeriod: (t) => times(schedule.previousPeriod(t)),
     isWorking: (t) => schedule.isWorking(t),
     periods: (a, b) => schedule.periods(a, b).map(times),
+    hoursOn: (date) => schedule.hoursOn(date).map(times),
+    isBusinessDay: (date) => schedule.isBusinessDay(date),
+    businessDays: (a, b) => schedule.businessDays(a, b),
+    addBusinessDays: (date, n, roll) => schedule.addBusinessDays(date, n, roll),
+    businessDateOf: (t, cutoff) => schedule.businessDateOf(t, cutoff),
   };
 }
 
@@ -101,6 +133,11 @@ function oracle(spec: ScheduleSpec): Implementation {
     previousPeriod: (t) => schedule.previousPeriod(Date.parse(t)),
     isWorking: (t) => schedule.isWorking(Date.parse(t)),
     periods: (a, b) => schedule.periods(Date.parse(a), Date.parse(b)),
+    hoursOn: (date) => schedule.hoursOn(date),
+    isBusinessDay: (date) => schedule.isBusinessDay(date),
+    businessDays: (a, b) => schedule.businessDays(a, b),
+    addBusinessDays: (date, n, roll) => schedule.addBusinessDays(date, n, roll),
+    businessDateOf: (t, cutoff) => schedule.businessDateOf(Date.parse(t), cutoff),
   };
 }
 

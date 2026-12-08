@@ -47,6 +47,8 @@ support.between("2026-12-24T16:30:00Z", new Date("2026-12-29T11:00:00Z")); // 90
 support.nextPeriod("2026-12-29T11:00:00Z").end; // Date 2026-12-29T12:00:00.000Z
 support.isWorking("2026-12-29T12:30:00Z"); // false, the lunch break
 support.periods("2026-12-29T00:00:00Z", "2026-12-30T00:00:00Z").length; // 2
+support.addBusinessDays("2026-12-24", 1); // "2026-12-29"
+support.businessDateOf("2026-12-24T16:00:00Z", "15:00"); // "2026-12-29"
 ```
 
 `sub` counts back, `previousPeriod` finds the period of working time at or
@@ -71,6 +73,27 @@ workday hours that start on its `dates`; breaks and holidays still apply.
 `betweenMany`, `addMany` and `subMany` take arrays of instants, or a
 `Float64Array` of epoch milliseconds for the fastest path, and process them in
 one call.
+
+## Business days
+
+A business day is a date with working time of its own: a shift that starts on
+it, or a special day on it, that is not wholly lost to breaks and holidays. A
+night shift belongs to the date it starts on.
+
+- `isBusinessDay(date)` tells whether a date is one, and `hoursOn(date)` lists
+  the periods of its shifts.
+- `businessDays(a, b)` counts them from `a` up to but not including `b`.
+- `addBusinessDays(date, n, roll?)` moves by `n` business days. With `n` 0 it
+  rolls `date` to a business day: `"following"` (the default),
+  `"preceding"`, `"modifiedFollowing"` or `"modifiedPreceding"`.
+- `businessDateOf(t, cutoff?)` gives the business day an instant counts
+  towards in the schedule's `timeZone`; at or after an `"HH:MM"` cutoff it
+  counts towards the next date.
+- Dates are `"YYYY-MM-DD"` strings or `Temporal.PlainDate`s, and come back as
+  `"YYYY-MM-DD"` strings; years before 0000 are written `-YYYYYY`, such as
+  `"-000001-12-31"`. A `Date` is an instant, so it throws `TypeError`.
+- `isBusinessDayMany`, `businessDaysMany` and `addBusinessDaysMany` take
+  arrays of dates; `n` is one number or one per date.
 
 ## Errors
 

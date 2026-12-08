@@ -5,7 +5,7 @@
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 
-import { Schedule, type Weekday } from "../node.js";
+import { type Roll, Schedule, type Weekday } from "../node.js";
 import {
   type HolidaySpec,
   type RuleSpec,
@@ -257,6 +257,84 @@ describe("engine invariants", () => {
           expect(end.getTime()).toBeLessThanOrEqual(t);
           expect(built.engine.between(start, end)).toBe(end.getTime() - start.getTime());
           expect(built.engine.between(end, new Date(t))).toBe(0);
+        }
+      }),
+    );
+  });
+});
+
+const ROLLS: Roll[] = ["following", "preceding", "modifiedFollowing", "modifiedPreceding"];
+
+/** `date` moved by `days` calendar days. */
+const plus = (date: string, days: number) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
+
+describe("business days", () => {
+  test("hoursOn and isBusinessDay agree with the oracle", () => {
+    fc.assert(
+      fc.property(spec, day, (s, d) => {
+        const built = build(s);
+        if (built !== undefined) {
+          const hours = built.engine.hoursOn(d).map(({ start, end }) => [start.getTime(), end.getTime()]);
+          expect(hours).toEqual(built.oracle.hoursOn(d));
+          expect(built.engine.isBusinessDay(d)).toBe(hours.length > 0);
+          expect(built.oracle.isBusinessDay(d)).toBe(hours.length > 0);
+        }
+      }),
+    );
+  });
+
+  test("addBusinessDays agrees with the oracle", () => {
+    fc.assert(
+      fc.property(spec, day, fc.integer({ min: -5, max: 5 }), fc.constantFrom(...ROLLS), (s, d, n, roll) => {
+        const built = build(s);
+        if (built !== undefined) {
+          expect(attempt(() => built.engine.addBusinessDays(d, n, roll))).toEqual(
+            attempt(() => built.oracle.addBusinessDays(d, n, roll)),
+          );
+        }
+      }),
+    );
+  });
+
+  test("businessDays is antisymmetric and additive", () => {
+    const offset = fc.integer({ min: -60, max: 60 });
+    fc.assert(
+      fc.property(spec, day, offset, offset, (s, a, x, y) => {
+        const built = build(s);
+        if (built !== undefined) {
+          const count = (p: string, q: string) => built.engine.businessDays(p, q);
+          const [b, c] = [plus(a, x), plus(a, y)];
+          expect(count(a, b)).toBe(0 - count(b, a));
+          expect(count(a, b) + count(b, c)).toBe(count(a, c));
+        }
+      }),
+    );
+  });
+
+  test("businessDays undoes addBusinessDays from a business day", () => {
+    fc.assert(
+      fc.property(spec, day, fc.integer({ min: -40, max: 40 }), (s, a, n) => {
+        const built = build(s);
+        if (built !== undefined && built.engine.isBusinessDay(a)) {
+          const x = attempt(() => built.engine.addBusinessDays(a, n));
+          if (typeof x === "string") {
+            expect(built.engine.businessDays(a, x)).toBe(n);
+          }
+        }
+      }),
+    );
+  });
+
+  test("rolled dates are business days and stay put", () => {
+    fc.assert(
+      fc.property(spec, day, fc.constantFrom(...ROLLS), (s, d, roll) => {
+        const built = build(s);
+        if (built !== undefined) {
+          const x = attempt(() => built.engine.addBusinessDays(d, 0, roll));
+          if (typeof x === "string") {
+            expect(built.engine.isBusinessDay(x)).toBe(true);
+            expect(built.engine.addBusinessDays(x, 0, roll)).toBe(x);
+          }
         }
       }),
     );

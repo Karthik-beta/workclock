@@ -39,7 +39,13 @@ export type Op =
   | { op: "add" | "sub"; t: string; seconds: number }
   | { op: "next_period" | "previous_period" | "is_working"; t: string }
   | { op: "periods"; a: string; b: string }
+  | { op: "hours_on" | "is_business_day"; date: string }
+  | { op: "business_days"; a: string; b: string }
+  | { op: "add_business_days"; date: string; n: number; roll?: FixtureRoll }
+  | { op: "business_date_of"; t: string; cutoff?: string }
   | { op: "build" };
+
+export type FixtureRoll = "following" | "preceding" | "modified_following" | "modified_preceding";
 
 export type Expect =
   | { seconds: number }
@@ -47,6 +53,9 @@ export type Expect =
   | { period: [start: string, end: string] }
   | { working: boolean }
   | { periods: [start: string, end: string][] }
+  | { business_day: boolean }
+  | { count: number }
+  | { date: string }
   | { error: ErrorKind };
 
 export type Case = Op & { id: string; schedule: string; expect: Expect };
