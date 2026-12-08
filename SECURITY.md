@@ -19,6 +19,10 @@ Releases are built and published by
 [`release.yml`](.github/workflows/release.yml) with trusted publishing, so no
 long-lived tokens are involved.
 
+- **Release tags** after 0.4.0 are signed with the maintainer's SSH key in
+  [`.github/allowed_signers`](.github/allowed_signers), and the release
+  workflow stops on a tag without that signature. Check one with
+  `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag <tag>`.
 - **GitHub release files** after 0.4.0 have build provenance attestations:
   `gh attestation verify <file> --repo Karthik-beta/workclock`.
 - **PyPI** files carry attestations that name this repository and workflow,
