@@ -1,7 +1,7 @@
 //! proptest strategies for random schedules and queries.
 //!
 //! Queries fall in 2026, which contains DST transitions in every zone used
-//! here except Asia/Kolkata. All values are whole minutes, as the oracle
+//! here except Asia/Kolkata and the two fixed-offset zones. All values are whole minutes, as the oracle
 //! requires.
 
 use jiff::civil::Date;
@@ -12,14 +12,17 @@ use proptest::prelude::*;
 use super::spec::{HolidaySpec, RuleSpec, ScheduleSpec, SpecialDaySpec};
 
 /// Santiago changes clocks at midnight, and Lord Howe by 30 minutes; both are
-/// in the southern hemisphere.
-const ZONES: [&str; 6] = [
+/// in the southern hemisphere. Kiritimati and Etc/GMT+12 are the furthest
+/// offsets from UTC.
+const ZONES: [&str; 8] = [
     "UTC",
     "Asia/Kolkata",
     "America/New_York",
     "Europe/London",
     "America/Santiago",
     "Australia/Lord_Howe",
+    "Pacific/Kiritimati",
+    "Etc/GMT+12",
 ];
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const YEAR_START: i64 = 1_767_225_600; // 2026-01-01T00:00:00Z

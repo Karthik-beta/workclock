@@ -343,11 +343,13 @@ impl Oracle {
             "preceding" => preceding(),
             "modified_following" => match following() {
                 Ok(d) if same_month(d) => Ok(d),
-                _ => preceding(),
+                Ok(d) => preceding().or(Ok(d)),
+                Err(_) => preceding(),
             },
             "modified_preceding" => match preceding() {
                 Ok(d) if same_month(d) => Ok(d),
-                _ => following(),
+                Ok(d) => following().or(Ok(d)),
+                Err(_) => following(),
             },
             other => panic!("unknown roll {other:?}"),
         }

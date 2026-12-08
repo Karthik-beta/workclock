@@ -569,20 +569,19 @@ impl Schedule {
                 self.advance(date, -1)
             }
         };
-        // A failed search means that side of `date` has no business day left
-        // in its month, so the other side is tried.
+        // A modified roll tries the other side when the first fails or leaves
+        // the month, and keeps the first result if the other side has none.
         let same_month = |d: &Date| (d.year(), d.month()) == (date.year(), date.month());
+        let modified =
+            |first: Result<Date, Error>, other: &dyn Fn() -> Result<Date, Error>| match first {
+                Ok(d) if same_month(&d) => Ok(d),
+                _ => other().or_else(|e| first.or(Err(e))),
+            };
         match roll {
             Roll::Following => following(),
             Roll::Preceding => preceding(),
-            Roll::ModifiedFollowing => following()
-                .ok()
-                .filter(same_month)
-                .map_or_else(preceding, Ok),
-            Roll::ModifiedPreceding => preceding()
-                .ok()
-                .filter(same_month)
-                .map_or_else(following, Ok),
+            Roll::ModifiedFollowing => modified(following(), &preceding),
+            Roll::ModifiedPreceding => modified(preceding(), &following),
         }
     }
 
@@ -1966,6 +1965,35 @@ mod tests {
             Err(Error::NoWorkingTime)
         );
         assert_eq!(schedule.business_days(d, date(2022, 1, 1)), 0);
+    }
+
+    #[test]
+    fn modified_rolls_keep_the_first_result_when_the_other_side_has_none() {
+        // No working time after early 2019, except one special day.
+        let schedule = Schedule::builder()
+            .rule(
+                WorkDay::new(time(9, 0, 0, 0), time(10, 0, 0, 0), Weekdays::ALL)
+                    .time_zone("Etc/GMT+3"),
+            )
+            .rule(
+                Break::new(time(9, 0, 0, 0), time(10, 0, 0, 0), Weekdays::ALL)
+                    .time_zone("America/Sao_Paulo"),
+            )
+            .rule(SpecialDay::new(
+                time(10, 0, 0, 0),
+                time(11, 0, 0, 0),
+                [date(2026, 2, 2)],
+            ))
+            .build()
+            .unwrap();
+        assert_eq!(
+            schedule.add_business_days(date(2026, 1, 31), 0, Roll::ModifiedFollowing),
+            Ok(date(2026, 2, 2))
+        );
+        assert_eq!(
+            schedule.add_business_days(date(2026, 3, 1), 0, Roll::ModifiedPreceding),
+            Ok(date(2026, 2, 2))
+        );
     }
 
     #[test]
