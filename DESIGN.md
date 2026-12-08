@@ -20,11 +20,13 @@ From 0.3.0 it also answers two questions that follow from the same working
 time: whether an instant is working time, and which periods of working time
 lie inside a range.
 
-Not in 0.3.0: counting business days, or converting a duration into business
-days or weeks (upstream
-[seppemans/businesstimedelta#3](https://github.com/seppemans/businesstimedelta/issues/3)).
-[ADR 0015](docs/adr/0015-business-days.md) proposes how business days will be
-defined, for 0.4.0.
+From 0.4.0 it also counts and adds business days, the dates that have
+working time of their own ([Business days](#business-days),
+[ADR 0015](docs/adr/0015-business-days.md)), which upstream
+[seppemans/businesstimedelta#3](https://github.com/seppemans/businesstimedelta/issues/3)
+asks for.
+
+Not in 0.4.0: converting a duration into business days or weeks.
 
 ## Model
 
@@ -370,6 +372,201 @@ and JavaScript an array of `{ start, end }` `Date`s.
 R8 runs across the engine's weekly chunks, which split the period internally
 and are joined again.
 
+### Business days
+
+A **business day** is a calendar date with a shift of its own that keeps
+working time. A date `D` is a business day when at least one of these blocks
+has working time left after the schedule's breaks and holidays are removed:
+
+- a WorkDay shift whose date is `D`: the shift that starts on `D`, read as a
+  local date in its own rule's zone, when `D`'s weekday is one of the rule's
+  days and `D` is not a special date;
+- a SpecialDay block on `D`.
+
+This is how special days already give a shift its date
+([ADR 0011](docs/adr/0011-special-days.md)), and it is the definition in
+[ADR 0015](docs/adr/0015-business-days.md):
+
+- A night shift belongs to the date it starts on, so 22–06 Mon–Fri gives
+  Monday to Friday, not Tuesday to Saturday (BD3).
+- A round-the-clock weekday schedule, 00–00 Mon–Fri, is one period from
+  Monday to Saturday, but its business days are still Monday to Friday (BD4).
+- A holiday removes calendar time only. A night shift that loses its hours
+  before midnight to a holiday keeps the date as long as hours remain after
+  midnight (BD6), and loses it when the next date is a holiday too (BD7).
+- Any working time counts: there is no minimum length.
+- Dates are calendar dates, compared in each rule's own zone as special days
+  are (BD11). Where a date has to be read from an instant, the schedule's
+  default zone is used.
+
+Every business-day operation follows from `hours_on`: `D` is a business day
+exactly when `hours_on(D)` is not empty.
+
+#### hours_on(date)
+
+`hours_on(D)` returns the working time of the shifts and special-day blocks
+whose date is `D`, minus breaks and holidays, as periods in order. Pieces that
+overlap or touch are merged.
+
+- The periods can run past midnight into the next date (HN2), and they are
+  not clipped to `D`.
+- Working time covered by shifts of two dates belongs to both, so the periods
+  of neighbouring dates can overlap (HN6), and the sum over a range of dates
+  is not `between` over that range.
+- It never fails for a date in the supported range, and returns no periods
+  for a date without a shift.
+
+Rust returns `Vec<Range<Timestamp>>`, Python a list of `(start, end)` tuples
+in the schedule's default zone, and JavaScript an array of `{ start, end }`
+`Date`s: `hours_on` in Rust and Python, `hoursOn` in JavaScript.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| HN1 | 9–17 Mon–Fri, break 12–13 | `hours_on(Mon 2026-01-05)` | Mon 09:00–12:00, Mon 13:00–17:00 |
+| HN2 | 22–06 Mon–Fri | `hours_on(Mon 2026-01-05)` | Mon 22:00–Tue 06:00 |
+| HN3 | same | `hours_on(Sat 2026-01-10)` (Friday's shift runs into Saturday) | none |
+| HN4 | 22–06 Mon–Fri, holiday Tue 2026-01-06 | `hours_on(Tue 2026-01-06)` | Wed 00:00–06:00 |
+| HN5 | 00–00 Mon–Fri | `hours_on(Mon 2026-01-05)` | Mon 00:00–Tue 00:00 |
+| HN6 | 9–17 Mon–Fri and 22–10 Mon–Fri | `hours_on(Tue 2026-01-06)` | Tue 09:00–17:00, Tue 22:00–Wed 10:00 |
+| HN7 | 9–17 Mon–Fri, special day 10–14 on Sat 2026-01-10 | `hours_on(Sat 2026-01-10)` | Sat 10:00–14:00 |
+
+In HN6 Tuesday 09:00–10:00 is also part of Monday's night shift, so it is in
+`hours_on(Mon)` too.
+
+#### is_business_day(date)
+
+`is_business_day(D)` is true when `D` is a business day. It never fails for a
+date in the supported range: `is_business_day` in Rust and Python,
+`isBusinessDay` in JavaScript.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| BD1 | 9–17 Mon–Fri | `is_business_day(Mon 2026-01-05)` | true |
+| BD2 | same | `is_business_day(Sat 2026-01-10)` | false |
+| BD3 | 22–06 Mon–Fri | `is_business_day(Sat 2026-01-10)` | false |
+| BD4 | 00–00 Mon–Fri | `is_business_day(Sat 2026-01-10)` | false |
+| BD5 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `is_business_day(Wed 2026-01-07)` | false |
+| BD6 | 22–06 Mon–Fri, holiday Tue 2026-01-06 | `is_business_day(Tue 2026-01-06)` | true |
+| BD7 | 22–06 Mon–Fri, holidays Tue 2026-01-06 and Wed 2026-01-07 | `is_business_day(Tue 2026-01-06)` | false |
+| BD8 | 9–17 Mon–Fri, break 9–17 on Wednesdays | `is_business_day(Wed 2026-01-07)` | false |
+| BD9 | 9–17 Mon–Fri, special day 10–14 on Sat 2026-01-10 | `is_business_day(Sat 2026-01-10)` | true |
+| BD10 | 9–17 Mon–Fri, break 12–13, special day 12–13 on Wed 2026-01-07 | `is_business_day(Wed 2026-01-07)` | false |
+| BD11 | 9–17 Mon–Fri Asia/Kolkata in a UTC schedule | `is_business_day(Mon 2026-01-05)` | true |
+
+In BD10 the special day replaces Wednesday's shift and falls inside the break,
+so Wednesday has no working time of its own. In BD11 Monday's shift starts at
+03:30 UTC on Monday, but the date that counts is Monday in Kolkata.
+
+#### business_days(a, b)
+
+`business_days(a, b)` counts business days between two dates:
+
+- `a <= b`: the number of business days in `[a, b)`, so `a` counts and `b`
+  does not, as in NumPy's `busday_count` and QuantLib.
+- `a > b`: `-business_days(b, a)`. The count is signed like `between`, and
+  `business_days(a, b) + business_days(b, c) == business_days(a, c)`.
+- There is no search bound, because the range bounds the work.
+
+It returns an integer: `business_days` in Rust and Python, `businessDays` in
+JavaScript.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| BN1 | 9–17 Mon–Fri | `business_days(Mon 2026-01-05, Mon 2026-01-12)` | 5 |
+| BN2 | same | `business_days(Mon 2026-01-12, Mon 2026-01-05)` | -5 |
+| BN3 | same | `business_days(Sat 2026-01-10, Mon 2026-01-12)` | 0 |
+| BN4 | same | `business_days(Wed 2026-01-07, Wed 2026-01-07)` | 0 |
+| BN5 | same | `business_days(Thu 2026-01-08, Sun 2026-01-11)` | 2 |
+| BN6 | same | `business_days(Sun 2026-01-11, Thu 2026-01-08)` | -2 |
+| BN7 | same | `business_days(2026-01-01, 2026-02-01)` | 22 |
+| BN8 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `business_days(Mon 2026-01-05, Mon 2026-01-12)` | 4 |
+
+#### add_business_days(date, n, roll)
+
+`add_business_days(D, n, roll)` moves by business days:
+
+- `n > 0`: the `n`th business day after `D`. `D` itself is never counted, so
+  starting on a weekend gives the same answer as starting on the Friday
+  before it (AD3).
+- `n < 0`: the `|n|`th business day before `D`.
+- `n == 0`: `D` adjusted by `roll`, which defaults to following:
+  - **following**: `D` if it is a business day, otherwise the next one;
+  - **preceding**: `D` if it is a business day, otherwise the previous one;
+  - **modified following**: following, unless that lands in another month,
+    then preceding;
+  - **modified preceding**: preceding, unless that lands in another month,
+    then following.
+
+  `roll` applies only when `n == 0`, as in QuantLib's `advance`.
+
+For a business day `a`, `business_days(a, add_business_days(a, n)) == n`.
+
+Like `add`, it stops with the no-working-time error if it crosses the search
+bound without finding a business day, and with the out-of-range error for a
+result outside the supported dates (AD9). AD7 and AD8 cross long gaps inside
+the bound. Rust takes a `Roll`, Python a
+`roll` keyword (`"following"`, `"preceding"`, `"modified_following"`,
+`"modified_preceding"`), and JavaScript an optional third argument
+(`"following"`, `"preceding"`, `"modifiedFollowing"`, `"modifiedPreceding"`):
+`add_business_days` in Rust and Python, `addBusinessDays` in JavaScript.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| AD1 | 9–17 Mon–Fri | `add_business_days(Fri 2026-01-09, 1)` | Mon 2026-01-12 |
+| AD2 | same | `add_business_days(Mon 2026-01-12, -1)` | Fri 2026-01-09 |
+| AD3 | same | `add_business_days(Sat 2026-01-10, 1)` | Mon 2026-01-12 |
+| AD4 | same | `add_business_days(Sat 2026-01-10, -1)` | Fri 2026-01-09 |
+| AD5 | same | `add_business_days(Mon 2026-01-05, 10)` | Mon 2026-01-19 |
+| AD6 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `add_business_days(Tue 2026-01-06, 1)` | Thu 2026-01-08 |
+| AD7 | 9–17 Mondays only, holidays every Monday from 2026-01-12 to 2027-03-15 (62 dates) | `add_business_days(Tue 2026-01-06, 1)` | Mon 2027-03-22 |
+| AD8 | 9–17 Mon–Fri, holidays every date from 2026-01-01 to 2035-12-29 | `add_business_days(2026-01-01, 1)` | Mon 2035-12-31 |
+| AD9 | 9–17 Mon–Fri | `add_business_days(Fri 9999-12-31, 1)` | out-of-range error |
+| RL1 | 9–17 Mon–Fri | `add_business_days(Sat 2026-01-31, 0)` | Mon 2026-02-02 |
+| RL2 | same | `add_business_days(Sat 2026-01-31, 0, preceding)` | Fri 2026-01-30 |
+| RL3 | same | `add_business_days(Sat 2026-01-31, 0, modified following)` | Fri 2026-01-30 |
+| RL4 | same | `add_business_days(Sun 2026-03-01, 0, modified preceding)` | Mon 2026-03-02 |
+| RL5 | same | `add_business_days(Sat 2026-01-10, 0, modified following)` | Mon 2026-01-12 |
+| RL6 | same | `add_business_days(Wed 2026-01-07, 0, preceding)` | Wed 2026-01-07 |
+| RL7 | same | `add_business_days(Sat 2026-01-31, 1, preceding)` | Mon 2026-02-02 |
+
+#### business_date_of(t, cutoff)
+
+`business_date_of(t, cutoff)` gives the business day that an instant belongs
+to, such as the day an order counts towards:
+
+1. Read `t`'s local date and time in the schedule's default zone.
+2. With a `cutoff` time, an instant at or after the cutoff counts towards the
+   next date (BO2, BO6).
+3. Roll that date forward to a business day (BO3, BO4).
+
+Without a cutoff the date is `add_business_days(local date of t, 0)`. Errors
+are those of `add_business_days`. `business_date_of` in Rust and Python,
+`businessDateOf` in JavaScript, whose cutoff is an `HH:MM` string.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| BO1 | 9–17 Mon–Fri America/New_York | `business_date_of(Mon 2026-01-05 10:00 EST)` | Mon 2026-01-05 |
+| BO2 | same | `business_date_of(Mon 2026-01-05 16:00 EST, cutoff 15:00)` | Tue 2026-01-06 |
+| BO3 | same | `business_date_of(Fri 2026-01-09 16:00 EST, cutoff 15:00)` | Mon 2026-01-12 |
+| BO4 | same | `business_date_of(Sat 2026-01-10 10:00 EST)` | Mon 2026-01-12 |
+| BO5 | same | `business_date_of(2026-01-06T03:00Z)` (Monday 22:00 in New York) | Mon 2026-01-05 |
+| BO6 | same | `business_date_of(Mon 2026-01-05 15:00 EST, cutoff 15:00)` | Tue 2026-01-06 |
+
+#### Dates in each binding
+
+Rust takes and returns `jiff::civil::Date`. Python takes and returns
+`datetime.date`; a `datetime` is a `TypeError`, since its date depends on a
+zone. JavaScript takes `YYYY-MM-DD` strings or `Temporal.PlainDate`, and
+returns `YYYY-MM-DD` strings; a `Date` is a `TypeError` for the same reason.
+Dates run from `-9999-01-01` to `9999-12-31`, jiff's range.
+
+Python and JavaScript have batch forms that take arrays and return arrays, as
+the other batch methods do: `is_business_day_many`, `business_days_many` and
+`add_business_days_many` (`isBusinessDayMany`, `businessDaysMany` and
+`addBusinessDaysMany`). Python takes lists of `date` or NumPy
+`datetime64[D]` arrays and returns lists or NumPy arrays to match; `n` is a
+scalar or an array.
+
 ## Time zones and DST
 
 Rule times are wall-clock times in the rule's zone. Durations are elapsed real
@@ -460,7 +657,8 @@ Library code does not panic.
   counts every WorkDay shift, including those a special day replaces, and no
   special-day block. A schedule whose only available rules are special days
   therefore fails to build (S19).
-- **Search bound.** `add`, `sub`, `next_period` and `previous_period` stop
+- **Search bound.** `add`, `sub`, `next_period`, `previous_period`,
+  `add_business_days` and `business_date_of` stop
   with the same error if they cross 366 days, plus seven days per holiday
   date and per distinct special date, without finding working time. Without
   holidays and special days, a schedule whose rules share one zone repeats
@@ -648,6 +846,10 @@ crossing is cheap: a loop is only about 5% slower than `betweenMany` on
 | python-holidays objects | typed `Holidays`: only the years the object holds, and `ValueError` if it holds none; compat `HolidayRule`: every year from 1970 to 2100 first | Keeps "convert once at construction"; no per-date or per-year FFI. Rejecting an object with no years stops it from silently removing nothing. Compat fills in years because upstream code passes objects that fill them in on demand. |
 | Special day vs breaks and holidays | breaks and holidays still apply | Time off always wins, as for every other available rule, so a special day never depends on rules for its neighbouring dates. Working on a holiday is already written by leaving the date out of `Holidays` (ADR 0011). |
 | Special day vs WorkDay shifts | replaces the shifts that start on its dates | A shift belongs to the date it starts on, so the night shift that runs into a special date is kept. Replacing the whole calendar day would cut it in half (ADR 0011). |
-| Duration-to-business-days (upstream issue 3) | not in 0.3.0; business days proposed for 0.4.0 | A formatting feature, not a correctness fix. ADR 0015 defines a business day before any API is added. |
+| Duration-to-business-days (upstream issue 3) | not in 0.4.0; business days themselves are | A formatting feature, not a correctness fix. ADR 0015 defines a business day first. |
+| What makes a date a business day | a shift or special-day block whose own date it is keeps working time after breaks and holidays | Gives Monday to Friday for night shifts and round-the-clock weekdays, and matches how special days date a shift (ADR 0015). |
+| `business_days(a, b)` range | `[a, b)`, negative when `b < a` | NumPy's and QuantLib's convention; counts add up over consecutive ranges, which closed ranges do not (ADR 0015). |
+| `add_business_days(d, 0)` on a non-business date | rolls forward by default; `roll` chooses | Total like QuantLib's `adjust`, and `roll` covers the other conventions (ADR 0015). |
+| Business-day dates in JavaScript | `YYYY-MM-DD` strings in and out, `Temporal.PlainDate` in | A `Date` names an instant, not a calendar date; Temporal output waits for the decision on return types before 1.0 (ADR 0015). |
 | `periods(a, b)` for `b <= a` | no periods | A list of periods has no sign, and `W ∩ [a, b)` is empty (ADR 0012). |
 | Search bound in `periods` | none | The range bounds the work, and a range without working time is an answer, not an error (ADR 0012). |
