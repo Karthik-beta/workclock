@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: If you use workclock in your work, please cite it as below.
+title: workclock
+type: software
+abstract: >-
+  Fast, correct business-time arithmetic (working hours, SLAs, shifts,
+  holidays, time zones) for Rust, Python and JavaScript. A maintained
+  replacement for businesstimedelta.
+authors:
+  - given-names: Karthik
+    family-names: Parameshwara
+repository-code: https://github.com/Karthik-beta/workclock
+url: https://workclock.karthik.nz
+license: MIT
+keywords:
+  - business hours
+  - business days
+  - working hours
+  - SLA
+  - time zones
