@@ -47,7 +47,8 @@ Status: pre-1.0; the API may still change in a minor release.
 - Install: \`cargo add workclock jiff\` (Rust; the API uses jiff 1.x types), \`pip install workclock\` or \`uv add workclock\` (Python), \`npm i workclock\` (JavaScript and TypeScript).
 - Requires Rust 1.85+, CPython 3.11+, Node.js 22+.
 - Inputs must be timezone-aware: Python \`datetime\` with \`tzinfo\`, JavaScript \`Date\` or ISO 8601 string with an offset, Rust \`jiff::ZonedDateTime\` or \`jiff::Timestamp\`. Time zones are IANA names such as \`Europe/London\`.
-- JavaScript durations are milliseconds.`;
+- JavaScript durations are milliseconds.
+- Business-day methods take and return calendar dates, not instants: Rust \`jiff::civil::Date\`, Python \`datetime.date\`, JavaScript \`YYYY-MM-DD\` strings (or \`Temporal.PlainDate\` as input).`;
 
 const item = (page: Page) =>
   `- [${page.data.title}](${pageMarkdownUrl(page)}): ${page.data.description ?? ''}`.trimEnd();

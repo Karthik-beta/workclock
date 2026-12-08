@@ -1,0 +1,631 @@
+---
+title: Business days
+description: Which dates are business days in a schedule, and how hours_on, is_business_day, business_days, add_business_days and business_date_of work in Rust, Python and JavaScript.
+---
+
+From 0.4, a schedule counts and adds business days as well as working time. A business day is a calendar date with working time of its own, so the same rules that decide working time decide which dates are business days. This page covers the definition and the five operations: `hours_on`, `is_business_day`, `business_days`, `add_business_days` and `business_date_of`. JavaScript names them `hoursOn`, `isBusinessDay`, `businessDays`, `addBusinessDays` and `businessDateOf`. Every sample is in Rust, Python and JavaScript.
+
+Unless noted, the samples use the week of Monday 5 January 2026, in UTC, as [DESIGN.md](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#business-days) does, so each result can be checked against an example ID there.
+
+## What a business day is
+
+A date is a business day when a shift of that date keeps some working time after breaks and holidays are removed. The shifts of a date are:
+
+- each `WorkDay` shift that starts on that date, read in its own rule's time zone, unless the date is a special date;
+- each `SpecialDay` block on that date.
+
+This gives these results:
+
+- **Night shifts** belong to the date they start on. With a 22:00–06:00 shift on Monday to Friday, the business days are Monday to Friday, not Tuesday to Saturday (BD3).
+- **Round-the-clock weekdays.** A 00:00–00:00 shift on Monday to Friday is one period from Monday to Saturday, but its business days are still Monday to Friday (BD4).
+- **Holidays remove calendar time only.** A holiday removes 00:00 to the next 00:00. A night shift that loses its hours before midnight to a holiday keeps its date while hours remain after midnight (BD6). It loses the date when the next date is a holiday too (BD7).
+- **Special days** make a date a business day, such as a Saturday with a `SpecialDay` from 10:00 to 14:00 (BD9). A special day that falls entirely inside a break leaves no working time, so its date is not a business day (BD10).
+- **Any working time counts.** There is no minimum length.
+- **Dates are calendar dates**, compared in each rule's own time zone, as special dates are (BD11). Where a date is read from an instant, the schedule's default time zone is used.
+
+[ADR 0015](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0015-business-days.md) records why business days follow shift dates rather than calendar time or period starts.
+
+## Hours of one date
+
+`hours_on(date)` returns the working time of the shifts of that date, minus breaks and holidays, as periods in order. A date is a business day exactly when `hours_on` is not empty, and every other operation on this page follows from it.
+
+- The periods are not clipped to the date: a night shift runs into the next date (HN2).
+- Time covered by shifts of two dates belongs to both, so the periods of neighbouring dates can overlap (HN6). Adding up `hours_on` over a range of dates is not `between` over that range.
+- It never fails for a date in the supported range, and returns no periods for a date without a shift of its own.
+
+A night shift works 22:00–06:00 from Monday to Friday in UTC, and Tuesday 6 January 2026 is a holiday. Monday's shift stops at midnight, Tuesday's shift keeps its hours after midnight (HN4), and Friday's shift runs into Saturday without making Saturday a business day (HN3).
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use workclock::{Holidays, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let nights = Schedule::builder()
+        .rule(WorkDay::new(time(22, 0, 0, 0), time(6, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 1, 6)]))
+        .build()?;
+
+    let monday = nights.hours_on(date(2026, 1, 5));
+    assert_eq!(monday[0].start.to_string(), "2026-01-05T22:00:00Z");
+    assert_eq!(monday[0].end.to_string(), "2026-01-06T00:00:00Z");
+
+    let tuesday = nights.hours_on(date(2026, 1, 6));
+    assert_eq!(tuesday[0].start.to_string(), "2026-01-07T00:00:00Z");
+    assert_eq!(tuesday[0].end.to_string(), "2026-01-07T06:00:00Z");
+
+    assert!(nights.hours_on(date(2026, 1, 10)).is_empty());
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, time
+
+from workclock import Holidays, Schedule, WorkDay
+
+nights = Schedule(
+    [
+        WorkDay(time(22), time(6)),  # Monday to Friday by default
+        Holidays([date(2026, 1, 6)]),
+    ]
+)
+
+nights.hours_on(date(2026, 1, 5))
+# [(2026-01-05 22:00, 2026-01-06 00:00)], UTC
+nights.hours_on(date(2026, 1, 6))
+# [(2026-01-07 00:00, 2026-01-07 06:00)], UTC
+nights.hours_on(date(2026, 1, 10))  # []
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const nights = new Schedule({
+  rules: [
+    { type: "workday", start: "22:00", end: "06:00" },
+    { type: "holidays", dates: ["2026-01-06"] },
+  ],
+});
+
+const tuesday = nights.hoursOn("2026-01-06");
+tuesday[0].start; // Date 2026-01-07T00:00:00.000Z
+tuesday[0].end; // Date 2026-01-07T06:00:00.000Z
+nights.hoursOn("2026-01-10"); // []
+```
+
+</Tab>
+</Tabs>
+
+| Language | Method | Returns |
+|---|---|---|
+| Rust | `workclock::Schedule::hours_on` | `Vec<std::ops::Range<jiff::Timestamp>>` |
+| Python | `workclock.Schedule.hours_on` | A list of `(start, end)` tuples of `datetime`s in local time of the schedule's `time_zone`, with fixed offsets |
+| JavaScript | `Schedule.hoursOn` | An array of `Period`s, `{ start, end }`, of two `Date`s |
+
+## Is a date a business day?
+
+`is_business_day(date)` is true when `hours_on(date)` is not empty. It never fails for a date in the supported range.
+
+The samples in this section and the next two use an office that works 09:00–17:00 from Monday to Friday in UTC and is closed on Wednesday 7 January 2026.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use workclock::{Holidays, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let office = Schedule::builder()
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 1, 7)]))
+        .build()?;
+
+    assert!(office.is_business_day(date(2026, 1, 5))); // Monday
+    assert!(!office.is_business_day(date(2026, 1, 7))); // the holiday
+    assert!(!office.is_business_day(date(2026, 1, 10))); // Saturday
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, time
+
+from workclock import Holidays, Schedule, WorkDay
+
+office = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Holidays([date(2026, 1, 7)]),
+    ]
+)
+
+office.is_business_day(date(2026, 1, 5))  # True, Monday
+office.is_business_day(date(2026, 1, 7))  # False, the holiday
+office.is_business_day(date(2026, 1, 10))  # False, Saturday
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-01-07"] },
+  ],
+});
+
+office.isBusinessDay("2026-01-05"); // true, Monday
+office.isBusinessDay("2026-01-07"); // false, the holiday
+office.isBusinessDay("2026-01-10"); // false, Saturday
+```
+
+</Tab>
+</Tabs>
+
+## Count business days
+
+`business_days(a, b)` counts the business days from `a` up to but not including `b`, written `[a, b)`. `a` counts if it is a business day, and `b` never does, as in NumPy's [`busday_count`](https://numpy.org/doc/stable/reference/generated/numpy.busday_count.html).
+
+- When `b` is before `a`, the result is `-business_days(b, a)`. The count is signed like `between`, and counts over consecutive ranges add up: `business_days(a, b) + business_days(b, c) == business_days(a, c)`.
+- From Thursday 8 to Sunday 11 January the count is 2, and from Sunday back to Thursday it is -2 (BN5, BN6). Both count Thursday and Friday.
+- It never searches past the range, so it never fails.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use workclock::{Holidays, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let office = Schedule::builder()
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 1, 7)]))
+        .build()?;
+
+    let (monday, next_monday) = (date(2026, 1, 5), date(2026, 1, 12));
+    assert_eq!(office.business_days(monday, next_monday), 4);
+    assert_eq!(office.business_days(next_monday, monday), -4);
+
+    let (thursday, sunday) = (date(2026, 1, 8), date(2026, 1, 11));
+    assert_eq!(office.business_days(thursday, sunday), 2);
+    assert_eq!(office.business_days(sunday, thursday), -2);
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, time
+
+from workclock import Holidays, Schedule, WorkDay
+
+office = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Holidays([date(2026, 1, 7)]),
+    ]
+)
+
+office.business_days(date(2026, 1, 5), date(2026, 1, 12))  # 4
+office.business_days(date(2026, 1, 12), date(2026, 1, 5))  # -4
+office.business_days(date(2026, 1, 8), date(2026, 1, 11))  # 2
+office.business_days(date(2026, 1, 11), date(2026, 1, 8))  # -2
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-01-07"] },
+  ],
+});
+
+office.businessDays("2026-01-05", "2026-01-12"); // 4
+office.businessDays("2026-01-12", "2026-01-05"); // -4
+office.businessDays("2026-01-08", "2026-01-11"); // 2
+office.businessDays("2026-01-11", "2026-01-08"); // -2
+```
+
+</Tab>
+</Tabs>
+
+Monday to Monday is 4, not 5, because of the holiday on Wednesday (BN8). To count the business days of a month, count from its first date to the first date of the next month.
+
+## Add business days
+
+`add_business_days(date, n, roll)` moves by business days:
+
+- `n > 0` returns the `n`th business day after `date`, and `n < 0` the `|n|`th business day before it. `date` itself is never counted, so starting on Saturday gives the same answer as starting on the Friday before it (AD3, AD4).
+- `n == 0` returns `date` if it is a business day. Otherwise it moves `date` to a business day by `roll`. `roll` applies only when `n == 0`, as in QuantLib's `advance`.
+- For a business day `a`, `business_days(a, add_business_days(a, n)) == n`.
+
+The four rolls are the ISDA conventions that NumPy and QuantLib use:
+
+| Roll | Rust | Python | JavaScript | Moves a date that is not a business day to |
+|---|---|---|---|---|
+| Following (default) | `Roll::Following` | `"following"` | `"following"` | The next business day |
+| Preceding | `Roll::Preceding` | `"preceding"` | `"preceding"` | The previous business day |
+| Modified following | `Roll::ModifiedFollowing` | `"modified_following"` | `"modifiedFollowing"` | The next business day, unless that is in another month; then the previous one, if there is one |
+| Modified preceding | `Roll::ModifiedPreceding` | `"modified_preceding"` | `"modifiedPreceding"` | The previous business day, unless that is in another month; then the next one, if there is one |
+
+Saturday 31 January 2026 is the last date of its month. Following rolls it to Monday 2 February; modified following stays in January and gives Friday 30 January (RL1, RL3). Sunday 1 March 2026 is the first date of its month, so modified preceding gives Monday 2 March (RL4).
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use workclock::{Holidays, Roll, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let office = Schedule::builder()
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 1, 7)]))
+        .build()?;
+
+    let add = |d, n, roll| office.add_business_days(d, n, roll);
+    assert_eq!(add(date(2026, 1, 6), 1, Roll::Following)?, date(2026, 1, 8));
+    assert_eq!(add(date(2026, 1, 10), 1, Roll::Following)?, date(2026, 1, 12));
+    assert_eq!(add(date(2026, 1, 10), -1, Roll::Following)?, date(2026, 1, 9));
+
+    let end_of_january = date(2026, 1, 31); // Saturday
+    assert_eq!(add(end_of_january, 0, Roll::Following)?, date(2026, 2, 2));
+    assert_eq!(add(end_of_january, 0, Roll::Preceding)?, date(2026, 1, 30));
+    assert_eq!(
+        add(end_of_january, 0, Roll::ModifiedFollowing)?,
+        date(2026, 1, 30)
+    );
+    let first_of_march = date(2026, 3, 1); // Sunday
+    assert_eq!(
+        add(first_of_march, 0, Roll::ModifiedPreceding)?,
+        date(2026, 3, 2)
+    );
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, time
+
+from workclock import Holidays, Schedule, WorkDay
+
+office = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Holidays([date(2026, 1, 7)]),
+    ]
+)
+
+office.add_business_days(date(2026, 1, 6), 1)  # 2026-01-08
+office.add_business_days(date(2026, 1, 10), 1)  # 2026-01-12
+office.add_business_days(date(2026, 1, 10), -1)  # 2026-01-09
+
+end_of_january = date(2026, 1, 31)  # Saturday
+office.add_business_days(end_of_january, 0)  # 2026-02-02
+office.add_business_days(end_of_january, 0, roll="preceding")  # 2026-01-30
+office.add_business_days(
+    end_of_january, 0, roll="modified_following"
+)  # 2026-01-30
+office.add_business_days(
+    date(2026, 3, 1), 0, roll="modified_preceding"
+)  # 2026-03-02
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-01-07"] },
+  ],
+});
+
+office.addBusinessDays("2026-01-06", 1); // "2026-01-08"
+office.addBusinessDays("2026-01-10", 1); // "2026-01-12"
+office.addBusinessDays("2026-01-10", -1); // "2026-01-09"
+
+office.addBusinessDays("2026-01-31", 0); // "2026-02-02"
+office.addBusinessDays("2026-01-31", 0, "preceding"); // "2026-01-30"
+office.addBusinessDays("2026-01-31", 0, "modifiedFollowing"); // "2026-01-30"
+office.addBusinessDays("2026-03-01", 0, "modifiedPreceding"); // "2026-03-02"
+```
+
+</Tab>
+</Tabs>
+
+Tuesday 6 January plus one business day is Thursday 8 January, past the holiday (AD6).
+
+## The business day of an instant
+
+`business_date_of(t, cutoff)` gives the business day an instant counts towards, such as the day an order is booked or shipped:
+
+1. It reads the local date and time of `t` in the schedule's default time zone.
+2. With a `cutoff` time, an instant at or after the cutoff counts towards the next date.
+3. It rolls that date forward to a business day, as `add_business_days(date, 0)` does with the following roll.
+
+A shop in `America/New_York` works 09:00–17:00 from Monday to Friday and books orders placed from 15:00 on the next date. An order at 16:00 on Monday 5 January 2026, New York time, counts towards Tuesday 6 January (BO2). One at 16:00 on Friday 9 January counts towards Monday 12 January (BO3). Without a cutoff, `2026-01-06T03:00:00Z` is 22:00 on Monday in New York, so it counts towards Monday 5 January (BO5).
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use jiff::{Timestamp, ZonedDateTime};
+use workclock::{Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let shop = Schedule::builder()
+        .time_zone("America/New_York")
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .build()?;
+    let cutoff = Some(time(15, 0, 0, 0));
+
+    let monday: ZonedDateTime = "2026-01-05T16:00[America/New_York]".parse()?;
+    assert_eq!(shop.business_date_of(&monday, cutoff)?, date(2026, 1, 6));
+
+    let friday: ZonedDateTime = "2026-01-09T16:00[America/New_York]".parse()?;
+    assert_eq!(shop.business_date_of(&friday, cutoff)?, date(2026, 1, 12));
+
+    let late: Timestamp = "2026-01-06T03:00:00Z".parse()?;
+    assert_eq!(shop.business_date_of(late, None)?, date(2026, 1, 5));
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import UTC, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Schedule, WorkDay
+
+new_york = ZoneInfo("America/New_York")
+shop = Schedule([WorkDay(time(9), time(17))], time_zone=new_york)
+
+monday = datetime(2026, 1, 5, 16, tzinfo=new_york)
+shop.business_date_of(monday, cutoff=time(15))  # 2026-01-06
+
+friday = datetime(2026, 1, 9, 16, tzinfo=new_york)
+shop.business_date_of(friday, cutoff=time(15))  # 2026-01-12
+
+late = datetime(2026, 1, 6, 3, tzinfo=UTC)
+shop.business_date_of(late)  # 2026-01-05
+```
+
+The cutoff is a naive `datetime.time`, read in the schedule's `time_zone`.
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const shop = new Schedule({
+  timeZone: "America/New_York",
+  rules: [{ type: "workday", start: "09:00", end: "17:00" }],
+});
+
+// 16:00 on Monday 5 January 2026, New York time (UTC-5)
+shop.businessDateOf("2026-01-05T21:00:00Z", "15:00"); // "2026-01-06"
+// 16:00 on Friday 9 January 2026, New York time
+shop.businessDateOf("2026-01-09T21:00:00Z", "15:00"); // "2026-01-12"
+// 22:00 on Monday 5 January 2026, New York time
+shop.businessDateOf("2026-01-06T03:00:00Z"); // "2026-01-05"
+```
+
+The cutoff is an `HH:MM` string, read in the schedule's `timeZone`.
+
+</Tab>
+</Tabs>
+
+An instant exactly at the cutoff counts towards the next date: 15:00 on Monday gives Tuesday (BO6).
+
+## Dates in each binding
+
+A business day is a calendar date, not an instant, so each binding takes and returns its own date type. An instant type where a date is meant is an error, because its date depends on a time zone.
+
+| Language | Takes | Returns | An instant instead of a date |
+|---|---|---|---|
+| Rust | `jiff::civil::Date` | `jiff::civil::Date` | Does not compile |
+| Python | `datetime.date` | `datetime.date` | A `datetime` raises `TypeError` |
+| JavaScript | A `YYYY-MM-DD` string or a `Temporal.PlainDate` (`PlainDate`) | A `YYYY-MM-DD` string | A `Date` throws `TypeError` |
+
+Dates run from -9999-01-01 to 9999-12-31; JavaScript writes years before 0000 as `-YYYYYY-MM-DD`. Python's `datetime.date` covers the years 1 to 9999 only. `business_date_of` is the one operation that takes an instant, and it returns a date.
+
+## Batch forms
+
+Python and JavaScript have batch forms that take arrays and return arrays, as the other batch methods do: `is_business_day_many`, `business_days_many` and `add_business_days_many` in Python, and `isBusinessDayMany`, `businessDaysMany` and `addBusinessDaysMany` in JavaScript. Rust has none; call the methods in a loop.
+
+- Python takes lists of `datetime.date` and returns lists, or takes NumPy `datetime64[D]` arrays and returns NumPy arrays broadcast under NumPy's rules.
+- JavaScript takes arrays of `PlainDate`s and returns arrays.
+- In both, `n` is one number for every date or one per date, and one `roll` applies to every date.
+- A failing item raises or throws the single-item error, with `item {i}: ` before the message, where `i` is its zero-based index.
+
+The office from the earlier sections, counting the business days of January and February 2026, and moving the last date of January and of February to a business day in the same month:
+
+<Tabs groupId="lang" persist items={['Python', 'JavaScript']}>
+<Tab value="Python">
+
+```python
+from datetime import date, time
+
+import numpy as np
+from workclock import Holidays, Schedule, WorkDay
+
+office = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Holidays([date(2026, 1, 7)]),
+    ]
+)
+
+months = np.array(["2026-01", "2026-02"], dtype="datetime64[M]")
+starts = months.astype("datetime64[D]")
+ends = (months + 1).astype("datetime64[D]")
+office.business_days_many(starts, ends)  # array([21, 20])
+
+month_ends = [date(2026, 1, 31), date(2026, 2, 28)]
+office.add_business_days_many(month_ends, 0, roll="modified_following")
+# [datetime.date(2026, 1, 30), datetime.date(2026, 2, 27)]
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-01-07"] },
+  ],
+});
+
+const starts = ["2026-01-01", "2026-02-01"];
+const ends = ["2026-02-01", "2026-03-01"];
+office.businessDaysMany(starts, ends); // [21, 20]
+
+const monthEnds = ["2026-01-31", "2026-02-28"];
+office.addBusinessDaysMany(monthEnds, 0, "modifiedFollowing");
+// ["2026-01-30", "2026-02-27"]
+```
+
+</Tab>
+</Tabs>
+
+January 2026 has 22 weekdays, and the holiday leaves 21 business days.
+
+## Errors
+
+- **`hours_on`, `is_business_day` and `business_days` never fail** for dates in the supported range. They raise or throw only for an input that is not a date.
+- **No business day found.** `add_business_days` and `business_date_of` search date by date. They stop with the no-working-time error if they cross the search bound without finding a business day: 366 dates, plus seven per holiday date and per distinct special date. That is `workclock::Error::NoWorkingTime` in Rust and `NoWorkingTimeError` in Python and JavaScript. Long gaps inside the bound are crossed (AD7, AD8).
+- **Out of range.** A result after 9999-12-31 or before -9999-01-01 is the out-of-range error: `workclock::Error::OutOfRange` in Rust and `OutOfRangeError` in Python and JavaScript (AD9). In Python a result outside `datetime.date`'s years 1 to 9999 is `OutOfRangeError` too.
+- **Wrong input types.** Python raises `TypeError` for a `datetime` or anything else that is not a `datetime.date`, and `ValueError` for an unknown `roll`. JavaScript throws `TypeError` for a `Date` or anything else that is not a string or `Temporal.PlainDate`, and `RangeError` for a malformed date, an unknown `roll`, or an `n` that is not a whole number.
+
+In Python:
+
+```python
+from datetime import date, datetime, time
+
+from workclock import OutOfRangeError, Schedule, WorkDay
+
+office = Schedule([WorkDay(time(9), time(17))])
+
+try:
+    office.is_business_day(datetime(2026, 1, 5, 9))
+except TypeError:
+    print("TypeError")  # a datetime is not a date
+
+try:
+    office.add_business_days(date(9999, 12, 31), 1)
+except OutOfRangeError:
+    print("OutOfRangeError")  # AD9
+```
+
+[Errors](/docs/concepts/errors/) lists every error class in each language.
+
+## Edge cases
+
+These are the business-day examples from [DESIGN.md: Business days](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#business-days). Each ID is a case in [tests/fixtures/design_examples.json](https://github.com/Karthik-beta/workclock/blob/main/tests/fixtures/design_examples.json), which the Rust, Python and JavaScript test suites all run. Unless noted, dates are in the week of Monday 5 January 2026, times are UTC, and `9–17 Mon–Fri` is a `WorkDay` from 09:00 to 17:00, Monday to Friday.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| HN1 | 9–17 Mon–Fri, break 12–13 | `hours_on(Mon)` | Mon 09:00–12:00, Mon 13:00–17:00 |
+| HN2 | 22–06 Mon–Fri | `hours_on(Mon)` | Mon 22:00–Tue 06:00 |
+| HN3 | same | `hours_on(Sat 2026-01-10)` | none |
+| HN4 | 22–06 Mon–Fri, holiday Tue 2026-01-06 | `hours_on(Tue)` | Wed 00:00–06:00 |
+| HN5 | 00–00 Mon–Fri | `hours_on(Mon)` | Mon 00:00–Tue 00:00 |
+| HN6 | 9–17 Mon–Fri and 22–10 Mon–Fri | `hours_on(Tue)` | Tue 09:00–17:00, Tue 22:00–Wed 10:00 |
+| HN7 | 9–17 Mon–Fri, special day 10–14 on Sat 2026-01-10 | `hours_on(Sat)` | Sat 10:00–14:00 |
+| BD1 | 9–17 Mon–Fri | `is_business_day(Mon)` | true |
+| BD2 | same | `is_business_day(Sat)` | false |
+| BD3 | 22–06 Mon–Fri | `is_business_day(Sat)` | false |
+| BD4 | 00–00 Mon–Fri | `is_business_day(Sat)` | false |
+| BD5 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `is_business_day(Wed)` | false |
+| BD6 | 22–06 Mon–Fri, holiday Tue 2026-01-06 | `is_business_day(Tue)` | true |
+| BD7 | 22–06 Mon–Fri, holidays Tue 2026-01-06 and Wed 2026-01-07 | `is_business_day(Tue)` | false |
+| BD8 | 9–17 Mon–Fri, break 9–17 on Wednesdays | `is_business_day(Wed)` | false |
+| BD9 | 9–17 Mon–Fri, special day 10–14 on Sat 2026-01-10 | `is_business_day(Sat)` | true |
+| BD10 | 9–17 Mon–Fri, break 12–13, special day 12–13 on Wed 2026-01-07 | `is_business_day(Wed)` | false |
+| BD11 | 9–17 Mon–Fri `Asia/Kolkata` in a UTC schedule | `is_business_day(Mon)` | true |
+| BN1 | 9–17 Mon–Fri | `business_days(Mon, Mon 2026-01-12)` | 5 |
+| BN2 | same | `business_days(Mon 2026-01-12, Mon)` | -5 |
+| BN3 | same | `business_days(Sat, Mon 2026-01-12)` | 0 |
+| BN4 | same | `business_days(Wed, Wed)` | 0 |
+| BN5 | same | `business_days(Thu, Sun 2026-01-11)` | 2 |
+| BN6 | same | `business_days(Sun 2026-01-11, Thu)` | -2 |
+| BN7 | same | `business_days(2026-01-01, 2026-02-01)` | 22 |
+| BN8 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `business_days(Mon, Mon 2026-01-12)` | 4 |
+| AD1 | 9–17 Mon–Fri | `add_business_days(Fri, 1)` | Mon 2026-01-12 |
+| AD2 | same | `add_business_days(Mon 2026-01-12, -1)` | Fri 2026-01-09 |
+| AD3 | same | `add_business_days(Sat, 1)` | Mon 2026-01-12 |
+| AD4 | same | `add_business_days(Sat, -1)` | Fri 2026-01-09 |
+| AD5 | same | `add_business_days(Mon, 10)` | Mon 2026-01-19 |
+| AD6 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `add_business_days(Tue, 1)` | Thu 2026-01-08 |
+| AD7 | 9–17 Mondays only, holidays every Monday from 2026-01-12 to 2027-03-15 (62 dates) | `add_business_days(Tue, 1)` | Mon 2027-03-22 |
+| AD8 | 9–17 Mon–Fri, holidays every date from 2026-01-01 to 2035-12-29 | `add_business_days(2026-01-01, 1)` | Mon 2035-12-31 |
+| AD9 | 9–17 Mon–Fri | `add_business_days(Fri 9999-12-31, 1)` | Out-of-range error |
+| RL1 | same | `add_business_days(Sat 2026-01-31, 0)` | Mon 2026-02-02 |
+| RL2 | same | `add_business_days(Sat 2026-01-31, 0, preceding)` | Fri 2026-01-30 |
+| RL3 | same | `add_business_days(Sat 2026-01-31, 0, modified following)` | Fri 2026-01-30 |
+| RL4 | same | `add_business_days(Sun 2026-03-01, 0, modified preceding)` | Mon 2026-03-02 |
+| RL5 | same | `add_business_days(Sat, 0, modified following)` | Mon 2026-01-12 |
+| RL6 | same | `add_business_days(Wed, 0, preceding)` | Wed 2026-01-07 |
+| RL7 | same | `add_business_days(Sat 2026-01-31, 1, preceding)` | Mon 2026-02-02 |
+| BO1 | 9–17 Mon–Fri `America/New_York` | `business_date_of(Mon 10:00 New York)` | Mon 2026-01-05 |
+| BO2 | same | `business_date_of(Mon 16:00 New York, cutoff 15:00)` | Tue 2026-01-06 |
+| BO3 | same | `business_date_of(Fri 16:00 New York, cutoff 15:00)` | Mon 2026-01-12 |
+| BO4 | same | `business_date_of(Sat 10:00 New York)` | Mon 2026-01-12 |
+| BO5 | same | `business_date_of(2026-01-06T03:00Z)` | Mon 2026-01-05 |
+| BO6 | same | `business_date_of(Mon 15:00 New York, cutoff 15:00)` | Tue 2026-01-06 |
+
+In HN6, Tuesday 09:00–10:00 is also part of Monday's night shift, so it is in `hours_on(Mon)` too. In BD11, Monday's shift starts at 03:30 UTC on Monday, but the date that counts is Monday in Kolkata.
+
+Not in 0.4: converting a duration into business days or weeks ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)).
+
+## See also
+
+- [Business-day cutoffs and due dates](/docs/guides/business-days/): order cutoffs, working days in a month and due dates in N business days.
+- [Rules](/docs/concepts/rules/): `WorkDay`, `Break`, `Holidays` and `SpecialDay`, which decide the business days.
+- [Periods](/docs/concepts/periods/): the stretches of working time that `hours_on` returns pieces of.
+- [Errors](/docs/concepts/errors/): the no-working-time and out-of-range errors in each language.
+- [ADR 0015](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0015-business-days.md), the decision record.

@@ -27,10 +27,12 @@ A `Schedule` has the same operations in every language:
 | `next_period(t)`, `previous_period(t)` | The stretch of working time at, after or before an instant | [Periods](/docs/concepts/periods/) |
 | `is_working(t)` | Whether an instant is working time | [Periods](/docs/concepts/periods/#is-an-instant-working-time) |
 | `periods(a, b)` | The stretches of working time in a range | [Periods](/docs/concepts/periods/#periods-in-a-range) |
+| `is_business_day(date)`, `business_days(a, b)`, `add_business_days(date, n)` | Whether a date is a business day, how many lie between two dates, and the date `n` business days away | [Business days](/docs/concepts/business-days/) |
+| `hours_on(date)`, `business_date_of(t, cutoff)` | The working time of one date, and the business day an instant counts towards | [Business days](/docs/concepts/business-days/) |
 
-JavaScript names the period operations `nextPeriod`, `previousPeriod` and `isWorking`. Python and JavaScript also have batch methods, which run an operation over many instants in one call: `between_many`, `add_many` and `sub_many` in Python, which take lists or NumPy arrays, and `betweenMany`, `addMany` and `subMany` in JavaScript, which take arrays or a `Float64Array` of epoch milliseconds.
+JavaScript names the period operations `nextPeriod`, `previousPeriod` and `isWorking`, and the business-day operations `isBusinessDay`, `businessDays`, `addBusinessDays`, `hoursOn` and `businessDateOf`. Business-day operations take and return calendar dates, not instants. Python and JavaScript also have batch methods, which run an operation over many instants in one call: `between_many`, `add_many` and `sub_many` in Python, which take lists or NumPy arrays, and `betweenMany`, `addMany` and `subMany` in JavaScript, which take arrays or a `Float64Array` of epoch milliseconds.
 
-Not in 0.3: counting business days, or converting a duration into business days or weeks ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)). Business days are proposed for 0.4 in [ADR 0015](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0015-business-days.md).
+Not in 0.4: converting a duration into business days or weeks ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)).
 
 ## Use cases
 
@@ -38,6 +40,7 @@ Not in 0.3: counting business days, or converting a duration into business days 
 - **Payroll and overtime.** How many hours of a shift fell inside contracted time? Use `between` ([Measuring time](/docs/concepts/measuring-time/)).
 - **Staff rosters, including overnight shifts.** When does the next shift start and end, and which shifts fall in a week? Use `next_period` and `periods` ([Periods](/docs/concepts/periods/)). A 22:00–06:00 shift is one rule ([Rules](/docs/concepts/rules/)).
 - **Delivery ETAs that only count operating hours.** When does a parcel arrive? Use `add` with the operating hours as the schedule.
+- **Business days.** Which date does an order placed after the 15:00 cutoff ship on, and which date is 10 business days away? Use `business_date_of` and `add_business_days` ([Business days](/docs/concepts/business-days/)).
 
 ## Languages
 

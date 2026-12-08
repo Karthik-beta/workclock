@@ -36,6 +36,8 @@ Rust code depends on jiff too.
   hours of a shift fell inside contracted time?
 - Staff rosters, including [overnight shifts](https://workclock.karthik.nz/docs/guides/overnight-shifts/).
 - [Delivery ETAs](https://workclock.karthik.nz/docs/guides/delivery-etas/) that only count operating hours.
+- [Business days](https://workclock.karthik.nz/docs/guides/business-days/): which date
+  does an order after the cutoff ship on, and which date is 10 business days away?
 
 ## Quickstart
 
