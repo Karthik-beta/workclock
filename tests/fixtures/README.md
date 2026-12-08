@@ -19,7 +19,19 @@ suites all run it, so the bindings cannot disagree on these cases.
   - `is_working` with an instant `t`; `expect.working` is the boolean result.
   - `periods` with instants `a` and `b`; `expect.periods` is the list of
     periods, each `[start, end]`.
+  - `hours_on` with a `date`; `expect.periods` is the list of periods, each
+    `[start, end]`.
+  - `is_business_day` with a `date`; `expect.business_day` is the boolean
+    result.
+  - `business_days` with dates `a` and `b`; `expect.count` is the signed
+    result.
+  - `add_business_days` with a `date`, a signed `n` and an optional `roll`
+    (`following`, `preceding`, `modified_following` or
+    `modified_preceding`; `following` when absent); `expect.date` is the
+    result.
+  - `business_date_of` with an instant `t` and an optional `cutoff`
+    (`HH:MM`); `expect.date` is the result.
   - `build`, which only constructs the schedule.
 - Instants are RFC 3339 with an offset and are compared as instants, not as
-  strings. A case that must fail has `expect.error`: `no_working_time`,
+  strings. Dates are `YYYY-MM-DD` calendar dates. A case that must fail has `expect.error`: `no_working_time`,
   `out_of_range` or `unknown_zone`.
