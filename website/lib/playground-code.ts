@@ -92,7 +92,7 @@ function rust(strip: Strip): string {
   ];
   return [
     `use jiff::civil::${civil.length > 1 ? `{${civil.join(', ')}}` : civil[0]};`,
-    'use jiff::{SignedDuration, Zoned};',
+    'use jiff::{SignedDuration, ZonedDateTime};',
     `use workclock::{${types.join(', ')}};`,
     '',
     'fn main() -> Result<(), Box<dyn std::error::Error>> {',
@@ -102,7 +102,7 @@ function rust(strip: Strip): string {
     ...rules,
     '        .build()?;',
     '',
-    `    let opened: Zoned = "${inputs.openedDate}T${inputs.openedTime}[${inputs.timeZone}]".parse()?;`,
+    `    let opened: ZonedDateTime = "${inputs.openedDate}T${inputs.openedTime}[${inputs.timeZone}]".parse()?;`,
     `    let due = schedule.add(&opened, SignedDuration::from_hours(${inputs.slaHours}))?;`,
     `    println!("{due}"); // ${dueComment(strip)}`,
     '    Ok(())',

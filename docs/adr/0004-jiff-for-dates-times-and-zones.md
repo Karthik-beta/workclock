@@ -36,6 +36,9 @@ Update (2026-10-23): the Python extension also enables `tzdb-bundle-always`,
 so Python needs no system database. The Rust crate keeps jiff's default
 features: it reads the system database, and bundles one only on Windows.
 
+Update (2026-12-08): workclock moved to jiff 1.x, where `Zoned` is named
+`ZonedDateTime`.
+
 ## Consequences
 
 - One disambiguation policy is shared by all three bindings, so results agree

@@ -408,7 +408,7 @@ Sunday 2026-03-08 and back on Sunday 2026-11-01.
 
 | Binding | Instants | Durations | Precision |
 |---|---|---|---|
-| Rust | `jiff::Timestamp` or `jiff::Zoned` | `jiff::SignedDuration` | nanoseconds |
+| Rust | `jiff::Timestamp` or `jiff::ZonedDateTime` | `jiff::SignedDuration` | nanoseconds |
 | Python | timezone-aware `datetime` | `timedelta` | microseconds |
 | JavaScript | `Date`, ISO 8601 string with an offset, `Temporal.Instant` or `Temporal.ZonedDateTime` | number of milliseconds or `Temporal.Duration` | milliseconds |
 

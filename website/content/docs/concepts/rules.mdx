@@ -26,7 +26,7 @@ Each tab builds the schedule and counts those 21 hours.
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -38,8 +38,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
         .build()?;
 
-    let thursday: Zoned = "2026-12-24T00:00[Europe/London]".parse()?;
-    let next_thursday: Zoned = "2026-12-31T00:00[Europe/London]".parse()?;
+    let thursday: ZonedDateTime = "2026-12-24T00:00[Europe/London]".parse()?;
+    let next_thursday: ZonedDateTime = "2026-12-31T00:00[Europe/London]".parse()?;
     let worked = support.between(&thursday, &next_thursday);
     assert_eq!(worked, SignedDuration::from_hours(21));
     Ok(())
@@ -322,7 +322,7 @@ An office in `America/Los_Angeles` works 09:00–17:00, Monday to Friday, with a
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -333,8 +333,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new([date(2026, 1, 26)]).time_zone("UTC"))
         .build()?;
 
-    let start: Zoned = "2026-01-26T09:00[America/Los_Angeles]".parse()?;
-    let end: Zoned = "2026-01-26T17:00[America/Los_Angeles]".parse()?;
+    let start: ZonedDateTime = "2026-01-26T09:00[America/Los_Angeles]".parse()?;
+    let end: ZonedDateTime = "2026-01-26T17:00[America/Los_Angeles]".parse()?;
     let worked = office.between(&start, &end);
     assert_eq!(worked, SignedDuration::from_hours(1));
     Ok(())

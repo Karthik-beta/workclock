@@ -13,7 +13,7 @@ In a Cargo project (`cargo new support-sla` creates one), add workclock and jiff
 cargo add workclock jiff
 ```
 
-The Rust API takes and returns [jiff](https://docs.rs/jiff) 0.2 types, so Rust code depends on jiff too.
+The Rust API takes and returns [jiff](https://docs.rs/jiff) 1.x types, so Rust code depends on jiff too.
 
 ## Write the program
 
@@ -23,7 +23,7 @@ In Rust, put this in `src/main.rs`:
 
 ```rust title="src/main.rs"
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -35,11 +35,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
         .build()?;
 
-    let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+    let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
     let due = support.add(&opened, SignedDuration::from_hours(8))?;
     assert_eq!(due.to_string(), "2026-12-30T09:30:00Z");
 
-    let now: Zoned = "2026-12-29T11:00[Europe/London]".parse()?;
+    let now: ZonedDateTime = "2026-12-29T11:00[Europe/London]".parse()?;
     let used = support.between(&opened, &now);
     assert_eq!(used, SignedDuration::from_mins(150));
 

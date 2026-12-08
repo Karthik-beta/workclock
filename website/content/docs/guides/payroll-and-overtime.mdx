@@ -30,7 +30,7 @@ For each row, `between(clock_in, clock_out)` on the contract is the contracted t
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -50,8 +50,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut paid = SignedDuration::ZERO;
     let mut overtime = SignedDuration::ZERO;
     for (start, end) in timesheet {
-        let clock_in: Zoned = format!("{start}[Europe/London]").parse()?;
-        let clock_out: Zoned = format!("{end}[Europe/London]").parse()?;
+        let clock_in: ZonedDateTime = format!("{start}[Europe/London]").parse()?;
+        let clock_out: ZonedDateTime = format!("{end}[Europe/London]").parse()?;
         let contracted = contract.between(&clock_in, &clock_out);
         paid += contracted;
         overtime += clock_in.duration_until(&clock_out) - contracted;

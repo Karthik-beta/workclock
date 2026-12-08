@@ -24,7 +24,7 @@ Each tab adds the SLA to the opening time to get the due time, then counts the w
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -37,11 +37,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let sla = SignedDuration::from_hours(8);
-    let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+    let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
     let due = support.add(&opened, sla)?;
     assert_eq!(due.to_string(), "2026-12-30T09:30:00Z");
 
-    let now: Zoned = "2026-12-29T11:00[Europe/London]".parse()?;
+    let now: ZonedDateTime = "2026-12-29T11:00[Europe/London]".parse()?;
     let used = support.between(&opened, &now);
     let left = support.between(&now, due);
     assert_eq!(used, SignedDuration::from_mins(150));
