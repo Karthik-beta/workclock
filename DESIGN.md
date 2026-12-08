@@ -492,10 +492,12 @@ JavaScript.
 - `n == 0`: `D` adjusted by `roll`, which defaults to following:
   - **following**: `D` if it is a business day, otherwise the next one;
   - **preceding**: `D` if it is a business day, otherwise the previous one;
-  - **modified following**: following, unless that lands in another month,
-    then preceding;
-  - **modified preceding**: preceding, unless that lands in another month,
-    then following.
+  - **modified following**: following, unless that lands in another month
+    or finds nothing, then preceding; if preceding finds nothing, the
+    following result stands;
+  - **modified preceding**: preceding, unless that lands in another month
+    or finds nothing, then following; if following finds nothing, the
+    preceding result stands.
 
   `roll` applies only when `n == 0`, as in QuantLib's `advance`.
 

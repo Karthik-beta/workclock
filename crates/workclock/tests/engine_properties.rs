@@ -376,6 +376,8 @@ proptest! {
             return Ok(());
         }
         let Some(x) = found(engine.add_business_days(a, n, Roll::Following)) else { return Ok(()) };
+        // With `x` a business day, the count pins it to the `n`th one.
+        prop_assert!(engine.is_business_day(x));
         prop_assert_eq!(engine.business_days(a, x), n);
     }
 
