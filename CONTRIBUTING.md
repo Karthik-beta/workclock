@@ -19,6 +19,9 @@ Thanks for helping. By participating you agree to the
 - **No fix without a failing test.** A bug fix starts with a test that fails on
   the current code. Upstream businesstimedelta issues are first reproduced
   against businesstimedelta 1.0.1.
+- **New functionality comes with tests.** A new feature adds its DESIGN.md
+  examples to the shared fixture and tests in every binding it reaches, in
+  the same pull request.
 - **Never weaken a test to make it pass.** If a test disagrees with the spec in
   `DESIGN.md`, raise it in the PR instead.
 - **Discuss first** before adding a dependency or renaming public API.
@@ -53,6 +56,10 @@ Rust crate also follows Cargo's
 [SemVer compatibility rules](https://doc.rust-lang.org/cargo/reference/semver.html).
 
 ## Repository layout
+
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the pieces fit together,
+[GOVERNANCE.md](GOVERNANCE.md) who decides what, and [ROADMAP.md](ROADMAP.md)
+where the project is heading.
 
 - `DESIGN.md` is the specification. Every rule comes with examples, and a
   change in behaviour starts there.
