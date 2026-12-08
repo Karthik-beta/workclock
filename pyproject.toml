@@ -57,6 +57,11 @@ manifest-path = "crates/workclock-py/Cargo.toml"
 module-name = "workclock._workclock"
 python-source = "python"
 
+# The generated SBOM carries a random serial number and the build time, which
+# would make every wheel differ; Cargo.lock in the sdist lists the same crates.
+[tool.maturin.sbom]
+rust = false
+
 [tool.uv]
 # uv only rebuilds the extension when one of these changes.
 cache-keys = [

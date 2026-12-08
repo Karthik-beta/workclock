@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Python wheels are reproducible: building the same source twice gives the
+  same bytes, which CI checks on Linux, macOS and Windows. Wheels no longer
+  include the CycloneDX SBOM that maturin generated, whose serial number and
+  timestamp changed on every build; `Cargo.lock` in the sdist lists the same
+  crates.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

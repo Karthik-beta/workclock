@@ -1,2 +1,7 @@
 [resolver]
 incompatible-rust-versions = "fallback"
+
+# The MSVC linker otherwise stamps the build time into every DLL, so two
+# builds of the same source would differ.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "link-arg=/Brepro"]
