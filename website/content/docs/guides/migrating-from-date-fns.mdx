@@ -1,0 +1,121 @@
+---
+title: Migrating from date-fns
+description: Replace date-fns addBusinessDays, subBusinessDays, differenceInBusinessDays and isWeekend with workclock 0.4 business days, and the behaviour that changes.
+---
+
+Your JavaScript or TypeScript code uses the business-day functions of [date-fns](https://date-fns.org/): `addBusinessDays`, `subBusinessDays`, `differenceInBusinessDays` and `isWeekend`. This guide maps each to a `Schedule` method in workclock 0.4 and lists where the results differ. It is for JavaScript only. The date-fns behaviour described here is read from its source on the `main` branch, linked at each point.
+
+## What changes
+
+- **Weekends come from a schedule.** date-fns treats Saturday and Sunday as the only non-business days: [`addBusinessDays`](https://github.com/date-fns/date-fns/blob/main/pkgs/core/src/addBusinessDays/index.ts) adds "business days (mon - fri)" and takes no holiday or weekend option. In workclock a date is a business day when the schedule works on it, so holidays, other working weeks and special days are rules of the schedule.
+- **Dates, not instants.** date-fns takes and returns `Date`s and keeps the time of day. workclock's business-day methods take `YYYY-MM-DD` strings or `Temporal.PlainDate`s and return `YYYY-MM-DD` strings. A `Date` throws `TypeError`, because its date depends on a time zone.
+- **Argument order of differences.** `differenceInBusinessDays(laterDate, earlierDate)` puts the later date first. `businessDays(a, b)` puts the start first, as `between` does.
+
+## Replace each function
+
+| date-fns | workclock | Notes |
+|---|---|---|
+| `addBusinessDays(date, n)` | `schedule.addBusinessDays(date, n)` | Same for `n != 0` on a Monday-to-Friday schedule without holidays. With `n` of 0, workclock rolls a weekend date to a business day. |
+| `subBusinessDays(date, n)` | `schedule.addBusinessDays(date, -n)` | |
+| `differenceInBusinessDays(later, earlier)` | `schedule.businessDays(earlier, later)` | Arguments swap. Results can differ by one when `later` is before `earlier`. |
+| `isWeekend(date)` | `!schedule.isBusinessDay(date)` | `isBusinessDay` is also false on holidays. |
+| None | `schedule.isBusinessDay(date)` | Whether the schedule works on a date. |
+| None | `schedule.businessDateOf(t, cutoff)` | The business day an instant counts towards, with an optional cutoff time. |
+
+A schedule that matches date-fns has one `"workday"` rule on Monday to Friday, the default days, and no holidays. Any working hours do: for business days, only the dates matter.
+
+In JavaScript, the examples from the date-fns documentation, with the same results in workclock:
+
+```js title="Before: date-fns"
+import { addBusinessDays, differenceInBusinessDays } from "date-fns";
+
+addBusinessDays(new Date(2014, 8, 1), 10);
+// Monday 15 September 2014, 00:00 local time
+differenceInBusinessDays(new Date(2021, 10, 30), new Date(2021, 10, 1));
+// 21
+```
+
+```js title="After: workclock"
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  rules: [{ type: "workday", start: "09:00", end: "17:00" }],
+});
+
+office.addBusinessDays("2014-09-01", 10); // "2014-09-15"
+office.businessDays("2021-11-01", "2021-11-30"); // 21
+```
+
+Then add what date-fns could not express, such as holidays:
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+
+office.addBusinessDays("2026-12-24", 1); // "2026-12-29"
+office.businessDays("2026-12-21", "2026-12-28"); // 4
+```
+
+## Differences in behaviour
+
+### Adding zero business days
+
+date-fns `addBusinessDays` with an amount of 0 returns the date unchanged, even on a weekend: its weekend adjustment runs only when the amount is not 0 ([source](https://github.com/date-fns/date-fns/blob/main/pkgs/core/src/addBusinessDays/index.ts)). workclock's `addBusinessDays(date, 0)` rolls a date that is not a business day to the next one, or by the roll you pass: `"preceding"`, `"modifiedFollowing"` or `"modifiedPreceding"`.
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  rules: [{ type: "workday", start: "09:00", end: "17:00" }],
+});
+
+office.addBusinessDays("2026-01-10", 0); // "2026-01-12", Saturday to Monday
+office.addBusinessDays("2026-01-10", 0, "preceding"); // "2026-01-09"
+```
+
+For any other amount, both libraries skip the start date: one business day after Saturday 10 January 2026 is Monday 12 January, and one before it is Friday 9 January.
+
+### Differences when the later date comes second
+
+[`differenceInBusinessDays`](https://github.com/date-fns/date-fns/blob/main/pkgs/core/src/differenceInBusinessDays/index.ts) steps from its second argument towards its first, counting each weekday it passes and stopping at the first argument without counting it. workclock's `businessDays(a, b)` counts `[a, b)`, and is `-businessDays(b, a)` when `b` is before `a`.
+
+- **First argument later**, the usual order: `differenceInBusinessDays(later, earlier)` equals `businessDays(earlier, later)`. Both count the earlier date and not the later one.
+- **First argument earlier**: the result is negative in both, but date-fns counts the later date and not the earlier one. From Thursday 8 to Sunday 11 January 2026, `differenceInBusinessDays(thursday, sunday)` counts Friday only and returns -1. workclock's `businessDays("2026-01-11", "2026-01-08")` counts Thursday and Friday and returns -2, so that counts over consecutive ranges add up.
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  rules: [{ type: "workday", start: "09:00", end: "17:00" }],
+});
+
+office.businessDays("2026-01-08", "2026-01-11"); // 2
+office.businessDays("2026-01-11", "2026-01-08"); // -2
+```
+
+### Time of day and time zones
+
+date-fns works on `Date`s in the system's time zone, or in the zone of its `in` option with [@date-fns/tz](https://github.com/date-fns/tz). `addBusinessDays` keeps the time of day, and `differenceInBusinessDays` ignores it. workclock's date methods have no time of day and no zone: a `YYYY-MM-DD` string is the same date everywhere.
+
+To turn an instant into a date, decide which zone's date you mean:
+
+- `date.toISOString().slice(0, 10)` is the date in UTC.
+- `schedule.businessDateOf(t)` is the date in the schedule's `timeZone`, rolled forward to a business day. With a cutoff such as `"15:00"`, instants at or after it count towards the next date ([Business days: The business day of an instant](/docs/concepts/business-days/#the-business-day-of-an-instant)).
+
+### Invalid input
+
+date-fns returns an invalid `Date` or `NaN` for invalid input. workclock throws: `TypeError` for a `Date` or another type where a date is meant, and `RangeError` for a malformed date, an unknown roll, or an amount that is not a whole number.
+
+## See also
+
+- [Business days](/docs/concepts/business-days/): the definition of a business day, rolls, and every operation.
+- [Business-day cutoffs and due dates](/docs/guides/business-days/): order cutoffs, working days in a month and due dates.
+- [Holiday calendars](/docs/guides/holiday-calendars/): fill a `"holidays"` rule from date-holidays.
+- [JavaScript reference](/docs/reference/javascript/#schedulebusinessdays): signatures and errors.

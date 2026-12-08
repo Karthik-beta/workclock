@@ -5,6 +5,7 @@
     "adding-time",
     "measuring-time",
     "periods",
+    "business-days",
     "time-zones-and-dst",
     "errors",
     "inputs-and-precision"

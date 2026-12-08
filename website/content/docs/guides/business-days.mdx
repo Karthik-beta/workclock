@@ -1,0 +1,259 @@
+---
+title: Business-day cutoffs and due dates
+description: Ship orders on the next business day after a 15:00 cutoff, count the working days in a month, and find a due date N business days ahead, in Rust, Python and JavaScript.
+---
+
+This guide uses the business-day operations added in 0.4 for three everyday tasks: booking orders against a cutoff, counting the working days in a month, and finding a due date a number of business days ahead. Every sample is in Rust, Python and JavaScript. [Business days](/docs/concepts/business-days/) defines which dates count and covers every operation.
+
+All the samples use one schedule. An online shop in London packs orders 08:00–17:00 from Monday to Friday in `Europe/London`, and is closed on the bank holidays Friday 25 December 2026, Monday 28 December 2026 and Friday 1 January 2027.
+
+## Ship orders after a cutoff
+
+Orders placed before 15:00 on a business day ship that day; later orders ship on the next business day. `business_date_of(t, cutoff)` reads the order time in the schedule's time zone, moves an order at or after the cutoff to the next date, and rolls the date forward to a business day.
+
+- An order at 14:00 on Thursday 24 December 2026 ships on Thursday 24 December.
+- An order at 16:10 the same day ships on Tuesday 29 December, after Christmas Day, the weekend and the substitute Boxing Day holiday.
+- The shop promises delivery two business days after shipping, so the second order arrives on Thursday 31 December.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use jiff::ZonedDateTime;
+use workclock::{Holidays, Roll, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let bank_holidays =
+        [date(2026, 12, 25), date(2026, 12, 28), date(2027, 1, 1)];
+    let shop = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(8, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Holidays::new(bank_holidays))
+        .build()?;
+    let cutoff = Some(time(15, 0, 0, 0));
+
+    let early: ZonedDateTime = "2026-12-24T14:00[Europe/London]".parse()?;
+    assert_eq!(shop.business_date_of(&early, cutoff)?, date(2026, 12, 24));
+
+    let late: ZonedDateTime = "2026-12-24T16:10[Europe/London]".parse()?;
+    let ships = shop.business_date_of(&late, cutoff)?;
+    assert_eq!(ships, date(2026, 12, 29));
+
+    let arrives = shop.add_business_days(ships, 2, Roll::Following)?;
+    assert_eq!(arrives, date(2026, 12, 31));
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+bank_holidays = [date(2026, 12, 25), date(2026, 12, 28), date(2027, 1, 1)]
+shop = Schedule(
+    [WorkDay(time(8), time(17)), Holidays(bank_holidays)],
+    time_zone=london,
+)
+
+early = datetime(2026, 12, 24, 14, tzinfo=london)
+shop.business_date_of(early, cutoff=time(15))  # 2026-12-24
+
+late = datetime(2026, 12, 24, 16, 10, tzinfo=london)
+ships = shop.business_date_of(late, cutoff=time(15))  # 2026-12-29
+shop.add_business_days(ships, 2)  # 2026-12-31
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const shop = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "08:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28", "2027-01-01"] },
+  ],
+});
+
+// London is on UTC in December, so these are also London times.
+shop.businessDateOf("2026-12-24T14:00:00Z", "15:00"); // "2026-12-24"
+const ships = shop.businessDateOf("2026-12-24T16:10:00Z", "15:00");
+ships; // "2026-12-29"
+shop.addBusinessDays(ships, 2); // "2026-12-31"
+```
+
+</Tab>
+</Tabs>
+
+An order placed on a Saturday ships on the next business day, cutoff or not, because the date rolls forward to a business day. The cutoff is a wall-clock time in the schedule's time zone, so 15:00 stays 15:00 London time after the clocks change.
+
+## Count working days in a month
+
+To count the working days of a month, count from its first date up to the first date of the next month. `business_days(a, b)` counts `a` and not `b`, so consecutive months add up without counting a date twice.
+
+December 2026 has 23 weekdays. Two of them are bank holidays, so it has 21 working days. Payday is the last working day of the month: Sunday 31 January 2027 rolls back to Friday 29 January with the preceding roll.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use workclock::{Holidays, Roll, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let bank_holidays =
+        [date(2026, 12, 25), date(2026, 12, 28), date(2027, 1, 1)];
+    let shop = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(8, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Holidays::new(bank_holidays))
+        .build()?;
+
+    let december = shop.business_days(date(2026, 12, 1), date(2027, 1, 1));
+    assert_eq!(december, 21);
+
+    let payday = shop.add_business_days(date(2027, 1, 31), 0, Roll::Preceding)?;
+    assert_eq!(payday, date(2027, 1, 29));
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, time
+from zoneinfo import ZoneInfo
+
+from workclock import Holidays, Schedule, WorkDay
+
+bank_holidays = [date(2026, 12, 25), date(2026, 12, 28), date(2027, 1, 1)]
+shop = Schedule(
+    [WorkDay(time(8), time(17)), Holidays(bank_holidays)],
+    time_zone=ZoneInfo("Europe/London"),
+)
+
+shop.business_days(date(2026, 12, 1), date(2027, 1, 1))  # 21
+shop.add_business_days(date(2027, 1, 31), 0, roll="preceding")  # 2027-01-29
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const shop = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "08:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28", "2027-01-01"] },
+  ],
+});
+
+shop.businessDays("2026-12-01", "2027-01-01"); // 21
+shop.addBusinessDays("2027-01-31", 0, "preceding"); // "2027-01-29"
+```
+
+</Tab>
+</Tabs>
+
+For a whole year of months in one call, use the batch form: `business_days_many` with NumPy `datetime64[D]` arrays in Python, or `businessDaysMany` in JavaScript ([Business days: Batch forms](/docs/concepts/business-days/#batch-forms)).
+
+## Find a due date N business days ahead
+
+An invoice issued on Friday 18 December 2026 is due in 10 business days. `add_business_days(date, n)` never counts the issue date itself, and skips weekends and holidays, so the invoice is due on Wednesday 6 January 2027.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use workclock::{Holidays, Roll, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let bank_holidays =
+        [date(2026, 12, 25), date(2026, 12, 28), date(2027, 1, 1)];
+    let shop = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(8, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Holidays::new(bank_holidays))
+        .build()?;
+
+    let issued = date(2026, 12, 18);
+    let due = shop.add_business_days(issued, 10, Roll::Following)?;
+    assert_eq!(due, date(2027, 1, 6));
+    assert_eq!(shop.business_days(issued, due), 10);
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, time
+from zoneinfo import ZoneInfo
+
+from workclock import Holidays, Schedule, WorkDay
+
+bank_holidays = [date(2026, 12, 25), date(2026, 12, 28), date(2027, 1, 1)]
+shop = Schedule(
+    [WorkDay(time(8), time(17)), Holidays(bank_holidays)],
+    time_zone=ZoneInfo("Europe/London"),
+)
+
+issued = date(2026, 12, 18)
+due = shop.add_business_days(issued, 10)  # 2027-01-06
+shop.business_days(issued, due)  # 10
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const shop = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "08:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28", "2027-01-01"] },
+  ],
+});
+
+const due = shop.addBusinessDays("2026-12-18", 10); // "2027-01-06"
+shop.businessDays("2026-12-18", due); // 10
+```
+
+</Tab>
+</Tabs>
+
+Counting back from the due date to the issue date gives the same 10 days: for a business day `a`, `business_days(a, add_business_days(a, n)) == n`.
+
+## Edge cases
+
+- **Starting on a weekend.** `add_business_days` from Saturday gives the same date as from the Friday before it, because the start date is never counted. "10 business days from Saturday 19 December" is also Wednesday 6 January 2027.
+- **Zero days.** `add_business_days(date, 0)` returns `date` if it is a business day, and otherwise rolls it: following by default, or preceding, modified following or modified preceding ([Business days: Add business days](/docs/concepts/business-days/#add-business-days)).
+- **A half day**, such as closing at 12:00 on Christmas Eve, is a `SpecialDay`. The date stays a business day, because any working time counts.
+- **Night shifts.** A 22:00–06:00 shift belongs to the date it starts on, so a night team's business days are the dates its shifts start ([Business days: What a business day is](/docs/concepts/business-days/#what-a-business-day-is)).
+- **Holiday data.** workclock ships no holiday data; [Holiday calendars](/docs/guides/holiday-calendars/) fills a `Holidays` rule from a maintained library.
+- **Due times, not dates.** For "due 8 working hours after opening", use `add` with a duration instead ([Support SLAs](/docs/guides/support-slas/)).
+
+## See also
+
+- [Business days](/docs/concepts/business-days/): the definition, every operation and the DESIGN.md examples.
+- [Holiday calendars](/docs/guides/holiday-calendars/): bank holidays from python-holidays or date-holidays.
+- [Migrating from date-fns](/docs/guides/migrating-from-date-fns/) and [moment-business-days](/docs/guides/migrating-from-moment-business-days/): how their business-day functions map to workclock.

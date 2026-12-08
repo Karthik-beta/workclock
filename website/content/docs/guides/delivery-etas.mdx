@@ -128,10 +128,7 @@ For a delivery leg with different hours, such as a courier that works on Saturda
 - **Holidays.** Each date in `Holidays` removes 00:00 to the next 00:00 in the schedule's time zone ([Rules: Holidays](/docs/concepts/rules/#holidays)).
 - **Different hours on one date.** A `SpecialDay` replaces the `WorkDay` shifts that start on its dates, and the lunch break still applies, so closing at 12:00 on Christmas Eve is one rule with 08:00–12:00 on 2026-12-24 ([Rules: SpecialDay](/docs/concepts/rules/#specialday)).
 - **Daylight saving time (DST).** Operating hours are wall-clock times, so 08:00 stays 08:00 London time after the clocks change. An order placed at 15:00 on Friday 27 March 2026 is dispatched at 11:00 on Monday 30 March, London time (BST), which is 10:00 UTC ([Time zones and DST](/docs/concepts/time-zones-and-dst/)).
-
-What 0.2 does not do ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)):
-
-- **Lead times in business days**, such as "delivered in 2 business days". workclock adds working time, not days.
+- **Lead times in business days**, such as "delivered in 2 business days". From 0.4, use `add_business_days` on the dispatch date, and `business_date_of` with a cutoff for the date an order counts towards ([Business-day cutoffs and due dates](/docs/guides/business-days/)).
 
 ## See also
 

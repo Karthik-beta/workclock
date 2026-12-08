@@ -5,8 +5,11 @@
     "overnight-shifts",
     "delivery-etas",
     "paused-slas",
+    "business-days",
     "holiday-calendars",
     "batch-operations",
-    "migrating-from-businesstimedelta"
+    "migrating-from-businesstimedelta",
+    "migrating-from-date-fns",
+    "migrating-from-moment-business-days"
   ]
 }

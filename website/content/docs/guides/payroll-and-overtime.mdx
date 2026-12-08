@@ -162,7 +162,7 @@ In Python, subtracting two datetimes with the same `tzinfo` gives the difference
 - **Different hours on one date.** A `SpecialDay` gives a date other contracted hours, such as 09:00–12:00 on a half day, and replaces the `WorkDay` shifts that start on it. The lunch break still applies when that date is a weekday ([Rules: SpecialDay](/docs/concepts/rules/#specialday)).
 - **DST.** `between` returns elapsed real time, so a night shift across a clock change is an hour shorter or longer ([Time zones and DST](/docs/concepts/time-zones-and-dst/)).
 
-Not in 0.3: results as business days. `between` returns a duration ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)).
+`between` returns a duration; converting it into business days is not in 0.4 ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)). To count the working days in a pay period, use `business_days` over its dates ([Business-day cutoffs and due dates](/docs/guides/business-days/#count-working-days-in-a-month)).
 
 ## See also
 

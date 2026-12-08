@@ -35,12 +35,12 @@ A naive `datetime` does not say which instant it means, so `workclock.Schedule` 
 </Accordion>
 <Accordion title="Can a call hang?" id="termination">
 
-No. Building a schedule fails if its working hours minus its breaks are empty: `workclock::Error::NoWorkingTime` in Rust, `NoWorkingTimeError` in Python and JavaScript. Holidays and special days are not part of this check, so a schedule whose only working hours are special days fails to build. After that, `add`, `sub`, `next_period` and `previous_period` stop with the same error if they cross 366 days, plus seven days per holiday date and per distinct special date, without finding working time. [Errors](/docs/concepts/errors/) lists every error and when it is raised.
+No. Building a schedule fails if its working hours minus its breaks are empty: `workclock::Error::NoWorkingTime` in Rust, `NoWorkingTimeError` in Python and JavaScript. Holidays and special days are not part of this check, so a schedule whose only working hours are special days fails to build. After that, `add`, `sub`, `next_period`, `previous_period`, `add_business_days` and `business_date_of` stop with the same error if they cross 366 days, plus seven days per holiday date and per distinct special date, without finding working time or a business day. [Errors](/docs/concepts/errors/) lists every error and when it is raised.
 
 </Accordion>
 <Accordion title="Can workclock count business days?" id="business-days">
 
-Not in 0.3. workclock measures and adds working time as a duration; counting business days, or converting a duration into business days or weeks, is out of scope for now ([DESIGN.md, Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope); upstream [businesstimedelta#3](https://github.com/seppemans/businesstimedelta/issues/3)). [ADR 0015](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0015-business-days.md) proposes how business days will be defined for 0.4, and comments on it are welcome.
+Yes, from 0.4. A business day is a date with working time of its own in the schedule, so weekends, holidays, night shifts and special days follow from the same rules as working time. `is_business_day`, `business_days(a, b)`, `add_business_days(date, n)`, `hours_on(date)` and `business_date_of(t, cutoff)` work in Rust, Python and JavaScript; JavaScript names them `isBusinessDay`, `businessDays`, `addBusinessDays`, `hoursOn` and `businessDateOf`. [Business days](/docs/concepts/business-days/) has examples in every language, and upstream [businesstimedelta#3](https://github.com/seppemans/businesstimedelta/issues/3) asked for it. Not in 0.4: converting a duration into business days or weeks ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)).
 
 </Accordion>
 <Accordion title="How do I check whether the desk is open right now?" id="open-now">
