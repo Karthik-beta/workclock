@@ -16,7 +16,7 @@ updates:
       include: scope
 
   - package-ecosystem: cargo
-    directory: /
+    directories: [/, /fuzz]
     schedule:
       interval: weekly
     cooldown:
