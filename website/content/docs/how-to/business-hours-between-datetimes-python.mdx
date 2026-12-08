@@ -1,0 +1,85 @@
+---
+title: Calculate business hours between two datetimes in Python
+description: Count the working hours between two Python datetimes, skipping nights, weekends, lunch breaks and holidays, with correct DST and overnight shifts, for one pair or a NumPy array.
+---
+
+Use `Schedule.between` from workclock. It takes two timezone-aware datetimes and returns a `timedelta` of working time:
+
+```sh
+pip install workclock
+```
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+new_york = ZoneInfo("America/New_York")
+office = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Break(time(12), time(13)),
+        Holidays([date(2026, 11, 26)]),  # Thanksgiving
+    ],
+    time_zone=new_york,
+)
+
+start = datetime(2026, 11, 25, 15, 0, tzinfo=new_york)  # Wednesday
+end = datetime(2026, 11, 30, 10, 30, tzinfo=new_york)  # Monday
+worked = office.between(start, end)
+print(worked)  # 10:30:00
+print(worked.total_seconds() / 3600)  # 10.5
+```
+
+That is 2 hours on Wednesday, none on Thanksgiving, 7 on Friday after lunch and 1.5 on Monday morning. `between(end, start)` gives the same duration, negative.
+
+## Why not a loop over `timedelta`
+
+A hand-written loop that steps through days and adds up hours usually breaks in one of three places:
+
+- **DST.** On the night clocks change, a 22:00–06:00 shift is 7 or 9 hours long, not 8. workclock counts elapsed time, so the shift below is 9 hours on the night New York falls back.
+- **Overnight shifts.** A shift that starts at 22:00 belongs to the date it starts on and keeps running past midnight.
+- **Holidays in another time zone,** or a query past the last holiday in the list: workclock handles both without errors or endless loops.
+
+```python
+nights = Schedule([WorkDay(time(22), time(6), days=range(7))], time_zone=new_york)
+
+# Clocks go back at 02:00 on Sunday 1 November 2026.
+start = datetime(2026, 10, 31, 22, tzinfo=new_york)
+end = datetime(2026, 11, 1, 6, tzinfo=new_york)
+print(nights.between(start, end))  # 9:00:00
+```
+
+[Time zones and DST](/docs/concepts/time-zones-and-dst/) and [overnight shifts](/docs/guides/overnight-shifts/) explain the rules.
+
+## Many pairs at once
+
+`between_many` takes lists or NumPy arrays. `datetime64` values have no zone, so they are read as UTC, and the result is `timedelta64[us]`:
+
+```python
+import numpy as np
+
+opened = np.array(["2026-11-25T20:00", "2026-11-27T14:00"], dtype="datetime64[us]")
+closed = np.array(["2026-11-30T15:30", "2026-11-27T21:00"], dtype="datetime64[us]")
+hours = office.between_many(opened, closed) / np.timedelta64(1, "h")
+print(hours)  # [10.5  6. ]
+```
+
+The work runs in Rust and releases the GIL. See [batch operations](/docs/guides/batch-operations/).
+
+## Coming from businesstimedelta
+
+workclock has a compatibility layer with businesstimedelta's API, so existing code can switch with one import:
+
+```python
+import workclock.compat as businesstimedelta
+```
+
+[Migrating from businesstimedelta](/docs/guides/migrating-from-businesstimedelta/) lists the bugs it fixes and the few results that change.
+
+## Related
+
+- [Measuring time](/docs/concepts/measuring-time/): what `between` counts.
+- [Support-ticket SLAs](/docs/guides/support-slas/): due dates with `add`.
+- [Python reference](/docs/reference/python/).

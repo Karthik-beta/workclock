@@ -1,0 +1,56 @@
+---
+title: Calculate working hours between two timestamps in Rust
+description: Count the working hours between two jiff timestamps or zoned datetimes in Rust, skipping nights, weekends, breaks and holidays, with DST handled by jiff.
+---
+
+Use `Schedule::between` from workclock. It takes two instants, either `jiff::Timestamp` or `jiff::ZonedDateTime`, and returns a `jiff::SignedDuration` of working time:
+
+```sh
+cargo add workclock jiff
+```
+
+```rust
+use jiff::civil::{date, time};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
+use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let office = Schedule::builder()
+        .time_zone("America/New_York")
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Break::new(time(12, 0, 0, 0), time(13, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 11, 26)])) // Thanksgiving
+        .build()?;
+
+    let start: ZonedDateTime = "2026-11-25T15:00[America/New_York]".parse()?;
+    let end: ZonedDateTime = "2026-11-30T10:30[America/New_York]".parse()?;
+    let worked = office.between(&start, &end);
+    assert_eq!(worked, SignedDuration::from_mins(10 * 60 + 30));
+    println!("{worked:#}"); // 10h 30m
+
+    // The same instants as UTC timestamps give the same answer.
+    let opened: Timestamp = "2026-11-25T20:00:00Z".parse()?;
+    let closed: Timestamp = "2026-11-30T15:30:00Z".parse()?;
+    assert_eq!(office.between(opened, closed), worked);
+
+    // Reversed, the duration is negative.
+    assert_eq!(office.between(&end, &start), -worked);
+    Ok(())
+}
+```
+
+`between` returns the duration directly, not a `Result`. Building the schedule is what can fail, for an unknown time zone or a schedule without working time.
+
+## What the schedule handles
+
+- **Time zones and DST.** Rule times are wall-clock times in the rule's zone, and durations are elapsed time, so a shift that spans a DST change is an hour shorter or longer. Each rule can have its own zone.
+- **Overnight shifts.** `WorkDay::new(time(22, 0, 0, 0), time(6, 0, 0, 0), days)` runs past midnight and belongs to the date it starts on.
+- **Holidays and special days,** such as a half day on Christmas Eve, as rules of the same schedule.
+- **Bounded searches.** `add`, `sub` and the period searches stop with an error instead of looping when a schedule has no working time within their limit.
+
+## Related
+
+- [Rust quickstart](/docs/quickstart/rust/).
+- [Adding time](/docs/concepts/adding-time/): due dates with `add`.
+- [API documentation on docs.rs](https://docs.rs/workclock).
