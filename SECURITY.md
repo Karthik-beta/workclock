@@ -24,7 +24,9 @@ long-lived tokens are involved.
   workflow stops on a tag without that signature. Check one with
   `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag <tag>`.
 - **GitHub release files** after 0.4.0 have build provenance attestations:
-  `gh attestation verify <file> --repo Karthik-beta/workclock`.
+  `gh attestation verify <file> --repo Karthik-beta/workclock`. Each release
+  also attaches the signed attestation as `workclock-<version>.sigstore.json`,
+  which `--bundle` reads instead of asking the GitHub API.
 - **PyPI** files carry attestations that name this repository and workflow,
   shown on each file's page on PyPI.
 - **npm**: `npm audit signatures` checks the registry signature and the
