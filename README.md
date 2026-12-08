@@ -12,6 +12,7 @@
 [![npm](https://img.shields.io/npm/v/workclock?label=npm)](https://www.npmjs.com/package/workclock)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Karthik-beta/workclock/blob/main/LICENSE)
 [![Context7](https://img.shields.io/badge/Context7-verified-brightgreen)](https://context7.com/karthik-beta/workclock)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Karthik-beta/workclock/badge)](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
 
 Fast, correct business-time arithmetic (working hours, SLAs, shifts) for Rust,
 Python and JavaScript — a maintained replacement for
