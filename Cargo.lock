@@ -989,7 +989,7 @@ checksum = "f17a85883d4e6d00e8a97c586de764dabcc06133f7f1d55dce5cdc070ad7fe59"
 
 [[package]]
 name = "workclock"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "criterion",
  "gungraun",
@@ -1001,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "workclock-py"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "jiff",
  "pyo3",
@@ -1010,7 +1010,7 @@ dependencies = [
 
 [[package]]
 name = "workclock-wasm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "jiff",
  "js-sys",
