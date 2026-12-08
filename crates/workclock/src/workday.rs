@@ -194,8 +194,9 @@ impl Shifts {
         out: &mut Vec<Block>,
     ) {
         for date in each_date(local_dates(lo, hi, &self.tz)) {
-            if let Some(block) = self.shift_on(date, replaced) {
-                out.extend(Block::clipped(block.start, block.end, lo, hi));
+            if self.days.contains(date.weekday()) && !replaced.contains(&date) {
+                let (start, end) = shift(date, self.start, self.end, &self.tz);
+                out.extend(Block::clipped(start, end, lo, hi));
             }
         }
     }
