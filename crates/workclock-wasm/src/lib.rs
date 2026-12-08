@@ -654,9 +654,7 @@ fn instant(value: &JsValue) -> Result<Timestamp, JsValue> {
             "{text:?} has digits below a millisecond, which a Date cannot hold"
         )));
     }
-    // jiff parses instants up to a fraction of a second beyond either end of
-    // the range it accepts as whole milliseconds.
-    Timestamp::from_millisecond(t.as_millisecond()).map_err(|_| out_of_range(&text))
+    whole_millis(t.as_millisecond()).ok_or_else(|| out_of_range(&text))
 }
 
 /// The `Symbol.toStringTag` of a Temporal object, such as
@@ -699,7 +697,7 @@ fn temporal_instant(value: &JsValue, tag: &str) -> Result<Timestamp, JsValue> {
             "{text} has digits below a millisecond, which a Date cannot hold"
         )));
     }
-    Timestamp::from_millisecond(t.as_millisecond()).map_err(|_| out_of_range(&text))
+    whole_millis(t.as_millisecond()).ok_or_else(|| out_of_range(&text))
 }
 
 /// The working time of a `Temporal.Duration`, which may use hours and
@@ -771,7 +769,19 @@ fn epoch(ms: f64) -> Result<Timestamp, JsValue> {
 }
 
 fn from_millis(ms: f64) -> Option<Timestamp> {
-    integer(ms).and_then(|ms| Timestamp::from_millisecond(ms).ok())
+    integer(ms).and_then(whole_millis)
+}
+
+/// The instant `ms` milliseconds after the epoch, if it is inside the
+/// supported range. jiff accepts the fraction of a second past either end of
+/// that range, which Python rejects, so the bound is checked here.
+fn whole_millis(ms: i64) -> Option<Timestamp> {
+    const MIN: i64 = -377_705_023_201_000; // -009999-01-02T01:59:59Z
+    const MAX: i64 = 253_402_207_200_000; // 9999-12-30T22:00:00Z
+    (MIN..=MAX)
+        .contains(&ms)
+        .then(|| Timestamp::from_millisecond(ms).ok())
+        .flatten()
 }
 
 /// Instants from an array of `Instant`s, or from a `Float64Array` of epoch
