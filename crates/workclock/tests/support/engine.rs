@@ -1,6 +1,6 @@
 //! Builds engine schedules from fixture specs.
 
-use workclock::{Break, Error, Holidays, Schedule, SpecialDay, WorkDay};
+use workclock::{Break, Error, Holidays, Roll, Schedule, SpecialDay, WorkDay};
 
 use super::spec::ScheduleSpec;
 
@@ -43,6 +43,18 @@ pub fn build(spec: &ScheduleSpec) -> Result<Schedule, Error> {
         });
     }
     builder.build()
+}
+
+/// The roll a fixture names, following when it names none.
+#[allow(dead_code, reason = "only the fixture test rolls dates")]
+pub fn roll(name: Option<&str>) -> Roll {
+    match name {
+        None | Some("following") => Roll::Following,
+        Some("preceding") => Roll::Preceding,
+        Some("modified_following") => Roll::ModifiedFollowing,
+        Some("modified_preceding") => Roll::ModifiedPreceding,
+        Some(other) => panic!("unknown roll {other:?}"),
+    }
 }
 
 /// The fixture's name for an error.

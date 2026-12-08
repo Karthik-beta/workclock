@@ -1,7 +1,7 @@
 //! Business-time arithmetic: how much working time lies between two instants,
 //! which instant is reached after adding or subtracting working time, whether
-//! an instant is working time, and which periods of working time lie in a
-//! range.
+//! an instant is working time, which periods of working time lie in a range,
+//! and which dates are business days.
 //!
 //! Working time is defined by composable rules (working days and hours,
 //! breaks, holidays and special days) evaluated in IANA time zones, including
@@ -40,6 +40,7 @@
 mod engine;
 mod error;
 mod holiday;
+mod roll;
 mod rule;
 mod schedule;
 mod special;
@@ -48,6 +49,7 @@ mod workday;
 
 pub use error::Error;
 pub use holiday::Holidays;
+pub use roll::Roll;
 pub use rule::Rule;
 pub use schedule::{Periods, Schedule, ScheduleBuilder};
 pub use special::SpecialDay;

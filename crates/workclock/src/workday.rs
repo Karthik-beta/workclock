@@ -194,11 +194,20 @@ impl Shifts {
         out: &mut Vec<Block>,
     ) {
         for date in each_date(local_dates(lo, hi, &self.tz)) {
-            if self.days.contains(date.weekday()) && !replaced.contains(&date) {
-                let (start, end) = shift(date, self.start, self.end, &self.tz);
-                out.extend(Block::clipped(start, end, lo, hi));
+            if let Some(block) = self.shift_on(date, replaced) {
+                out.extend(Block::clipped(block.start, block.end, lo, hi));
             }
         }
+    }
+
+    /// The shift whose date is `date`, unless that date is one of `replaced`
+    /// or the shift resolves to no time.
+    pub(crate) fn shift_on(&self, date: Date, replaced: &BTreeSet<Date>) -> Option<Block> {
+        if !self.days.contains(date.weekday()) || replaced.contains(&date) {
+            return None;
+        }
+        let (start, end) = shift(date, self.start, self.end, &self.tz);
+        Block::clipped(start, end, start, end)
     }
 }
 

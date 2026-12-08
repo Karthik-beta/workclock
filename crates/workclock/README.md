@@ -17,6 +17,8 @@ with Python and JavaScript bindings.
 - What datetime do you reach after adding or subtracting N working hours?
 - Is a datetime working time, and which periods of working time lie in a
   range?
+- Is a date a business day, how many lie between two dates, and which date
+  comes N business days later?
 
 ```sh
 cargo add workclock jiff

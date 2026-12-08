@@ -1,5 +1,6 @@
 //! Instruction counts for the three cases in `benchmarks/README.md`, measured
-//! with Callgrind on 10,000 pairs for `batch`. That file says how to run them.
+//! with Callgrind on 10,000 pairs for `batch`, and for business days on the
+//! same schedule. That file says how to run them.
 
 mod common;
 
@@ -7,8 +8,9 @@ use std::hint::black_box;
 
 use gungraun::prelude::*;
 use gungraun::{Callgrind, EventKind};
+use jiff::civil::{date, Date};
 use jiff::{SignedDuration, Timestamp};
-use workclock::Schedule;
+use workclock::{Error, Roll, Schedule};
 
 use common::{at, office, pairs};
 
@@ -42,6 +44,32 @@ fn batch((schedule, pairs): (&Schedule, &[(Timestamp, Timestamp)])) -> SignedDur
     black_box(total)
 }
 
+fn on_date(d: Date) -> (&'static Schedule, Date) {
+    (Box::leak(Box::new(office())), d)
+}
+
+fn on_dates(a: Date, b: Date) -> (&'static Schedule, Date, Date) {
+    (Box::leak(Box::new(office())), a, b)
+}
+
+#[library_benchmark]
+#[bench::tuesday(args = (date(2026, 3, 10)), setup = on_date)]
+fn is_business_day((schedule, d): (&Schedule, Date)) -> bool {
+    black_box(schedule.is_business_day(black_box(d)))
+}
+
+#[library_benchmark]
+#[bench::year(args = (date(2026, 1, 1), date(2027, 1, 1)), setup = on_dates)]
+fn business_days((schedule, a, b): (&Schedule, Date, Date)) -> i64 {
+    black_box(schedule.business_days(black_box(a), black_box(b)))
+}
+
+#[library_benchmark]
+#[bench::twenty(args = (date(2026, 3, 10)), setup = on_date)]
+fn add_business_days((schedule, d): (&Schedule, Date)) -> Result<Date, Error> {
+    black_box(schedule.add_business_days(black_box(d), 20, Roll::Following))
+}
+
 library_benchmark_group!(
     name = per_call,
     config = LibraryBenchmarkConfig::default()
@@ -51,4 +79,9 @@ library_benchmark_group!(
 
 library_benchmark_group!(name = many, benchmarks = [batch]);
 
-main!(library_benchmark_groups = per_call, many);
+library_benchmark_group!(
+    name = dates,
+    benchmarks = [is_business_day, business_days, add_business_days]
+);
+
+main!(library_benchmark_groups = per_call, many, dates);

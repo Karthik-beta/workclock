@@ -118,6 +118,16 @@ impl SpecialShifts {
             .is_none()
     }
 
+    /// The block on `date`, if it is one of the rule's dates and the block
+    /// resolves to some time.
+    pub(crate) fn block_on(&self, date: Date) -> Option<Block> {
+        if !self.dates.contains(&date) {
+            return None;
+        }
+        let (start, end) = shift(date, self.start, self.end, &self.tz);
+        Block::clipped(start, end, start, end)
+    }
+
     /// Appends the parts of every special day inside `[lo, hi)`.
     pub(crate) fn blocks(&self, lo: Timestamp, hi: Timestamp, out: &mut Vec<Block>) {
         for &date in self.dates.range(local_dates(lo, hi, &self.tz)) {

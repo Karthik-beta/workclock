@@ -4,6 +4,7 @@
 //! here except Asia/Kolkata. All values are whole minutes, as the oracle
 //! requires.
 
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use proptest::prelude::*;
@@ -143,6 +144,11 @@ fn instant(minutes_into_2026: i64) -> Timestamp {
 /// An instant in 2026.
 pub fn moment() -> impl Strategy<Value = Timestamp> {
     (0..MINUTES_IN_YEAR).prop_map(instant)
+}
+
+/// A date in 2026.
+pub fn day() -> impl Strategy<Value = Date> {
+    (0i64..365).prop_map(|offset| day_of_2026(offset).parse().expect("date is YYYY-MM-DD"))
 }
 
 /// A start instant in 2026 and an instant up to `max_days` after it.

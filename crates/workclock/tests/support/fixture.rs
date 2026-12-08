@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use jiff::civil::{Date, Time};
 use jiff::Timestamp;
 use serde::Deserialize;
 
@@ -31,24 +32,66 @@ pub struct Case {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
-    Between { a: String, b: String },
-    Add { t: String, seconds: i64 },
-    Sub { t: String, seconds: i64 },
-    NextPeriod { t: String },
-    PreviousPeriod { t: String },
-    IsWorking { t: String },
-    Periods { a: String, b: String },
+    Between {
+        a: String,
+        b: String,
+    },
+    Add {
+        t: String,
+        seconds: i64,
+    },
+    Sub {
+        t: String,
+        seconds: i64,
+    },
+    NextPeriod {
+        t: String,
+    },
+    PreviousPeriod {
+        t: String,
+    },
+    IsWorking {
+        t: String,
+    },
+    Periods {
+        a: String,
+        b: String,
+    },
+    HoursOn {
+        date: String,
+    },
+    IsBusinessDay {
+        date: String,
+    },
+    BusinessDays {
+        a: String,
+        b: String,
+    },
+    AddBusinessDays {
+        date: String,
+        n: i64,
+        #[serde(default)]
+        roll: Option<String>,
+    },
+    BusinessDateOf {
+        t: String,
+        #[serde(default)]
+        cutoff: Option<String>,
+    },
     Build,
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum Expect {
     Seconds(i64),
     Instant(String),
     Period([String; 2]),
     Working(bool),
     Periods(Vec<[String; 2]>),
+    BusinessDay(bool),
+    Count(i64),
+    Date(String),
     Error(String),
 }
 
@@ -60,6 +103,9 @@ pub enum Outcome {
     Period(Range<Timestamp>),
     Working(bool),
     Periods(Vec<Range<Timestamp>>),
+    BusinessDay(bool),
+    Count(i64),
+    Date(Date),
     Built,
 }
 
@@ -77,6 +123,9 @@ impl Case {
                     .map(|[start, end]| instant(start)..instant(end))
                     .collect(),
             )),
+            Expect::BusinessDay(b) => Ok(Outcome::BusinessDay(*b)),
+            Expect::Count(n) => Ok(Outcome::Count(*n)),
+            Expect::Date(d) => Ok(Outcome::Date(date(d))),
             Expect::Error(e) => Err(e),
         }
     }
@@ -84,6 +133,14 @@ impl Case {
 
 pub fn instant(s: &str) -> Timestamp {
     s.parse().expect("fixture instant is RFC 3339")
+}
+
+pub fn date(s: &str) -> Date {
+    s.parse().expect("fixture date is YYYY-MM-DD")
+}
+
+pub fn time(s: &str) -> Time {
+    s.parse().expect("fixture time is HH:MM")
 }
 
 pub fn load() -> Fixture {
