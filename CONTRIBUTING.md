@@ -86,6 +86,29 @@ These need `rustup toolchain install 1.85`, and
 `cargo install --locked cargo-llvm-cov` with
 `rustup component add llvm-tools-preview`.
 
+On a pull request, CI also runs
+[cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks)
+against the latest release on crates.io (install with
+`cargo install --locked cargo-semver-checks`). It is advisory until 1.0, so a
+breaking change does not fail CI, but it should come with the version bump it
+needs:
+
+```sh
+cargo semver-checks -p workclock
+```
+
+### Fuzzing
+
+`fuzz/` holds [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets,
+outside the workspace. CI runs each target for a minute on every pull request,
+and `.github/workflows/fuzz.yml` runs them for 15 minutes every night and
+uploads any crashing inputs. libFuzzer needs Linux or macOS and nightly Rust;
+install with `cargo install --locked cargo-fuzz`, then:
+
+```sh
+cargo +nightly fuzz run operations
+```
+
 ### Python
 
 Requires [uv](https://docs.astral.sh/uv/) and a Rust toolchain. `uv sync` builds

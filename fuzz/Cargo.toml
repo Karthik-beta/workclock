@@ -1,0 +1,25 @@
+[package]
+name = "workclock-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1.4", features = ["derive"] }
+jiff = "0.2.38"
+libfuzzer-sys = "0.4"
+workclock = { path = "../crates/workclock" }
+
+# Kept out of the main workspace, so its tests and MSRV check never build it.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "operations"
+path = "fuzz_targets/operations.rs"
+test = false
+doc = false
+bench = false
