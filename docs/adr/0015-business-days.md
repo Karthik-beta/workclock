@@ -1,7 +1,7 @@
 # 0015. Business days
 
-- Status: Proposed
-- Date: 2026-12-04
+- Status: Accepted
+- Date: 2026-12-08
 
 ## Context
 
@@ -36,30 +36,49 @@ Options considered for when a date `D` is a business day:
 
 ## Decision
 
-Proposed for 0.4.0, to be accepted or revised before any code:
+Accepted for 0.4.0, with the API extended to the roll conventions, cut-off
+dates and the hours of one date:
 
-- Define business days by shift dates (option 3). It gives Monday to Friday for
-  night shifts and for round-the-clock weekdays, and it agrees with how special
-  days replace shifts.
-- Read dates as calendar dates, as special days do, and take the schedule's
-  default zone wherever a date has to be produced from an instant.
-- Add `is_business_day(date)`, `business_days(a, b)` (the number of business
-  days in `[a, b)`, signed like `between`) and `add_business_days(date, n)`
-  in all three bindings, with examples in DESIGN.md first.
-- Bound every search as other searches are bounded.
+- Business days are defined by shift dates (option 3). A WorkDay shift's date
+  is the date it starts on in its own rule's zone; a SpecialDay block's date
+  is the special date. `D` is a business day when one of those blocks keeps
+  working time after breaks and holidays are removed.
+- Dates are calendar dates, as for special days, and the schedule's default
+  zone is used wherever a date is read from an instant.
+- `hours_on(date)` returns that working time, so a date is a business day
+  exactly when `hours_on` is not empty.
+- `is_business_day(date)`, `business_days(a, b)` and
+  `add_business_days(date, n, roll)` in all three bindings, with batch forms
+  in Python and JavaScript, and `business_date_of(t, cutoff)` for the date an
+  instant counts towards.
+- `business_days(a, b)` counts `[a, b)` and is negative when `b < a`, as in
+  NumPy and QuantLib, so counts over consecutive ranges add up.
+- `add_business_days(d, n)` never counts `d` when `n != 0`. With `n == 0` it
+  rolls `d` by `roll`: following (the default), preceding, modified following
+  or modified preceding, the ISDA names that NumPy and QuantLib use.
+- JavaScript takes `YYYY-MM-DD` strings or `Temporal.PlainDate` and returns
+  `YYYY-MM-DD` strings. Python takes and returns `datetime.date`. Neither
+  accepts an instant type where a date is meant.
+- `add_business_days` and `business_date_of` use the same search bound as
+  `add`; `business_days` and `hours_on` need none.
 
-Open questions:
+The open questions are answered as follows:
 
-- Whether a date whose shift loses all its hours on that date to a holiday,
-  but keeps hours after midnight, is a business day. Option 3 says yes.
-- Whether a minimum amount of working time should make a date count, such as
-  excluding a 30-minute special day.
-- Whether `add_business_days` on a non-business date counts that date.
+- A date whose shift loses its hours before midnight to a holiday but keeps
+  hours after midnight is a business day.
+- No minimum amount of working time: any working time counts, as in
+  business-time-primitives, the one other library that dates shifts.
+- `add_business_days` on a non-business date with `n != 0` does not count
+  that date, so starting on Saturday gives the same answer as starting on the
+  Friday before.
+
+DESIGN.md's [Business days](../../DESIGN.md#business-days) section has an
+example for each rule.
 
 ## Consequences
 
 - DESIGN.md's two questions become three, and the scope note changes.
-- The engine has to keep track of which shift each block came from, which it
-  does not today after subtracting time off, so this is the largest change to
-  the engine since 0.1.0.
+- The engine produces each date's shifts and removes time off from them
+  separately from the merged working time, so blocks do not have to carry
+  their dates through `union`.
 - `workclock.compat` does not change; businesstimedelta has no business days.
