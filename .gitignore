@@ -12,3 +12,7 @@ node_modules/
 /python.json
 /js.json
 lcov.info
+/fuzz/target
+/fuzz/corpus
+/fuzz/artifacts
+/fuzz/coverage
