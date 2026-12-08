@@ -538,8 +538,6 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           "$(go env GOPATH)/bin/actionlint"
 
-  # Single status check for branch protection, so adding a job never
-  # requires editing the protection rule.
   # Builds the wheel twice from clean and requires identical bytes.
   reproducible:
     strategy:
@@ -568,6 +566,8 @@ jobs:
           sha256sum out1/*.whl out2/*.whl
           cmp out1/*.whl out2/*.whl
 
+  # Single status check for branch protection, so adding a job never
+  # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
     needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz, deny, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows]
