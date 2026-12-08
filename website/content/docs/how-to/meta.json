@@ -1,7 +1,11 @@
 {
   "pages": [
     "business-hours-between-datetimes-python",
+    "business-hours-pandas",
+    "add-business-days-python",
+    "business-hours-between-dates-javascript",
     "add-business-days-javascript",
+    "excel-networkdays-workday",
     "working-hours-between-timestamps-rust"
   ]
 }

@@ -1,0 +1,89 @@
+---
+title: Calculate business hours between two columns in pandas
+description: Add a column of working hours between two pandas datetime columns, skipping nights, weekends, lunch breaks and holidays, with time zones and DST handled, in one vectorized call instead of a row-by-row apply.
+---
+
+Convert both columns to UTC `datetime64` arrays and pass them to `Schedule.between_many`. It measures every row in one call and returns a `timedelta64` array:
+
+```sh
+pip install workclock pandas
+```
+
+```python
+from datetime import date, time
+
+import pandas as pd
+from workclock import Break, Holidays, Schedule, WorkDay
+
+office = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Break(time(12), time(13)),
+        Holidays([date(2026, 11, 26)]),  # Thanksgiving
+    ],
+    time_zone="America/New_York",
+)
+
+tickets = pd.DataFrame(
+    {
+        "opened": ["2026-11-25 15:00", "2026-11-27 08:00", "2026-11-30 16:30"],
+        "closed": ["2026-11-30 10:30", "2026-11-27 14:00", "2026-12-01 09:15"],
+    }
+)
+
+
+def to_utc_array(column):
+    # The timestamps are New York wall-clock times.
+    return (
+        pd.to_datetime(column)
+        .dt.tz_localize("America/New_York")
+        .dt.tz_convert("UTC")
+        .dt.tz_localize(None)
+        .to_numpy("datetime64[us]")
+    )
+
+
+worked = office.between_many(to_utc_array(tickets["opened"]), to_utc_array(tickets["closed"]))
+tickets["business_hours"] = pd.Series(worked) / pd.Timedelta(hours=1)
+print(tickets)
+#              opened            closed  business_hours
+# 0  2026-11-25 15:00  2026-11-30 10:30           10.50
+# 1  2026-11-27 08:00  2026-11-27 14:00            4.00
+# 2  2026-11-30 16:30  2026-12-01 09:15            0.75
+```
+
+The first ticket gets 2 hours on Wednesday, none on Thanksgiving, 7 on Friday and 1.5 on Monday morning. The second starts before opening time and loses the lunch hour.
+
+## Why the conversion to UTC
+
+NumPy `datetime64` values carry no time zone, so `between_many` reads them as UTC. Converting each column to UTC first keeps the instants right on every date, including the days clocks change. The schedule's own `time_zone` then decides where 09:00 and 17:00 fall.
+
+If a column is already zone-aware, skip `tz_localize("America/New_York")` and start from `.dt.tz_convert("UTC")`. A column in another zone works the same way: the schedule's zone, not the column's, sets the working hours.
+
+## Why not `apply` or pandas offsets
+
+- **Row-by-row `apply`** calls Python once per row. `between_many` runs in Rust, releases the GIL, and handles a million rows in about two seconds. See [batch operations](/docs/guides/batch-operations/) for the numbers.
+- **`pandas.offsets.BusinessHour` and `CustomBusinessHour`** move a timestamp by business hours, but pandas has no function that measures the business hours between two columns.
+- **`numpy.busday_count`** counts whole days, not hours.
+
+A workclock schedule covers breaks, holidays, [overnight shifts](/docs/guides/overnight-shifts/), [special days](/docs/concepts/rules/) and a time zone per rule, and the same schedule answers due-date questions with `add_many`.
+
+## A due date for each row
+
+`add_many` adds working time to each row, the other half of an SLA report:
+
+```python
+from datetime import timedelta
+
+opened = to_utc_array(tickets["opened"])
+due = office.add_many(opened, timedelta(hours=8))
+tickets["due"] = pd.Series(due).dt.tz_localize("UTC").dt.tz_convert("America/New_York")
+```
+
+[Batch operations](/docs/guides/batch-operations/) has the same pattern for polars.
+
+## Related
+
+- [Calculate business hours between two datetimes in Python](/docs/how-to/business-hours-between-datetimes-python/): one pair at a time.
+- [Support-ticket SLAs](/docs/guides/support-slas/): due dates and time used.
+- [Python reference](/docs/reference/python/).
