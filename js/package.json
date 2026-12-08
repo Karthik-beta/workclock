@@ -8,7 +8,11 @@
     "sla",
     "timezone",
     "shift",
-    "business-time"
+    "business-time",
+    "business-days",
+    "workdays",
+    "holidays",
+    "businesstimedelta"
   ],
   "license": "MIT",
   "author": {

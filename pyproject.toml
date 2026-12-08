@@ -10,9 +10,9 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Karthik Parameshwara" }]
-keywords = ["business-hours", "working-hours", "sla", "timezone", "shift"]
+keywords = ["business-hours", "working-hours", "business-days", "workdays", "holidays", "sla", "timezone", "shift", "businesstimedelta"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
