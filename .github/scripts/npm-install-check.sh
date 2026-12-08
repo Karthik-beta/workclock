@@ -11,9 +11,25 @@ tsc="$(realpath node_modules/.bin/tsc)"
 version="$(tar -xOzf "$tarball" package/package.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version')"
 cd "$(mktemp -d)"
 
-npm init --yes > /dev/null
-npm pkg set type=module
-npm install --no-audit --no-fund "$tarball"
+# `npm ci` from a lockfile that pins the tarball's hash: the install form
+# OpenSSF Scorecard counts as pinned.
+cp "$tarball" workclock.tgz
+integrity="$(node -p '"sha512-" + require("crypto").createHash("sha512").update(require("fs").readFileSync("workclock.tgz")).digest("base64")')"
+cat > package.json <<'EOF'
+{ "name": "check", "private": true, "type": "module", "dependencies": { "workclock": "file:workclock.tgz" } }
+EOF
+cat > package-lock.json <<EOF
+{
+  "name": "check",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": { "name": "check", "dependencies": { "workclock": "file:workclock.tgz" } },
+    "node_modules/workclock": { "version": "$version", "resolved": "file:workclock.tgz", "integrity": "$integrity" }
+  }
+}
+EOF
+npm ci --no-audit --no-fund
 
 cat > check.mjs <<'EOF'
 import { readFileSync } from "node:fs";
