@@ -31,11 +31,14 @@ pub enum Error {
     /// when the working hours minus the breaks are empty.
     /// [`Schedule::add`](crate::Schedule::add),
     /// [`Schedule::sub`](crate::Schedule::sub),
-    /// [`Schedule::next_period`](crate::Schedule::next_period) and
-    /// [`Schedule::previous_period`](crate::Schedule::previous_period) return
-    /// it when they find no working time within the search bound.
+    /// [`Schedule::next_period`](crate::Schedule::next_period),
+    /// [`Schedule::previous_period`](crate::Schedule::previous_period),
+    /// [`Schedule::add_business_days`](crate::Schedule::add_business_days) and
+    /// [`Schedule::business_date_of`](crate::Schedule::business_date_of)
+    /// return it when they find no working time within the search bound.
     NoWorkingTime,
-    /// The result lies outside the range of `jiff::Timestamp`.
+    /// The result lies outside the range of `jiff::Timestamp`, or of
+    /// `jiff::civil::Date` for a date.
     OutOfRange,
     /// A time zone name is not in the IANA time zone database.
     UnknownZone {

@@ -10,14 +10,15 @@ mod support {
     pub mod strategies;
 }
 
-use jiff::{SignedDuration, Timestamp};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp, ToSpan};
 use proptest::prelude::*;
-use workclock::{Error, Schedule};
+use workclock::{Error, Roll, Schedule};
 
 use support::engine::{build, error_name};
 use support::oracle::{Oracle, OracleError};
 use support::spec::{RuleSpec, ScheduleSpec, SpecialDaySpec};
-use support::strategies::{duration, moment, schedule, span};
+use support::strategies::{day, duration, moment, schedule, span};
 
 fn oracle_error_name(error: OracleError) -> &'static str {
     match error {
@@ -271,5 +272,145 @@ proptest! {
             prop_assert!(!engine.is_working(pair[0].end));
         }
         prop_assert!(periods.iter().all(|p| a <= p.start && p.start < p.end && p.end <= b));
+    }
+}
+
+const ROLLS: [Roll; 4] = [
+    Roll::Following,
+    Roll::Preceding,
+    Roll::ModifiedFollowing,
+    Roll::ModifiedPreceding,
+];
+
+fn roll_name(roll: Roll) -> &'static str {
+    match roll {
+        Roll::Following => "following",
+        Roll::Preceding => "preceding",
+        Roll::ModifiedFollowing => "modified_following",
+        Roll::ModifiedPreceding => "modified_preceding",
+        _ => panic!("unknown roll {roll:?}"),
+    }
+}
+
+fn plus(d: Date, days: i64) -> Date {
+    d.checked_add(days.days())
+        .expect("2026 is far from the range limits")
+}
+
+/// Every date from `a` up to but not including `b`.
+fn dates(a: Date, b: Date) -> impl Iterator<Item = Date> {
+    std::iter::successors(Some(a), |d| d.tomorrow().ok()).take_while(move |d| *d < b)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn hours_on_matches_oracle(spec in schedule(), d in day()) {
+        let Some((engine, oracle)) = both(&spec) else { return Ok(()) };
+        let hours = engine.hours_on(d);
+        prop_assert_eq!(&hours, &oracle.hours_on(d));
+        prop_assert_eq!(engine.is_business_day(d), !hours.is_empty());
+        prop_assert_eq!(engine.is_business_day(d), oracle.is_business_day(d));
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    #[test]
+    fn business_days_matches_oracle(spec in schedule(), a in day(), len in -21i64..=21) {
+        let Some((engine, oracle)) = both(&spec) else { return Ok(()) };
+        let b = plus(a, len);
+        prop_assert_eq!(engine.business_days(a, b), oracle.business_days(a, b));
+    }
+
+    #[test]
+    fn add_business_days_matches_oracle(
+        spec in schedule(),
+        d in day(),
+        n in -5i64..=5,
+        roll in prop::sample::select(&ROLLS[..]),
+    ) {
+        let Some((engine, oracle)) = both(&spec) else { return Ok(()) };
+        prop_assert_eq!(
+            engine.add_business_days(d, n, roll).map_err(|e| error_name(&e)),
+            oracle.add_business_days(d, n, roll_name(roll)).map_err(oracle_error_name)
+        );
+    }
+}
+
+// Ranges of many weeks, so that the engine skips weeks that repeat the one
+// before.
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    #[test]
+    fn business_days_counts_each_business_date(spec in schedule(), a in day(), len in 0i64..=400) {
+        let Some(engine) = engine(&spec) else { return Ok(()) };
+        let b = plus(a, len);
+        let count = dates(a, b).filter(|&d| engine.is_business_day(d)).count();
+        prop_assert_eq!(engine.business_days(a, b), i64::try_from(count).unwrap());
+    }
+
+    #[test]
+    fn business_days_is_antisymmetric_and_additive(
+        spec in schedule(),
+        a in day(),
+        x in -400i64..=400,
+        y in -400i64..=400,
+    ) {
+        let Some(engine) = engine(&spec) else { return Ok(()) };
+        let (b, c) = (plus(a, x), plus(a, y));
+        prop_assert_eq!(engine.business_days(a, b), -engine.business_days(b, a));
+        prop_assert_eq!(
+            engine.business_days(a, b) + engine.business_days(b, c),
+            engine.business_days(a, c)
+        );
+    }
+
+    #[test]
+    fn add_business_days_round_trips(spec in schedule(), a in day(), n in -300i64..=300) {
+        let Some(engine) = engine(&spec) else { return Ok(()) };
+        if !engine.is_business_day(a) {
+            return Ok(());
+        }
+        let Some(x) = found(engine.add_business_days(a, n, Roll::Following)) else { return Ok(()) };
+        prop_assert_eq!(engine.business_days(a, x), n);
+    }
+
+    #[test]
+    fn rolled_dates_are_business_days_and_stay_put(
+        spec in schedule(),
+        d in day(),
+        roll in prop::sample::select(&ROLLS[..]),
+    ) {
+        let Some(engine) = engine(&spec) else { return Ok(()) };
+        let Some(x) = found(engine.add_business_days(d, 0, roll)) else { return Ok(()) };
+        prop_assert!(engine.is_business_day(x));
+        prop_assert_eq!(engine.add_business_days(x, 0, roll), Ok(x));
+    }
+
+    /// Modified following gives the first business day on or after `d` in
+    /// its month, or else the last one before `d` in its month; modified
+    /// preceding the other way round. A month without a business day is
+    /// skipped.
+    #[test]
+    fn modified_rolls_stay_in_the_month_when_they_can(
+        spec in schedule(),
+        d in day(),
+        following in any::<bool>(),
+    ) {
+        let Some(engine) = engine(&spec) else { return Ok(()) };
+        let business = |&x: &Date| engine.is_business_day(x);
+        let after: Vec<Date> = dates(d, plus(d.last_of_month(), 1)).filter(business).collect();
+        let before: Vec<Date> = dates(d.first_of_month(), plus(d, 1)).filter(business).collect();
+        let (roll, expected) = if following {
+            (Roll::ModifiedFollowing, after.first().or(before.last()))
+        } else {
+            (Roll::ModifiedPreceding, before.last().or(after.first()))
+        };
+        let Some(&expected) = expected else { return Ok(()) };
+        prop_assert_eq!(engine.add_business_days(d, 0, roll), Ok(expected));
     }
 }

@@ -24,6 +24,8 @@ pub enum OracleError {
 }
 
 pub struct Oracle {
+    /// The schedule's zone, in which dates are read from instants.
+    zone: TimeZone,
     workdays: Vec<Rule>,
     breaks: Vec<Rule>,
     special_days: Vec<SpecialDay>,
@@ -61,7 +63,7 @@ impl Oracle {
             })
         };
 
-        zone(None)?;
+        let default = zone(None)?;
         let workdays = spec.workdays.iter().map(rule).collect::<Result<_, _>>()?;
         let breaks = spec.breaks.iter().map(rule).collect::<Result<_, _>>()?;
         let holidays: Vec<Holidays> = spec
@@ -84,6 +86,7 @@ impl Oracle {
         // Special days join after the check: like holidays, they take no part
         // in it.
         let mut oracle = Oracle {
+            zone: default,
             workdays,
             breaks,
             special_days: Vec::new(),
@@ -235,6 +238,135 @@ impl Oracle {
         periods
     }
 
+    /// The runs of working minutes inside the shifts whose date is `date`.
+    pub fn hours_on(&self, date: Date) -> Vec<Range<Timestamp>> {
+        let shifts: Vec<(Timestamp, Timestamp)> = self
+            .workdays
+            .iter()
+            .filter(|r| r.days.contains(&date.weekday()) && !self.special_dates.contains(&date))
+            .map(|r| shift(date, r.start, r.end, &r.tz))
+            .chain(
+                self.special_days
+                    .iter()
+                    .filter(|s| s.dates.contains(&date))
+                    .map(|s| shift(date, s.start, s.end, &s.tz)),
+            )
+            .collect();
+        let mut periods: Vec<Range<Timestamp>> = Vec::new();
+        let (Some(lo), Some(hi)) = (
+            shifts.iter().map(|s| s.0).min(),
+            shifts.iter().map(|s| s.1).max(),
+        ) else {
+            return periods;
+        };
+        let mut m = lo;
+        while m < hi {
+            let Ok(next) = m.checked_add(MINUTE) else {
+                break;
+            };
+            let in_shift = shifts.iter().any(|&(start, end)| start <= m && m < end);
+            if in_shift && !self.on_break(m) && !self.holidays.iter().any(|h| h.contains(m)) {
+                match periods.last_mut() {
+                    Some(last) if last.end == m => last.end = next,
+                    _ => periods.push(m..next),
+                }
+            }
+            m = next;
+        }
+        periods
+    }
+
+    pub fn is_business_day(&self, date: Date) -> bool {
+        !self.hours_on(date).is_empty()
+    }
+
+    /// Counts the business days in `[a, b)` one date at a time.
+    pub fn business_days(&self, a: Date, b: Date) -> i64 {
+        if b < a {
+            return -self.business_days(b, a);
+        }
+        let mut count = 0;
+        let mut d = a;
+        while d < b {
+            if self.is_business_day(d) {
+                count += 1;
+            }
+            d = d.tomorrow().expect("d is before b");
+        }
+        count
+    }
+
+    /// Steps one date at a time, giving up after more consecutive dates
+    /// without a business day than the search bound has days.
+    pub fn add_business_days(&self, date: Date, n: i64, roll: &str) -> Result<Date, OracleError> {
+        if n == 0 {
+            return self.roll(date, roll);
+        }
+        let limit = self.search_limit.as_hours() / 24;
+        let mut left = n.unsigned_abs();
+        let mut idle = 0;
+        let mut d = date;
+        while left > 0 {
+            let next = if n > 0 { d.tomorrow() } else { d.yesterday() };
+            d = next.map_err(|_| OracleError::OutOfRange)?;
+            if self.is_business_day(d) {
+                left -= 1;
+                idle = 0;
+            } else {
+                idle += 1;
+                if idle > limit {
+                    return Err(OracleError::NoWorkingTime);
+                }
+            }
+        }
+        Ok(d)
+    }
+
+    fn roll(&self, date: Date, roll: &str) -> Result<Date, OracleError> {
+        let following = || {
+            if self.is_business_day(date) {
+                Ok(date)
+            } else {
+                self.add_business_days(date, 1, "following")
+            }
+        };
+        let preceding = || {
+            if self.is_business_day(date) {
+                Ok(date)
+            } else {
+                self.add_business_days(date, -1, "following")
+            }
+        };
+        let same_month = |d: Date| d.year() == date.year() && d.month() == date.month();
+        match roll {
+            "following" => following(),
+            "preceding" => preceding(),
+            "modified_following" => match following() {
+                Ok(d) if same_month(d) => Ok(d),
+                _ => preceding(),
+            },
+            "modified_preceding" => match preceding() {
+                Ok(d) if same_month(d) => Ok(d),
+                _ => following(),
+            },
+            other => panic!("unknown roll {other:?}"),
+        }
+    }
+
+    #[allow(dead_code, reason = "only the fixture test reads dates of instants")]
+    pub fn business_date_of(
+        &self,
+        t: Timestamp,
+        cutoff: Option<Time>,
+    ) -> Result<Date, OracleError> {
+        let local = t.to_zoned(self.zone.clone()).datetime();
+        let mut date = local.date();
+        if cutoff.is_some_and(|c| local.time() >= c) {
+            date = date.tomorrow().map_err(|_| OracleError::OutOfRange)?;
+        }
+        self.roll(date, "following")
+    }
+
     /// Workday shifts that do not start on a special date, and special days.
     fn available(&self, t: Timestamp) -> bool {
         self.workdays
@@ -299,13 +431,20 @@ fn in_shift(
         .flatten()
         .filter(|&d| on(d))
         .any(|d| {
-            let until = match (end <= start, d.tomorrow()) {
-                (false, _) => resolve(d, end, tz),
-                (true, Ok(next)) => resolve(next, end, tz),
-                (true, Err(_)) => Timestamp::MAX,
-            };
-            resolve(d, start, tz) <= t && t < until
+            let (from, until) = shift(d, start, end, tz);
+            from <= t && t < until
         })
+}
+
+/// The shift from `start` on `date` to `end`, on the next date if
+/// `end <= start`.
+fn shift(date: Date, start: Time, end: Time, tz: &TimeZone) -> (Timestamp, Timestamp) {
+    let until = match (end <= start, date.tomorrow()) {
+        (false, _) => resolve(date, end, tz),
+        (true, Ok(next)) => resolve(next, end, tz),
+        (true, Err(_)) => Timestamp::MAX,
+    };
+    (resolve(date, start, tz), until)
 }
 
 struct Holidays {

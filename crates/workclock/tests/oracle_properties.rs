@@ -14,7 +14,7 @@ use jiff::SignedDuration;
 use proptest::prelude::*;
 
 use support::oracle::{Oracle, OracleError};
-use support::strategies::{duration, moment, schedule, span};
+use support::strategies::{day, duration, moment, schedule, span};
 
 const MINUTE: SignedDuration = SignedDuration::from_mins(1);
 
@@ -76,5 +76,25 @@ proptest! {
         let Some(o) = oracle(&spec) else { return Ok(()) };
         prop_assert_eq!(o.add(t, SignedDuration::ZERO), Ok(t));
         prop_assert_eq!(o.sub(t, SignedDuration::ZERO), Ok(t));
+    }
+
+    #[test]
+    fn hours_on_is_working_time(spec in schedule(), d in day()) {
+        let Some(o) = oracle(&spec) else { return Ok(()) };
+        let hours = o.hours_on(d);
+        for pair in hours.windows(2) {
+            prop_assert!(pair[0].end < pair[1].start);
+        }
+        for period in hours {
+            prop_assert_eq!(o.between(period.start, period.end), period.end.duration_since(period.start));
+        }
+    }
+
+    #[test]
+    fn add_business_days_counts_n(spec in schedule(), d in day(), n in -5i64..=5) {
+        let Some(o) = oracle(&spec) else { return Ok(()) };
+        prop_assume!(o.is_business_day(d));
+        let Ok(x) = o.add_business_days(d, n, "following") else { return Ok(()) };
+        prop_assert_eq!(o.business_days(d, x), n);
     }
 }

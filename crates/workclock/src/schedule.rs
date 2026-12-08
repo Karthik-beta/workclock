@@ -1,15 +1,15 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
-use jiff::{SignedDuration, Timestamp};
+use jiff::{SignedDuration, Timestamp, ToSpan};
 
-use crate::engine::{subtract, union, Block};
+use crate::engine::{each_date, resolve, subtract, union, Block};
 use crate::holiday::HolidayDates;
 use crate::special::SpecialShifts;
 use crate::workday::Shifts;
-use crate::{Break, Error, Rule, WorkDay};
+use crate::{Break, Error, Roll, Rule, WorkDay};
 
 /// How much time is evaluated at once when walking along a schedule.
 const CHUNK: SignedDuration = SignedDuration::from_hours(7 * 24);
@@ -53,6 +53,8 @@ struct Week {
 /// ```
 #[derive(Clone, Debug)]
 pub struct Schedule {
+    /// The builder's time zone, in which dates are read from instants.
+    zone: TimeZone,
     work: Vec<Shifts>,
     breaks: Vec<Shifts>,
     holidays: Vec<HolidayDates>,
@@ -416,6 +418,221 @@ impl Schedule {
         }
     }
 
+    /// Returns the working time of the shifts whose date is `date`, minus
+    /// breaks and holidays, as periods in order.
+    ///
+    /// A [`WorkDay`] shift's date is the local date it starts on in its own
+    /// rule's time zone, unless that date is a special date; a
+    /// [`SpecialDay`](crate::SpecialDay) block's date is its special date.
+    /// The periods are not clipped to `date`, so an overnight shift runs into
+    /// the next date, and time worked by shifts of two dates belongs to both.
+    /// Periods that overlap or touch are merged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::{date, time};
+    /// use workclock::{Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(22, 0, 0, 0), time(6, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// let friday = schedule.hours_on(date(2026, 1, 9));
+    /// assert_eq!(friday.len(), 1);
+    /// assert_eq!(friday[0].start.to_string(), "2026-01-09T22:00:00Z");
+    /// assert_eq!(friday[0].end.to_string(), "2026-01-10T06:00:00Z");
+    /// assert!(schedule.hours_on(date(2026, 1, 10)).is_empty());
+    /// # Ok::<(), workclock::Error>(())
+    /// ```
+    #[must_use]
+    pub fn hours_on(&self, date: Date) -> Vec<Range<Timestamp>> {
+        self.date_time(date)
+            .into_iter()
+            .map(|block| block.start..block.end)
+            .collect()
+    }
+
+    /// Returns whether `date` is a business day: whether
+    /// [`hours_on`](Self::hours_on) has any working time for it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::{date, time};
+    /// use workclock::{Holidays, Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .rule(Holidays::new([date(2026, 1, 7)]))
+    ///     .build()?;
+    /// assert!(schedule.is_business_day(date(2026, 1, 6)));
+    /// assert!(!schedule.is_business_day(date(2026, 1, 7)));
+    /// assert!(!schedule.is_business_day(date(2026, 1, 10)));
+    /// # Ok::<(), workclock::Error>(())
+    /// ```
+    #[must_use]
+    pub fn is_business_day(&self, date: Date) -> bool {
+        !self.date_time(date).is_empty()
+    }
+
+    /// Returns the number of business days from `a` up to but not including
+    /// `b`.
+    ///
+    /// The result is negative when `b` is before `a`, so
+    /// `business_days(a, b) == -business_days(b, a)` and counts over
+    /// consecutive ranges add up. The range bounds the work, so this never
+    /// fails.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::{date, time};
+    /// use workclock::{Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// let (thursday, sunday) = (date(2026, 1, 8), date(2026, 1, 11));
+    /// assert_eq!(schedule.business_days(thursday, sunday), 2);
+    /// assert_eq!(schedule.business_days(sunday, thursday), -2);
+    /// # Ok::<(), workclock::Error>(())
+    /// ```
+    #[must_use]
+    pub fn business_days(&self, a: Date, b: Date) -> i64 {
+        if b < a {
+            return -self.business_days(b, a);
+        }
+        let mut total = 0;
+        let mut previous: Option<i64> = None;
+        let mut start = a;
+        while start < b {
+            let week_end = start.checked_add(7.days()).ok().filter(|end| *end <= b);
+            let end = week_end.unwrap_or(b);
+            let count = match previous {
+                Some(count) if week_end.is_some() && self.dates_repeat(start) => count,
+                _ => self.count_business_days(start, end),
+            };
+            total += count;
+            previous = week_end.map(|_| count);
+            start = end;
+        }
+        total
+    }
+
+    /// Returns the `n`th business day after `date`, or before it when `n` is
+    /// negative; with `n == 0`, returns `date` adjusted by `roll`.
+    ///
+    /// `date` itself is never counted when `n != 0`, so starting on a weekend
+    /// gives the same result as starting on the Friday before it. `roll`
+    /// applies only when `n == 0`. For a business day `a`,
+    /// `business_days(a, add_business_days(a, n, roll)?) == n`.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NoWorkingTime`] if the search crosses more dates than the
+    ///   search bound (366, plus seven per holiday date and per special date)
+    ///   without finding a business day.
+    /// - [`Error::OutOfRange`] if the result is outside the range of
+    ///   [`Date`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::{date, time};
+    /// use workclock::{Roll, Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// let friday = date(2026, 1, 9);
+    /// assert_eq!(schedule.add_business_days(friday, 1, Roll::Following)?, date(2026, 1, 12));
+    /// assert_eq!(schedule.add_business_days(friday, -5, Roll::Following)?, date(2026, 1, 2));
+    /// let saturday = date(2026, 1, 10);
+    /// assert_eq!(schedule.add_business_days(saturday, 0, Roll::Preceding)?, friday);
+    /// # Ok::<(), workclock::Error>(())
+    /// ```
+    pub fn add_business_days(&self, date: Date, n: i64, roll: Roll) -> Result<Date, Error> {
+        if n != 0 {
+            return self.advance(date, n);
+        }
+        let following = || {
+            if self.is_business_day(date) {
+                Ok(date)
+            } else {
+                self.advance(date, 1)
+            }
+        };
+        let preceding = || {
+            if self.is_business_day(date) {
+                Ok(date)
+            } else {
+                self.advance(date, -1)
+            }
+        };
+        // A failed search means that side of `date` has no business day left
+        // in its month, so the other side is tried.
+        let same_month = |d: &Date| (d.year(), d.month()) == (date.year(), date.month());
+        match roll {
+            Roll::Following => following(),
+            Roll::Preceding => preceding(),
+            Roll::ModifiedFollowing => following()
+                .ok()
+                .filter(same_month)
+                .map_or_else(preceding, Ok),
+            Roll::ModifiedPreceding => preceding()
+                .ok()
+                .filter(same_month)
+                .map_or_else(following, Ok),
+        }
+    }
+
+    /// Returns the business day that `t` counts towards.
+    ///
+    /// This reads `t`'s local date and time in the schedule's time zone, the
+    /// one set with [`ScheduleBuilder::time_zone`]. With a `cutoff`, an
+    /// instant at or after that time counts towards the next date. The date
+    /// is then rolled forward to a business day, as
+    /// [`add_business_days`](Self::add_business_days) does with `n == 0` and
+    /// [`Roll::Following`].
+    ///
+    /// # Errors
+    ///
+    /// The same as [`add_business_days`](Self::add_business_days):
+    /// [`Error::NoWorkingTime`] after the search bound, and
+    /// [`Error::OutOfRange`] after the last date of [`Date`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::{date, time};
+    /// use jiff::Timestamp;
+    /// use workclock::{Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .time_zone("America/New_York")
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// let friday_evening: Timestamp = "2026-01-09T21:00:00Z".parse()?;
+    /// let cutoff = Some(time(15, 0, 0, 0));
+    /// assert_eq!(schedule.business_date_of(friday_evening, None)?, date(2026, 1, 9));
+    /// assert_eq!(schedule.business_date_of(friday_evening, cutoff)?, date(2026, 1, 12));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn business_date_of(
+        &self,
+        t: impl Into<Timestamp>,
+        cutoff: Option<Time>,
+    ) -> Result<Date, Error> {
+        let local = self.zone.to_datetime(t.into());
+        let date = match cutoff {
+            Some(cutoff) if local.time() >= cutoff => {
+                local.date().tomorrow().map_err(|_| Error::OutOfRange)?
+            }
+            _ => local.date(),
+        };
+        self.add_business_days(date, 0, Roll::Following)
+    }
+
     /// `period`, ending no later than the search bound after its start.
     fn cap_after_start(&self, period: Block) -> Range<Timestamp> {
         let end = period.start.checked_add(self.search_limit);
@@ -539,6 +756,94 @@ impl Schedule {
     /// also covers the `WorkDay` shifts that those dates replace.
     fn no_special_date_near(&self, lo: Timestamp, hi: Timestamp) -> bool {
         self.special_days.iter().all(|rule| rule.none_near(lo, hi))
+    }
+
+    /// `add_business_days` for `n != 0`. Whole weeks that repeat the week
+    /// before are skipped, as in `forward`.
+    fn advance(&self, date: Date, n: i64) -> Result<Date, Error> {
+        let back = n < 0;
+        let step = |d: Date| if back { d.yesterday() } else { d.tomorrow() };
+        let week = (if back { -7 } else { 7 }).days();
+        let limit = self.search_limit.as_hours() / 24;
+        let mut left = n.unsigned_abs();
+        // Consecutive dates without a business day, up to `current`.
+        let mut idle = 0;
+        // The last whole week walked: its business days, and its idle dates
+        // at the end.
+        let mut previous: Option<(u64, i64)> = None;
+        let mut current = date;
+        loop {
+            if let Some((count, edge)) = previous {
+                if left > count && self.dates_repeat(current) {
+                    if let Ok(next) = current.checked_add(week) {
+                        left -= count;
+                        idle = edge;
+                        current = next;
+                        continue;
+                    }
+                }
+            }
+            let mut count = 0;
+            for _ in 0..7 {
+                current = step(current).map_err(|_| Error::OutOfRange)?;
+                if self.is_business_day(current) {
+                    left -= 1;
+                    if left == 0 {
+                        return Ok(current);
+                    }
+                    count += 1;
+                    idle = 0;
+                } else {
+                    idle += 1;
+                    if idle > limit {
+                        return Err(Error::NoWorkingTime);
+                    }
+                }
+            }
+            previous = (count > 0).then_some((count, idle));
+        }
+    }
+
+    /// The number of business days in `[a, b)`, one date at a time.
+    fn count_business_days(&self, a: Date, b: Date) -> i64 {
+        let Ok(last) = b.yesterday() else { return 0 };
+        let days = each_date(a..=last).filter(|&d| self.is_business_day(d));
+        days.fold(0, |count, _| count + 1)
+    }
+
+    /// Whether the dates of the weeks either side of `date` are business days
+    /// alike, a week apart. Their shifts all lie within `repeats`'s window
+    /// around 00:00 UTC on `date`.
+    fn dates_repeat(&self, date: Date) -> bool {
+        self.repeats(resolve(date, Time::midnight(), &TimeZone::UTC))
+    }
+
+    /// The working time of the shifts whose date is `date`, sorted and merged.
+    fn date_time(&self, date: Date) -> Vec<Block> {
+        let mut on: Vec<Block> = self
+            .work
+            .iter()
+            .filter_map(|rule| rule.shift_on(date, &self.special_dates))
+            .chain(
+                self.special_days
+                    .iter()
+                    .filter_map(|rule| rule.block_on(date)),
+            )
+            .collect();
+        union(&mut on);
+        let (Some(first), Some(last)) = (on.first(), on.last()) else {
+            return on;
+        };
+        let (lo, hi) = (first.start, last.end);
+        let mut off = Vec::new();
+        for rule in &self.breaks {
+            rule.blocks(lo, hi, &mut off);
+        }
+        for rule in &self.holidays {
+            rule.blocks(lo, hi, &mut off);
+        }
+        union(&mut off);
+        subtract(&on, &off)
     }
 
     /// Working time inside `[lo, hi)`, sorted and merged.
@@ -726,6 +1031,7 @@ impl ScheduleBuilder {
             None => Ok(default.clone()),
         };
         let mut schedule = Schedule {
+            zone: default.clone(),
             work: Vec::new(),
             breaks: Vec::new(),
             holidays: Vec::new(),
@@ -803,7 +1109,7 @@ mod tests {
     use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 
     use super::{Schedule, BUILD_CHECK_START};
-    use crate::{Break, Error, Holidays, SpecialDay, Weekdays, WorkDay};
+    use crate::{Break, Error, Holidays, Roll, SpecialDay, Weekdays, WorkDay};
 
     fn office() -> WorkDay {
         WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI)
@@ -1620,5 +1926,194 @@ mod tests {
             .unwrap();
         let (a, b) = ("2026-01-05T00:00:00Z", "2026-02-02T00:00:00Z");
         assert_eq!(between(&schedule, a, b), between(&plain, a, b));
+    }
+
+    #[test]
+    fn business_day_searches_give_up_after_the_search_bound() {
+        // The schedule of `search_gives_up_after_a_year_without_working_time`.
+        let schedule = Schedule::builder()
+            .rule(
+                WorkDay::new(time(9, 0, 0, 0), time(10, 0, 0, 0), Weekdays::ALL)
+                    .time_zone("Etc/GMT+3"),
+            )
+            .rule(
+                Break::new(time(9, 0, 0, 0), time(10, 0, 0, 0), Weekdays::ALL)
+                    .time_zone("America/Sao_Paulo"),
+            )
+            .build()
+            .unwrap();
+        let d = date(2021, 1, 1);
+        assert!(!schedule.is_business_day(d));
+        for n in [-1, 1] {
+            assert_eq!(
+                schedule.add_business_days(d, n, Roll::Following),
+                Err(Error::NoWorkingTime)
+            );
+        }
+        for roll in [
+            Roll::Following,
+            Roll::Preceding,
+            Roll::ModifiedFollowing,
+            Roll::ModifiedPreceding,
+        ] {
+            assert_eq!(
+                schedule.add_business_days(d, 0, roll),
+                Err(Error::NoWorkingTime)
+            );
+        }
+        assert_eq!(
+            schedule.business_date_of(at("2021-01-01T12:00:00Z"), None),
+            Err(Error::NoWorkingTime)
+        );
+        assert_eq!(schedule.business_days(d, date(2022, 1, 1)), 0);
+    }
+
+    #[test]
+    fn business_days_past_the_ends_of_the_date_range_are_errors() {
+        let schedule = Schedule::builder().rule(office()).build().unwrap();
+        let first = date(-9999, 1, 1);
+        let last = date(9999, 12, 31);
+        let roll = Roll::Following;
+        assert_eq!(
+            schedule.add_business_days(last, 1, roll),
+            Err(Error::OutOfRange)
+        );
+        assert_eq!(
+            schedule.add_business_days(first, -1, roll),
+            Err(Error::OutOfRange)
+        );
+        // Both end dates have no time inside jiff's range, so the rolls run
+        // off it too.
+        assert_eq!(schedule.hours_on(first), []);
+        assert_eq!(schedule.hours_on(last), []);
+        assert_eq!(
+            schedule.add_business_days(last, 0, roll),
+            Err(Error::OutOfRange)
+        );
+        assert_eq!(
+            schedule.add_business_days(first, 0, Roll::Preceding),
+            Err(Error::OutOfRange)
+        );
+        assert_eq!(
+            schedule.add_business_days(last, 0, Roll::ModifiedFollowing),
+            Ok(date(9999, 12, 30))
+        );
+        assert_eq!(
+            schedule.add_business_days(last, -1, roll),
+            Ok(date(9999, 12, 30))
+        );
+        assert_eq!(
+            schedule.add_business_days(date(-9999, 1, 2), 0, roll),
+            Ok(date(-9999, 1, 2))
+        );
+    }
+
+    #[test]
+    fn round_the_clock_dates_at_the_ends_keep_the_time_inside_the_range() {
+        let schedule = Schedule::builder()
+            .rule(WorkDay::new(
+                Time::midnight(),
+                Time::midnight(),
+                Weekdays::ALL,
+            ))
+            .build()
+            .unwrap();
+        assert!(!schedule.is_business_day(date(-9999, 1, 1)));
+        assert_eq!(
+            schedule.hours_on(date(-9999, 1, 2)),
+            [Timestamp::MIN..at("-009999-01-03T00:00:00Z")]
+        );
+        assert_eq!(
+            schedule.hours_on(date(9999, 12, 30)),
+            [at("9999-12-30T00:00:00Z")..Timestamp::MAX]
+        );
+        assert!(!schedule.is_business_day(date(9999, 12, 31)));
+    }
+
+    #[test]
+    fn business_days_over_the_whole_date_range() {
+        let schedule = Schedule::builder().rule(office()).build().unwrap();
+        let (first, last) = (date(-9999, 1, 1), date(9999, 12, 31));
+        let monday = |mut d: Date| {
+            while d.weekday() != Weekday::Monday {
+                d = d.tomorrow().unwrap();
+            }
+            d
+        };
+        let a = monday(date(-9999, 1, 8));
+        let b = monday(date(9999, 12, 20));
+        let weeks = a.until(b).unwrap().get_days() / 7;
+        assert_eq!(schedule.business_days(a, b), i64::from(weeks) * 5);
+        let by_date = |a: Date, b: Date| {
+            std::iter::successors(Some(a), |d| d.tomorrow().ok())
+                .take_while(|d| *d < b)
+                .filter(|&d| schedule.is_business_day(d))
+                .count()
+        };
+        let edges = by_date(first, a) + by_date(b, last);
+        assert_eq!(
+            schedule.business_days(first, last),
+            i64::from(weeks) * 5 + i64::try_from(edges).unwrap()
+        );
+        assert_eq!(
+            schedule.business_days(last, first),
+            -schedule.business_days(first, last)
+        );
+    }
+
+    #[test]
+    fn add_business_days_skips_repeating_weeks() {
+        let schedule = Schedule::builder().rule(office()).build().unwrap();
+        let monday = date(2026, 1, 5);
+        let n = 5 * 52 * 1000;
+        let later = schedule
+            .add_business_days(monday, n, Roll::Following)
+            .unwrap();
+        assert_eq!(later, monday.checked_add((7 * 52 * 1000).days()).unwrap());
+        assert_eq!(
+            schedule.add_business_days(later, -n, Roll::Following),
+            Ok(monday)
+        );
+    }
+
+    #[test]
+    fn a_cutoff_moves_instants_from_it_on_to_the_next_date() {
+        let schedule = Schedule::builder()
+            .time_zone("America/New_York")
+            .rule(office())
+            .build()
+            .unwrap();
+        let cutoff = Some(time(15, 0, 0, 0));
+        let just_before = at("2026-01-05T19:59:59.999999999Z");
+        assert_eq!(
+            schedule.business_date_of(just_before, cutoff),
+            Ok(date(2026, 1, 5))
+        );
+        assert_eq!(
+            schedule.business_date_of(at("2026-01-05T20:00:00Z"), cutoff),
+            Ok(date(2026, 1, 6))
+        );
+        assert_eq!(
+            schedule.business_date_of(at("2026-01-06T04:59:59Z"), Some(Time::midnight())),
+            Ok(date(2026, 1, 6))
+        );
+    }
+
+    #[test]
+    fn a_cutoff_on_the_last_date_is_out_of_range() {
+        let schedule = Schedule::builder()
+            .time_zone("Etc/GMT-14")
+            .rule(office())
+            .build()
+            .unwrap();
+        assert_eq!(
+            schedule.business_date_of(Timestamp::MAX, Some(Time::midnight())),
+            Err(Error::OutOfRange)
+        );
+        // Tuesday's shift starts before the range and keeps the part inside.
+        assert_eq!(
+            schedule.business_date_of(Timestamp::MIN, None),
+            Ok(date(-9999, 1, 2))
+        );
     }
 }

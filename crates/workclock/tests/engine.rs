@@ -8,8 +8,8 @@ mod support {
 
 use jiff::SignedDuration;
 
-use support::engine::{build, error_name};
-use support::fixture::{self, instant, Op, Outcome};
+use support::engine::{build, error_name, roll};
+use support::fixture::{self, date, instant, time, Op, Outcome};
 use support::spec::ScheduleSpec;
 
 fn run(spec: &ScheduleSpec, op: &Op) -> Result<Outcome, workclock::Error> {
@@ -29,6 +29,17 @@ fn run(spec: &ScheduleSpec, op: &Op) -> Result<Outcome, workclock::Error> {
         Op::IsWorking { t } => Outcome::Working(schedule.is_working(instant(t))),
         Op::Periods { a, b } => {
             Outcome::Periods(schedule.periods(instant(a), instant(b)).collect())
+        }
+        Op::HoursOn { date: d } => Outcome::Periods(schedule.hours_on(date(d))),
+        Op::IsBusinessDay { date: d } => Outcome::BusinessDay(schedule.is_business_day(date(d))),
+        Op::BusinessDays { a, b } => Outcome::Count(schedule.business_days(date(a), date(b))),
+        Op::AddBusinessDays {
+            date: d,
+            n,
+            roll: r,
+        } => Outcome::Date(schedule.add_business_days(date(d), *n, roll(r.as_deref()))?),
+        Op::BusinessDateOf { t, cutoff } => {
+            Outcome::Date(schedule.business_date_of(instant(t), cutoff.as_deref().map(time))?)
         }
         Op::Build => Outcome::Built,
     })

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Business days, decided by the schedule's own shifts: a date is a business
+  day when a shift or special-day block dated on it keeps working time after
+  breaks and holidays, so a night shift counts for the date it starts on.
+  `hours_on(date)`, `is_business_day(date)`, `business_days(a, b)` (counting
+  `[a, b)`, negative when `b < a`), `add_business_days(date, n, roll)` with
+  the following, preceding, modified following and modified preceding rolls,
+  and `business_date_of(t, cutoff)` for the date an instant counts towards:
+  `Schedule::hours_on` and the others with `Roll` in Rust, the same names in
+  Python and `hoursOn`, `isBusinessDay`, `businessDays`, `addBusinessDays` and
+  `businessDateOf` in JavaScript.
 - A `workclock` skill in `skills/workclock/SKILL.md`: when to use workclock,
   install, the input rules that are easy to get wrong, and examples in Rust,
   Python and JavaScript.
