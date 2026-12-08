@@ -6,15 +6,18 @@
 </h1>
 
 [![CI](https://github.com/Karthik-beta/workclock/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Karthik-beta/workclock/actions/workflows/ci.yml)
+[![Documentation](https://img.shields.io/badge/docs-workclock.karthik.nz-blue)](https://workclock.karthik.nz/)
+[![Website](https://github.com/Karthik-beta/workclock/actions/workflows/website.yml/badge.svg?branch=main)](https://github.com/Karthik-beta/workclock/actions/workflows/website.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Karthik-beta/workclock/badge)](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17767/badge)](https://www.bestpractices.dev/projects/17767)
+[![skills.sh](https://skills.sh/b/Karthik-beta/workclock)](https://skills.sh/Karthik-beta/workclock)
+[![Context7](https://img.shields.io/badge/Context7-verified-brightgreen)](https://context7.com/karthik-beta/workclock)
+[![DeepWiki](https://img.shields.io/badge/DeepWiki-ask-blue)](https://deepwiki.com/Karthik-beta/workclock)
 [![crates.io](https://img.shields.io/crates/v/workclock?label=crates.io)](https://crates.io/crates/workclock)
 [![docs.rs](https://img.shields.io/docsrs/workclock?label=docs.rs)](https://docs.rs/workclock)
 [![PyPI](https://img.shields.io/pypi/v/workclock?label=PyPI)](https://pypi.org/project/workclock/)
 [![npm](https://img.shields.io/npm/v/workclock?label=npm)](https://www.npmjs.com/package/workclock)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Karthik-beta/workclock/blob/main/LICENSE)
-[![Context7](https://img.shields.io/badge/Context7-verified-brightgreen)](https://context7.com/karthik-beta/workclock)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Karthik-beta/workclock/badge)](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17767/badge)](https://www.bestpractices.dev/projects/17767)
-[![DeepWiki](https://img.shields.io/badge/DeepWiki-ask-blue)](https://deepwiki.com/Karthik-beta/workclock)
 
 Fast, correct business-time arithmetic (working hours, SLAs, shifts) for Rust,
 Python and JavaScript — a maintained replacement for
