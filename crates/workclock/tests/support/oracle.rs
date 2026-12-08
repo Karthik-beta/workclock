@@ -359,7 +359,7 @@ impl Oracle {
         t: Timestamp,
         cutoff: Option<Time>,
     ) -> Result<Date, OracleError> {
-        let local = t.to_zoned(self.zone.clone()).datetime();
+        let local = t.to_zoned_datetime(self.zone.clone()).datetime();
         let mut date = local.date();
         if cutoff.is_some_and(|c| local.time() >= c) {
             date = date.tomorrow().map_err(|_| OracleError::OutOfRange)?;
