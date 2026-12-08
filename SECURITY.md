@@ -27,6 +27,15 @@ long-lived tokens are involved.
   `gh attestation verify <file> --repo Karthik-beta/workclock`. Each release
   also attaches the signed attestation as `workclock-<version>.sigstore.json`,
   which `--bundle` reads instead of asking the GitHub API.
+- **Releases 0.1.3 to 0.4.0** came before attestations. Each has a
+  `SHA256SUMS` file, signed with the same key as `SHA256SUMS.sig`. Check
+  the signature, then the files:
+
+  ```sh
+  ssh-keygen -Y verify -f .github/allowed_signers -I karthikparam10@gmail.com \
+    -n file -s SHA256SUMS.sig < SHA256SUMS
+  sha256sum -c SHA256SUMS
+  ```
 - **PyPI** files carry attestations that name this repository and workflow,
   shown on each file's page on PyPI.
 - **npm**: `npm audit signatures` checks the registry signature and the
