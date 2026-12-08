@@ -13,6 +13,34 @@ not in a public issue.
 You can expect an acknowledgement within 7 days. Once a fix is released, the
 advisory is published with credit to the reporter unless you ask otherwise.
 
+## How reports are handled
+
+1. The maintainer acknowledges the report and reproduces it, adding a failing
+   test in the advisory's private fork.
+2. If it is confirmed, the fix is released to crates.io, PyPI and npm
+   together, aiming for 30 days from confirmation. The reporter sees the fix
+   before release.
+3. The GitHub security advisory is published with a CVE, the affected and
+   fixed versions, and credit to the reporter.
+4. A report that is not a vulnerability is closed with the reasons, and
+   moved to a public issue if it is a bug.
+
+## What to expect
+
+workclock computes with the schedules and instants it is given. It:
+
+- performs no network, process or environment access, and reads no files
+  other than the system time zone database (the Python and JavaScript
+  packages bundle a copy and use it when there is no system one);
+- validates every rule when a schedule is built and every input at the call,
+  rejecting what it cannot represent with an error instead of guessing;
+- never panics or loops without end: every search is bounded, and the Rust
+  crate forbids `unsafe` code.
+
+It does not sandbox the host program, check that holiday dates are correct,
+or protect against a malicious time zone database on the host.
+[docs/assurance-case.md](docs/assurance-case.md) argues why these hold.
+
 ## Verifying releases
 
 Releases are built and published by
