@@ -14,7 +14,7 @@
 [![Context7](https://img.shields.io/badge/Context7-verified-brightgreen)](https://context7.com/karthik-beta/workclock)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Karthik-beta/workclock/badge)](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17767/badge)](https://www.bestpractices.dev/projects/17767)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Karthik-beta/workclock)
+[![DeepWiki](https://img.shields.io/badge/DeepWiki-ask-blue)](https://deepwiki.com/Karthik-beta/workclock)
 
 Fast, correct business-time arithmetic (working hours, SLAs, shifts) for Rust,
 Python and JavaScript — a maintained replacement for
