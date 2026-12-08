@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Schedule::hours_on` and the others with `Roll` in Rust, the same names in
   Python and `hoursOn`, `isBusinessDay`, `businessDays`, `addBusinessDays` and
   `businessDateOf` in JavaScript.
+- Batch forms `is_business_day_many`, `business_days_many` and
+  `add_business_days_many` in Python, which also take NumPy `datetime64[D]`
+  arrays, and `isBusinessDayMany`, `businessDaysMany` and
+  `addBusinessDaysMany` in JavaScript. The `Roll` type is exported from
+  Python and TypeScript.
 - A `workclock` skill in `skills/workclock/SKILL.md`: when to use workclock,
   install, the input rules that are easy to get wrong, and examples in Rust,
   Python and JavaScript.

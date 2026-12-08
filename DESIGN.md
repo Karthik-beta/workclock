@@ -679,7 +679,9 @@ Library code does not panic.
   ([seppemans/businesstimedelta#8](https://github.com/seppemans/businesstimedelta/issues/8),
   [#10](https://github.com/seppemans/businesstimedelta/issues/10)).
 - **Out of range.** A result outside jiff's timestamp range
-  (`-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00Z`) is an error.
+  (`-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00Z`) is an error, and so
+  is a business-day result outside jiff's date range (`-009999-01-01` to
+  `9999-12-31`).
 - **Unknown zone.** An unknown IANA name is an error when the schedule is
   built.
 
