@@ -207,6 +207,20 @@ def test_failed_searches_name_their_start() -> None:
             search()
     with pytest.raises(NoWorkingTimeError, match=rf"^item 1: {message[1:]}"):
         schedule.add_many([datetime(2001, 1, 1, tzinfo=UTC), start], timedelta(hours=1))
+    no_business_day = (
+        r"no business day within 366 days, plus seven days per holiday date "
+        r"and per special date, of 2021-01-01"
+    )
+    rolls: list[tuple[int, workclock.Roll]] = [(1, "following"), (0, "preceding")]
+    for n, roll in rolls:
+        with pytest.raises(NoWorkingTimeError, match=rf"^{no_business_day}$"):
+            schedule.add_business_days(date(2021, 1, 1), n, roll=roll)
+    with pytest.raises(
+        NoWorkingTimeError, match=rf"^{no_business_day}T00:00:00\+09:00$"
+    ):
+        schedule.business_date_of(start)
+    with pytest.raises(NoWorkingTimeError, match=rf"^item 1: {no_business_day}$"):
+        schedule.add_business_days_many([date(2001, 1, 1), date(2021, 1, 1)], 1)
     with pytest.raises(
         NoWorkingTimeError, match=r"^item 2: no working time .* of 2021-01-01T00:00$"
     ):
@@ -575,15 +589,13 @@ def test_periods_never_fail_where_searches_do() -> None:
     assert schedule.periods(start, start + timedelta(days=800)) == []
 
 
-def test_hours_on_is_in_the_schedule_zone() -> None:
-    new_york = ZoneInfo("America/New_York")
-    ny = Schedule([WorkDay(time(9), time(17))], time_zone="America/New_York")
-    [(start, end)] = ny.hours_on(date(2026, 1, 5))
-    assert start.tzinfo == new_york
-    assert end.tzinfo == new_york
-    assert (start, end) == (
-        datetime(2026, 1, 5, 9, tzinfo=new_york),
-        datetime(2026, 1, 5, 17, tzinfo=new_york),
+def test_hours_on_is_in_local_time_of_the_schedule_zone() -> None:
+    # Any spelling the schedule accepts works, without the tzdata package.
+    ny = Schedule([WorkDay(time(22), time(6), range(7))], time_zone="america/new_york")
+    [(start, end)] = ny.hours_on(date(2026, 3, 7))
+    assert (start.isoformat(), end.isoformat()) == (
+        "2026-03-07T22:00:00-05:00",
+        "2026-03-08T06:00:00-04:00",
     )
     for zone in (None, "UTC", UTC):
         schedule = Schedule([WorkDay(time(9), time(17))], time_zone=zone)

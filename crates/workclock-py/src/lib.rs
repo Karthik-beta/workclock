@@ -149,7 +149,9 @@ fn roll(name: &str) -> PyResult<Roll> {
 
 /// A built schedule; see `workclock.Schedule` for the public API.
 #[pyclass(frozen, module = "workclock._workclock")]
-struct Schedule(CoreSchedule);
+/// The engine schedule and its default zone, which `hours_on` reads offsets
+/// from.
+struct Schedule(CoreSchedule, TimeZone);
 
 impl Schedule {
     fn between_micros(&self, a: i64, b: i64) -> Result<i64, Error> {
@@ -191,7 +193,7 @@ impl Schedule {
         special_days: Vec<SpecialDayTuple>,
     ) -> PyResult<Self> {
         let mut builder = CoreSchedule::builder();
-        if let Some(zone) = zone {
+        if let Some(zone) = &zone {
             builder = builder.time_zone(zone);
         }
         for spec in workdays {
@@ -208,7 +210,10 @@ impl Schedule {
             let rule = SpecialDay::new(time(start)?, time(end)?, dates(special_dates)?);
             builder = builder.rule(in_zone(rule, zone, SpecialDay::time_zone));
         }
-        engine(builder.build().map(Self))
+        let schedule = engine(builder.build())?;
+        // The build has already resolved this name, so the lookup succeeds.
+        let tz = zone.map_or(Ok(TimeZone::UTC), |zone| TimeZone::get(&zone));
+        Ok(Self(schedule, tz.unwrap_or(TimeZone::UTC)))
     }
 
     fn between(&self, a: i64, b: i64) -> PyResult<i64> {
@@ -244,9 +249,24 @@ impl Schedule {
         Ok(py.detach(|| self.0.periods(a, b).map(period).collect()))
     }
 
-    fn hours_on(&self, d: i64) -> PyResult<Vec<(i64, i64)>> {
+    /// Each period as `(start, start offset, end, end offset)`, offsets in
+    /// seconds east of UTC in the schedule's zone.
+    fn hours_on(&self, d: i64) -> PyResult<Vec<(i64, i32, i64, i32)>> {
         let d = date_engine(civil(d))?;
-        Ok(self.0.hours_on(d).into_iter().map(period).collect())
+        let offset = |t: Timestamp| self.1.to_offset(t).seconds();
+        Ok(self
+            .0
+            .hours_on(d)
+            .into_iter()
+            .map(|p| {
+                (
+                    p.start.as_microsecond(),
+                    offset(p.start),
+                    p.end.as_microsecond(),
+                    offset(p.end),
+                )
+            })
+            .collect())
     }
 
     fn is_business_day(&self, d: i64) -> PyResult<bool> {

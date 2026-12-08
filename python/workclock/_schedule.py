@@ -8,7 +8,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -17,7 +17,6 @@ from typing import (
     TypeVar,
     overload,
 )
-from zoneinfo import ZoneInfo
 
 from workclock import _arrays, _workclock
 from workclock._errors import (
@@ -73,23 +72,30 @@ _ITEM = re.compile(r"item (\d+): ")
 
 
 @contextmanager
-def _engine_errors(start: Callable[[], object] | None = None) -> Iterator[None]:
+def _engine_errors(
+    start: Callable[[], object] | None = None, sought: str = "working time"
+) -> Iterator[None]:
     """Raise engine errors as workclock exceptions.
 
     The engine reports an empty schedule and a failed search with the same
-    error. Searches pass ``start``, which returns the input they began from.
+    error. Searches pass ``start``, which returns the input they began from,
+    and what they look for as ``sought``.
     """
     try:
         yield
     except _workclock.EngineError as error:
         kind, message = error.args
         if kind == "no_working_time":
-            message = _EMPTY_SCHEDULE if start is None else _search_failed(start())
+            message = (
+                _EMPTY_SCHEDULE if start is None else _search_failed(sought, start())
+            )
         raise _ERRORS.get(kind, WorkclockError)(message) from None
 
 
 @contextmanager
-def _batch_errors(start: Callable[[int], object]) -> Iterator[None]:
+def _batch_errors(
+    start: Callable[[int], object], sought: str = "working time"
+) -> Iterator[None]:
     """Raise engine errors as `_engine_errors` does, for a batch of searches.
 
     ``start(i)`` returns the input that item ``i`` began from.
@@ -101,13 +107,13 @@ def _batch_errors(start: Callable[[int], object]) -> Iterator[None]:
         item = _ITEM.match(message)
         if kind == "no_working_time" and item:
             i = int(item[1])
-            message = f"item {i}: {_search_failed(start(i))}"
+            message = f"item {i}: {_search_failed(sought, start(i))}"
         raise _ERRORS.get(kind, WorkclockError)(message) from None
 
 
-def _search_failed(start: object) -> str:
+def _search_failed(sought: str, start: object) -> str:
     return (
-        "no working time within 366 days, plus seven days per holiday date and "
+        f"no {sought} within 366 days, plus seven days per holiday date and "
         f"per special date, of {start}"
     )
 
@@ -235,6 +241,11 @@ def _datetime(micros: int, tz: tzinfo | None) -> datetime:
             f"result {utc.isoformat()} is outside datetime's range of years "
             f"1 to 9999 in {tz}"
         ) from None
+
+
+def _offset(seconds: int) -> timezone:
+    """Return the fixed-offset zone ``seconds`` east of UTC."""
+    return UTC if seconds == 0 else timezone(timedelta(seconds=seconds))
 
 
 def _is_weekday(value: object) -> bool:
@@ -658,10 +669,9 @@ class Schedule:
         and time worked by shifts of two dates belongs to both. The list is
         empty if ``d`` is not a business day.
 
-        Periods are ``(start, end)`` in the schedule's ``time_zone``: a
-        ``zoneinfo.ZoneInfo`` of its name, or ``datetime.UTC`` for a schedule
-        in UTC or without a zone. A ``ZoneInfo`` reads the system's time zone
-        database, so on Windows this needs the ``tzdata`` package.
+        Periods are ``(start, end)`` in local time of the schedule's
+        ``time_zone`` (UTC without one), each with a fixed-offset
+        ``datetime.timezone`` of its UTC offset at that instant.
 
         Raises `TypeError` if ``d`` is not a ``datetime.date``.
 
@@ -674,9 +684,15 @@ class Schedule:
         >>> nights.hours_on(date(2026, 1, 10))
         []
         """
-        periods = self._schedule.hours_on(_days(d))
-        tz = UTC if self._time_zone in (None, "UTC") else ZoneInfo(self._time_zone)
-        return [(_datetime(start, tz), _datetime(end, tz)) for start, end in periods]
+        return [
+            (
+                _datetime(start, _offset(start_offset)),
+                _datetime(end, _offset(end_offset)),
+            )
+            for start, start_offset, end, end_offset in self._schedule.hours_on(
+                _days(d)
+            )
+        ]
 
     def is_business_day(self, d: date) -> bool:
         """Return whether ``d`` is a business day: whether `hours_on` is not empty.
@@ -736,7 +752,7 @@ class Schedule:
         datetime.date(2026, 1, 30)
         """
         days, count = _days(d), _count(n)
-        with _engine_errors(d.isoformat):
+        with _engine_errors(d.isoformat, "business day"):
             return _date(self._schedule.add_business_days(days, count, roll))
 
     def business_date_of(self, dt: datetime, *, cutoff: time | None = None) -> date:
@@ -764,7 +780,7 @@ class Schedule:
         """
         t = _micros(dt)
         limit = None if cutoff is None else _cutoff(cutoff)
-        with _engine_errors(dt.isoformat):
+        with _engine_errors(dt.isoformat, "business day"):
             return _date(self._schedule.business_date_of(t, limit))
 
     @overload
@@ -994,13 +1010,13 @@ class Schedule:
             shape = _arrays.broadcast_shape(dates, n)
             days = _arrays.to_days(dates, shape)
             counts = _arrays.to_counts(n, shape)
-            with _batch_errors(lambda i: _arrays.item(dates, shape, i)):
+            with _batch_errors(lambda i: _arrays.item(dates, shape, i), "business day"):
                 result = self._schedule.add_business_days_many(days, counts, roll)
             return _arrays.from_list(result, "datetime64[D]", shape)
         dates = list(dates)
         counts = _each(_count, n) if isinstance(n, Iterable) else [n] * len(dates)
         days = _each(_days, dates)
-        with _batch_errors(lambda i: dates[i].isoformat()):
+        with _batch_errors(lambda i: dates[i].isoformat(), "business day"):
             result = self._schedule.add_business_days_many(days, counts, roll)
         return _each(_date, result)
 

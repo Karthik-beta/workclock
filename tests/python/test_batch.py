@@ -294,6 +294,13 @@ def test_business_day_arrays_must_hold_whole_dates(office: Schedule) -> None:
         office.is_business_day_many(np.array(["2026-01-05"], dtype="datetime64[us]"))
     with pytest.raises(TypeError, match=r"expected datetime64\[D\] values, got int64"):
         office.business_days_many(np.array([0]), date(2026, 1, 5))
+    with pytest.raises(TypeError, match=r"expected datetime64\[D\] values, got <U10"):
+        office.is_business_day_many(np.array(["2026-01-05"]))
+    mixed = np.array(
+        [date(2026, 1, 5), np.datetime64("2026-01-05T12:00")], dtype=object
+    )
+    with pytest.raises(TypeError, match=r"expected datetime.date objects, got"):
+        office.is_business_day_many(mixed)
     days = np.array(["2026-01-05"], dtype="datetime64[D]")
     with pytest.raises(TypeError, match="got a datetime, whose date depends"):
         office.business_days_many(days, datetime(2026, 1, 9, tzinfo=UTC))
