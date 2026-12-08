@@ -6,7 +6,7 @@ naive, so they are read and returned as UTC.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, TypeGuard
 
 if TYPE_CHECKING:
@@ -95,20 +95,25 @@ def to_days(values: object, shape: tuple[int, ...]) -> list[int]:
     """Return ``values`` as days since 1970-01-01, broadcast to ``shape``.
 
     Takes ``datetime64[D]`` values, and ``datetime.date`` objects, which NumPy
-    converts. Raises ``TypeError`` for numbers, ``datetime`` objects and
-    other ``datetime64`` units, whose date would depend on a zone or be
-    rounded, and ``ValueError`` for NaT.
+    converts. Raises ``TypeError`` for anything else, such as numbers,
+    strings, ``datetime`` objects and other ``datetime64`` units, whose date
+    would be parsed, depend on a zone or be rounded, and ``ValueError`` for
+    NaT.
     """
     import numpy as np
 
     given = np.asarray(values)
     kind = given.dtype.kind
-    if kind in "biufc" or (kind == "M" and np.datetime_data(given.dtype)[0] != "D"):
+    if kind == "O":
+        for v in given.flat:
+            if isinstance(v, datetime):
+                raise TypeError(
+                    "expected dates, got a datetime, whose date depends on a time zone"
+                )
+            if not isinstance(v, date):
+                raise TypeError(f"expected datetime.date objects, got {v!r}")
+    elif kind != "M" or np.datetime_data(given.dtype)[0] != "D":
         raise TypeError(f"expected datetime64[D] values, got {given.dtype}")
-    if kind == "O" and any(isinstance(v, datetime) for v in given.flat):
-        raise TypeError(
-            "expected dates, got a datetime, whose date depends on a time zone"
-        )
     array = np.broadcast_to(np.asarray(values, dtype="datetime64[D]"), shape)
     nat = np.flatnonzero(np.isnat(array))
     if nat.size:
