@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A `workclock` skill in `skills/workclock/SKILL.md`: when to use workclock,
+  install, the input rules that are easy to get wrong, and examples in Rust,
+  Python and JavaScript.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
