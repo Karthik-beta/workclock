@@ -56,9 +56,9 @@ support = Schedule(
 )
 
 opened = datetime(2026, 12, 24, 16, 30, tzinfo=london)
-support.add(opened, hours=8)               # datetime, 2026-12-30 09:30 London
+support.add(opened, hours=8)  # datetime, 2026-12-30 09:30 London
 support.between(opened, datetime(2026, 12, 29, 11, tzinfo=london))  # timedelta 2:30:00
-support.is_working(opened)                 # True
+support.is_working(opened)  # True
 support.periods(opened, datetime(2026, 12, 31, tzinfo=london))  # [(start, end), ...]
 ```
 
