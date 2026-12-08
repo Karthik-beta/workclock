@@ -1,0 +1,61 @@
+---
+title: Add business days to a date in JavaScript
+description: Add or subtract business days in JavaScript or TypeScript, skipping weekends and holidays, count the business days between two dates, and roll weekend dates with following, preceding and modified conventions.
+---
+
+Use `addBusinessDays` from workclock. It takes a `YYYY-MM-DD` date and a number of business days, skips weekends and the schedule's holidays, and returns a `YYYY-MM-DD` date:
+
+```sh
+npm i workclock
+```
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  timeZone: "America/New_York",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" }, // Monday to Friday by default
+    { type: "holidays", dates: ["2026-11-26", "2026-12-25", "2027-01-01"] },
+  ],
+});
+
+office.addBusinessDays("2026-11-24", 5); // "2026-12-02", skipping Thanksgiving
+office.addBusinessDays("2026-12-24", 3); // "2026-12-30", skipping Christmas
+office.addBusinessDays("2026-11-30", -3); // "2026-11-24"
+```
+
+The package has builds for Node, bundlers and browsers, and ships its own TypeScript types.
+
+## Count business days between two dates
+
+`businessDays(a, b)` counts the business days from `a` up to, not including, `b`, so counts over consecutive ranges add up. It is negative when `b` is before `a`:
+
+```js
+office.businessDays("2026-12-01", "2027-01-01"); // 22: December's weekdays minus Christmas
+office.isBusinessDay("2026-11-26"); // false
+```
+
+## Dates that fall on a weekend
+
+With `n` of 0, `addBusinessDays` moves a non-business date to a business day. The third argument picks the direction, with the names used in finance:
+
+```js
+office.addBusinessDays("2026-11-28", 0); // "2026-11-30": a Saturday rolls forward
+office.addBusinessDays("2027-01-30", 0, "modifiedFollowing"); // "2027-01-29"
+```
+
+Saturday 30 January 2027 would roll forward into February, so `"modifiedFollowing"` rolls back to Friday 29 January instead. The rolls are `"following"` (the default), `"preceding"`, `"modifiedFollowing"` and `"modifiedPreceding"`.
+
+## Compared with date-fns and moment-business-days
+
+date-fns `addBusinessDays` counts Monday to Friday and takes no holidays. A workclock schedule holds holidays, other working weeks (Sunday to Thursday, say) and [special days](/docs/concepts/rules/), and the same schedule also answers working-hour questions such as SLA due times. The migration guides map each function and list the results that differ:
+
+- [Migrating from date-fns](/docs/guides/migrating-from-date-fns/)
+- [Migrating from moment-business-days](/docs/guides/migrating-from-moment-business-days/)
+
+## Related
+
+- [Business days](/docs/concepts/business-days/): which dates count, including night shifts.
+- [Business-day cutoffs and due dates](/docs/guides/business-days/): orders after a 15:00 cutoff.
+- [JavaScript reference](/docs/reference/javascript/).
