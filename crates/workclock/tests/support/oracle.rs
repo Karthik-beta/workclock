@@ -291,7 +291,7 @@ fn in_shift(
     tz: &TimeZone,
     on: impl Fn(Date) -> bool,
 ) -> bool {
-    let today = t.to_zoned(tz.clone()).date();
+    let today = t.to_zoned_datetime(tz.clone()).date();
     let yesterday = today.yesterday().ok();
     let before = yesterday.and_then(|d| d.yesterday().ok());
     [before, yesterday, Some(today)]
@@ -318,7 +318,7 @@ impl Holidays {
     /// transitions that block can reach into a neighbouring local date, so the
     /// dates either side are checked too.
     fn contains(&self, t: Timestamp) -> bool {
-        let today = t.to_zoned(self.tz.clone()).date();
+        let today = t.to_zoned_datetime(self.tz.clone()).date();
         [today.yesterday().ok(), Some(today), today.tomorrow().ok()]
             .into_iter()
             .flatten()
@@ -340,7 +340,7 @@ fn resolve(date: Date, time: Time, tz: &TimeZone) -> Timestamp {
     } else {
         Timestamp::MAX
     };
-    tz.to_ambiguous_zoned(date.to_datetime(time))
+    tz.to_ambiguous_zoned_datetime(date.to_datetime(time))
         .compatible()
         .map_or(beyond, |z| z.timestamp())
 }

@@ -26,7 +26,7 @@ The London support desk from the README works 09:00–17:00 on weekdays with a l
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use workclock::{Break, Error, Holidays, Schedule, Weekdays, WorkDay};
 
 /// A pause: when the clock stopped, and when it started again, if it has.
@@ -65,7 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
         .build()?;
 
-    let at = |s: &str| s.parse::<Zoned>().map(|z| z.timestamp());
+    let at = |s: &str| s.parse::<ZonedDateTime>().map(|z| z.timestamp());
     let opened = at("2026-12-24T16:30[Europe/London]")?;
     let asked = at("2026-12-29T11:00[Europe/London]")?;
     let replied = at("2026-12-29T15:00[Europe/London]")?;

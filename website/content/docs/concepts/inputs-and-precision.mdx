@@ -9,7 +9,7 @@ Every input is converted to an instant, an absolute point in time, before workcl
 
 | Language | Instants | Durations | Precision |
 |---|---|---|---|
-| Rust | `jiff::Timestamp` or `jiff::Zoned` | `jiff::SignedDuration` | Nanoseconds |
+| Rust | `jiff::Timestamp` or `jiff::ZonedDateTime` | `jiff::SignedDuration` | Nanoseconds |
 | Python | Timezone-aware `datetime` | `timedelta`, or `hours=`, `minutes=` and `seconds=` keywords on `add` and `sub` | Microseconds |
 | JavaScript | `Date`, ISO 8601 string with a UTC offset, `Temporal.Instant` or `Temporal.ZonedDateTime` | Number of milliseconds or `Temporal.Duration` | Milliseconds |
 
@@ -30,7 +30,7 @@ An instant's own zone does not change the answer. In this example, the London su
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let opened: Timestamp = "2026-12-24T16:30:00Z".parse()?;
     // A civil date and time needs a zone before it is an instant.
-    let now: Zoned = date(2026, 12, 29).at(6, 0, 0, 0).in_tz("America/New_York")?;
+    let now: ZonedDateTime = date(2026, 12, 29).at(6, 0, 0, 0).in_tz("America/New_York")?;
     assert_eq!(support.between(opened, &now), SignedDuration::from_mins(150));
     Ok(())
 }

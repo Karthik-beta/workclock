@@ -9,7 +9,7 @@ You have thousands of tickets, orders or timesheet rows, and need a due time or 
 
 | Language | Methods | Inputs | Results |
 |---|---|---|---|
-| Rust | None: call `add`, `sub` or `between` in a loop or iterator | `jiff::Timestamp` or `&jiff::Zoned` | One `Result<jiff::Timestamp, workclock::Error>` or `jiff::SignedDuration` per call |
+| Rust | None: call `add`, `sub` or `between` in a loop or iterator | `jiff::Timestamp` or `&jiff::ZonedDateTime` | One `Result<jiff::Timestamp, workclock::Error>` or `jiff::SignedDuration` per call |
 | Python | `between_many`, `add_many`, `sub_many` | Lists of aware `datetime`s, or NumPy `datetime64` arrays | A list of `datetime`s or `timedelta`s, or a NumPy array |
 | JavaScript | `betweenMany`, `addMany`, `subMany` | Arrays of `Date`s or ISO 8601 strings, or a `Float64Array` of milliseconds since the Unix epoch | An array of `Date`s or numbers, or a `Float64Array` |
 

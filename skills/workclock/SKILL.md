@@ -18,7 +18,7 @@ https://workclock.karthik.nz/llms-full.txt (every page).
 ```sh
 pip install workclock        # or: uv add workclock
 npm i workclock
-cargo add workclock jiff     # the Rust API takes and returns jiff 0.2 types
+cargo add workclock jiff     # the Rust API takes and returns jiff 1.x types
 ```
 
 Requires CPython 3.11+, Node.js 22+ or Rust 1.85+. On Windows, Python's
@@ -28,7 +28,7 @@ Requires CPython 3.11+, Node.js 22+ or Rust 1.85+. On Windows, Python's
 
 - Every instant must be timezone-aware: Python `datetime` with `tzinfo`,
   JavaScript `Date`, ISO 8601 string with an offset or Temporal instant, Rust
-  `jiff::Zoned` or `jiff::Timestamp`. Naive datetimes raise an error.
+  `jiff::ZonedDateTime` or `jiff::Timestamp`. Naive datetimes raise an error.
 - Time zones are IANA names such as `Europe/London`, never fixed offsets.
 - JavaScript durations are milliseconds (or `Temporal.Duration`).
 - `WorkDay` defaults to Monday to Friday. A shift whose end is before its start,
@@ -95,7 +95,7 @@ Other methods: `sub`, `periods`, `nextPeriod`, `previousPeriod`, `betweenMany`,
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 let support = Schedule::builder()
@@ -105,7 +105,7 @@ let support = Schedule::builder()
     .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
     .build()?;
 
-let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
 let due = support.add(&opened, SignedDuration::from_hours(8))?;
 ```
 

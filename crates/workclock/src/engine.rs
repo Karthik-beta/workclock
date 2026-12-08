@@ -41,7 +41,7 @@ pub(crate) fn resolve(date: Date, time: Time, tz: &TimeZone) -> Timestamp {
     } else {
         Timestamp::MAX
     };
-    tz.to_ambiguous_zoned(date.to_datetime(time))
+    tz.to_ambiguous_zoned_datetime(date.to_datetime(time))
         .compatible()
         .map_or(beyond, |zoned| zoned.timestamp())
 }

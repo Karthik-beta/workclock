@@ -52,7 +52,7 @@ fn rule() -> impl Strategy<Value = RuleSpec> {
 
 fn day_of_2026(offset: i64) -> String {
     instant(offset * 24 * 60)
-        .to_zoned(TimeZone::UTC)
+        .to_zoned_datetime(TimeZone::UTC)
         .date()
         .to_string()
 }

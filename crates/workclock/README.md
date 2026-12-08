@@ -22,7 +22,7 @@ with Python and JavaScript bindings.
 cargo add workclock jiff
 ```
 
-The API takes and returns [jiff](https://docs.rs/jiff) 0.2 types.
+The API takes and returns [jiff](https://docs.rs/jiff) 1.x types.
 
 ```rust
 use jiff::civil::time;

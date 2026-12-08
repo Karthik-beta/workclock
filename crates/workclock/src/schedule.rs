@@ -800,7 +800,7 @@ fn lookup(name: &str) -> Result<TimeZone, Error> {
 mod tests {
     use jiff::civil::{date, time, Date, Time, Weekday};
     use jiff::tz::TimeZone;
-    use jiff::{SignedDuration, Timestamp, ToSpan, Zoned};
+    use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 
     use super::{Schedule, BUILD_CHECK_START};
     use crate::{Break, Error, Holidays, SpecialDay, Weekdays, WorkDay};
@@ -872,8 +872,12 @@ mod tests {
             .rule(office())
             .build()
             .unwrap();
-        let a = "2026-01-05T00:00[Europe/London]".parse::<Zoned>().unwrap();
-        let b = "2027-01-04T00:00[Europe/London]".parse::<Zoned>().unwrap();
+        let a = "2026-01-05T00:00[Europe/London]"
+            .parse::<ZonedDateTime>()
+            .unwrap();
+        let b = "2027-01-04T00:00[Europe/London]"
+            .parse::<ZonedDateTime>()
+            .unwrap();
         assert_eq!(
             schedule.between(&a, &b),
             SignedDuration::from_hours(52 * 40)
@@ -1120,7 +1124,9 @@ mod tests {
             let holiday = start + h(days * 24);
             let schedule = Schedule::builder()
                 .rule(all_day.clone())
-                .rule(Holidays::new([holiday.to_zoned(TimeZone::UTC).date()]))
+                .rule(Holidays::new([holiday
+                    .to_zoned_datetime(TimeZone::UTC)
+                    .date()]))
                 .build()
                 .unwrap();
             assert_eq!(
@@ -1171,7 +1177,7 @@ mod tests {
     fn check_window_starts_on_monday_2001_01_01() {
         assert_eq!(BUILD_CHECK_START.to_string(), "2001-01-01T00:00:00Z");
         assert_eq!(
-            BUILD_CHECK_START.to_zoned(TimeZone::UTC).weekday(),
+            BUILD_CHECK_START.to_zoned_datetime(TimeZone::UTC).weekday(),
             Weekday::Monday
         );
     }

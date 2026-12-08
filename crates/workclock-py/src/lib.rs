@@ -235,7 +235,9 @@ fn zone(name: &str) -> PyResult<TimeZone> {
 /// The local date of an instant in a zone, as `(year, month, day)`.
 #[pyfunction]
 fn local_date(zone_name: &str, t: i64) -> PyResult<DateTuple> {
-    let date = engine(instant(t))?.to_zoned(zone(zone_name)?).date();
+    let date = engine(instant(t))?
+        .to_zoned_datetime(zone(zone_name)?)
+        .date();
     Ok((date.year(), date.month(), date.day()))
 }
 
@@ -246,7 +248,7 @@ fn day_bounds(zone_name: &str, date: DateTuple) -> PyResult<(i64, i64)> {
     let tz = zone(zone_name)?;
     let date = self::date(date)?;
     let midnight = |date: Date| {
-        tz.to_ambiguous_zoned(date.to_datetime(Time::midnight()))
+        tz.to_ambiguous_zoned_datetime(date.to_datetime(Time::midnight()))
             .compatible()
             .map(|zoned| zoned.timestamp().as_microsecond())
             .map_err(|_| Error::OutOfRange)

@@ -18,7 +18,7 @@ Each tab adds the 8 hours, then subtracts them again from the due instant. Becau
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
         .build()?;
 
-    let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+    let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
     let due = support.add(&opened, SignedDuration::from_hours(8))?;
     assert_eq!(due.to_string(), "2026-12-30T09:30:00Z");
 
@@ -91,7 +91,7 @@ support.sub(due, 8 * HOUR); // Date 2026-12-24T16:30:00.000Z
 
 What each language takes and returns:
 
-- **Rust:** `workclock::Schedule::add(&self, t: impl Into<jiff::Timestamp>, d: jiff::SignedDuration)` returns `Result<jiff::Timestamp, workclock::Error>`, and `sub` has the same signature. `t` can be a `jiff::Timestamp` or a `&jiff::Zoned`. For local time, convert the result with `due.to_zoned(opened.time_zone().clone())`, as [crates/workclock/examples/sla.rs](https://github.com/Karthik-beta/workclock/blob/main/crates/workclock/examples/sla.rs) does.
+- **Rust:** `workclock::Schedule::add(&self, t: impl Into<jiff::Timestamp>, d: jiff::SignedDuration)` returns `Result<jiff::Timestamp, workclock::Error>`, and `sub` has the same signature. `t` can be a `jiff::Timestamp` or a `&jiff::ZonedDateTime`. For local time, convert the result with `due.to_zoned_datetime(opened.time_zone().clone())`, as [crates/workclock/examples/sla.rs](https://github.com/Karthik-beta/workclock/blob/main/crates/workclock/examples/sla.rs) does.
 - **Python:** `workclock.Schedule.add(dt, delta=None, /, *, hours=0, minutes=0, seconds=0)` adds `delta` (a `datetime.timedelta`) plus `hours`, `minutes` and `seconds`. `dt` must be a timezone-aware `datetime` (a naive one raises `ValueError`); the result has the same `tzinfo` as `dt`. `sub` takes the same arguments.
 - **JavaScript:** `add(t, ms)` and `sub(t, ms)` take a `Date` or an ISO 8601 string with a UTC offset, and a duration in milliseconds, and return a `Date`. The duration must be a whole number of milliseconds within ±`Number.MAX_SAFE_INTEGER`, or they throw `RangeError`; a string or `BigInt` duration throws `TypeError` rather than being converted.
 

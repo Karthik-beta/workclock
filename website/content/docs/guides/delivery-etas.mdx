@@ -22,7 +22,7 @@ Handling takes 6 hours of operating time. One order is placed at 15:00 on Thursd
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -35,11 +35,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
     let handling = SignedDuration::from_hours(6);
 
-    let placed: Zoned = "2026-12-24T15:00[Europe/London]".parse()?;
+    let placed: ZonedDateTime = "2026-12-24T15:00[Europe/London]".parse()?;
     let dispatch = warehouse.add(&placed, handling)?;
     assert_eq!(dispatch.to_string(), "2026-12-29T11:00:00Z");
 
-    let saturday: Zoned = "2026-12-26T10:00[Europe/London]".parse()?;
+    let saturday: ZonedDateTime = "2026-12-26T10:00[Europe/London]".parse()?;
     let dispatch = warehouse.add(&saturday, handling)?;
     assert_eq!(dispatch.to_string(), "2026-12-29T15:00:00Z");
     Ok(())

@@ -22,7 +22,7 @@ Rust has no holiday library that workclock recommends, so read the dates from wh
 
 ```rust
 use jiff::civil::{time, Date};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 // Bank holidays in England and Wales, as kept in the service's configuration.
@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new(dates))
         .build()?;
 
-    let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+    let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
     let due = support.add(&opened, SignedDuration::from_hours(8))?;
     assert_eq!(due.to_string(), "2026-12-30T09:30:00Z");
     Ok(())

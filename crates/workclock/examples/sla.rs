@@ -5,7 +5,7 @@
 //! ```
 
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -17,16 +17,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
         .build()?;
 
-    let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+    let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
     let due = support.add(&opened, SignedDuration::from_hours(8))?;
-    let due = due.to_zoned(opened.time_zone().clone());
+    let due = due.to_zoned_datetime(opened.time_zone().clone());
     println!(
         "opened {}, due {}",
         opened.strftime("%a %d %b %H:%M"),
         due.strftime("%a %d %b %H:%M")
     );
 
-    let now: Zoned = "2026-12-29T11:00[Europe/London]".parse()?;
+    let now: ZonedDateTime = "2026-12-29T11:00[Europe/London]".parse()?;
     println!(
         "used by {}: {:#}",
         now.strftime("%a %H:%M"),
@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let next = support.next_period(&now)?;
-    let end = next.end.to_zoned(now.time_zone().clone());
+    let end = next.end.to_zoned_datetime(now.time_zone().clone());
     println!("working until {}", end.strftime("%H:%M"));
     Ok(())
 }

@@ -36,7 +36,7 @@ The London support desk works 09:00–17:00 on weekdays with a lunch hour, and i
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -48,8 +48,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
         .build()?;
 
-    let tuesday: Zoned = "2026-12-29T00:00[Europe/London]".parse()?;
-    let wednesday: Zoned = "2026-12-30T00:00[Europe/London]".parse()?;
+    let tuesday: ZonedDateTime = "2026-12-29T00:00[Europe/London]".parse()?;
+    let wednesday: ZonedDateTime = "2026-12-30T00:00[Europe/London]".parse()?;
     let worked = support.between(&tuesday, &wednesday);
     assert_eq!(worked, SignedDuration::from_hours(7));
     Ok(())

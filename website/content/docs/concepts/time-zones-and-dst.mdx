@@ -42,7 +42,7 @@ Adding 7 hours of working time to 22:00 on Saturday therefore ends at 06:00 EDT 
 
 ```rust
 use jiff::civil::time;
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -51,12 +51,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(WorkDay::new(time(22, 0, 0, 0), time(6, 0, 0, 0), Weekdays::ALL))
         .build()?;
 
-    let start: Zoned = "2026-03-07T22:00[America/New_York]".parse()?;
-    let end: Zoned = "2026-03-08T06:00[America/New_York]".parse()?;
+    let start: ZonedDateTime = "2026-03-07T22:00[America/New_York]".parse()?;
+    let end: ZonedDateTime = "2026-03-08T06:00[America/New_York]".parse()?;
     assert_eq!(nights.between(&start, &end), SignedDuration::from_hours(7));
 
     let done = nights.add(&start, SignedDuration::from_hours(7))?;
-    let local = done.to_zoned(start.time_zone().clone());
+    let local = done.to_zoned_datetime(start.time_zone().clone());
     assert_eq!(local.to_string(), "2026-03-08T06:00:00-04:00[America/New_York]");
     Ok(())
 }

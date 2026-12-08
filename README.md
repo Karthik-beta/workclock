@@ -25,7 +25,7 @@ uv add workclock
 npm i workclock
 ```
 
-The Rust API takes and returns [jiff](https://docs.rs/jiff) 0.2 types, so
+The Rust API takes and returns [jiff](https://docs.rs/jiff) 1.x types, so
 Rust code depends on jiff too.
 
 ## Use cases
@@ -52,7 +52,7 @@ Christmas Eve with an 8-hour SLA is due at 09:30 on 30 December.
 
 ```rust
 use jiff::civil::{date, time};
-use jiff::{SignedDuration, Zoned};
+use jiff::{SignedDuration, ZonedDateTime};
 use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -63,11 +63,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
         .build()?;
 
-    let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+    let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
     let due = support.add(&opened, SignedDuration::from_hours(8))?;
     assert_eq!(due.to_string(), "2026-12-30T09:30:00Z");
 
-    let now: Zoned = "2026-12-29T11:00[Europe/London]".parse()?;
+    let now: ZonedDateTime = "2026-12-29T11:00[Europe/London]".parse()?;
     assert_eq!(support.between(&opened, &now), SignedDuration::from_mins(150));
     Ok(())
 }

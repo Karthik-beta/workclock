@@ -12,7 +12,7 @@
 //!
 //! ```
 //! use jiff::civil::{date, time};
-//! use jiff::{SignedDuration, Zoned};
+//! use jiff::{SignedDuration, ZonedDateTime};
 //! use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
 //!
 //! let schedule = Schedule::builder()
@@ -23,7 +23,7 @@
 //!     .build()?;
 //!
 //! // A ticket opened late on Christmas Eve with an 8-hour SLA.
-//! let opened: Zoned = "2026-12-24T16:30[Europe/London]".parse()?;
+//! let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
 //! let due = schedule.add(&opened, SignedDuration::from_hours(8))?;
 //! assert_eq!(due.to_string(), "2026-12-30T09:30:00Z");
 //! assert_eq!(schedule.between(&opened, due), SignedDuration::from_hours(8));

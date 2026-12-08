@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   install, the input rules that are easy to get wrong, and examples in Rust,
   Python and JavaScript.
 
+### Changed
+
+- Rust: the API takes and returns jiff 1.x types instead of jiff 0.2 ones,
+  so instants are `jiff::ZonedDateTime` instead of `jiff::Zoned`. This is a
+  breaking change for Rust code only; Python and JavaScript are unchanged.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
