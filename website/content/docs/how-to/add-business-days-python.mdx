@@ -1,0 +1,88 @@
+---
+title: Add business days to a date in Python
+description: Add or subtract business days to a Python date, skipping weekends and holidays, count the business days between two dates, roll weekend dates forward or back, and do it for a whole NumPy array.
+---
+
+Use `Schedule.add_business_days` from workclock. It takes a `datetime.date` and a number of business days, skips weekends and the schedule's holidays, and returns a `date`:
+
+```sh
+pip install workclock
+```
+
+```python
+from datetime import date, time
+
+from workclock import Holidays, Schedule, WorkDay
+
+office = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Holidays([date(2026, 11, 26), date(2026, 12, 25), date(2027, 1, 1)]),
+    ],
+    time_zone="America/New_York",
+)
+
+office.add_business_days(date(2026, 11, 24), 5)  # date(2026, 12, 2), skipping Thanksgiving
+office.add_business_days(date(2026, 12, 24), 3)  # date(2026, 12, 30), skipping Christmas
+office.add_business_days(date(2026, 11, 30), -3)  # date(2026, 11, 24)
+```
+
+The start date itself is never counted, so starting on a Saturday gives the same result as starting on the Friday before it.
+
+## Count business days between two dates
+
+`business_days(a, b)` counts the business days from `a` up to, not including, `b`, so counts over consecutive ranges add up. It is negative when `b` is before `a`:
+
+```python
+office.business_days(date(2026, 12, 1), date(2027, 1, 1))  # 22: December's weekdays minus Christmas
+office.is_business_day(date(2026, 11, 26))  # False
+```
+
+To count both ends, as Excel's `NETWORKDAYS` does, see [Excel NETWORKDAYS and WORKDAY in Python and JavaScript](/docs/how-to/excel-networkdays-workday/).
+
+## Dates that fall on a weekend
+
+With `n` of 0, `add_business_days` moves a non-business date to a business day. `roll` picks the direction, with the names used in finance:
+
+```python
+office.add_business_days(date(2026, 11, 28), 0)  # date(2026, 11, 30): a Saturday rolls forward
+office.add_business_days(date(2027, 1, 30), 0, roll="modified_following")  # date(2027, 1, 29)
+```
+
+Saturday 30 January 2027 would roll forward into February, so `"modified_following"` rolls back to Friday 29 January instead. The rolls are `"following"` (the default), `"preceding"`, `"modified_following"` and `"modified_preceding"`.
+
+## Other working weeks
+
+`WorkDay` takes the days of the week, with Monday as 0, so a Sunday-to-Thursday week is `days=[6, 0, 1, 2, 3]`:
+
+```python
+dubai = Schedule([WorkDay(time(8), time(16), days=[6, 0, 1, 2, 3])], time_zone="Asia/Dubai")
+dubai.add_business_days(date(2026, 12, 3), 1)  # date(2026, 12, 6): Thursday to Sunday
+```
+
+## A whole array at once
+
+`add_business_days_many` and `business_days_many` take NumPy `datetime64[D]` arrays, or lists of dates, and run in Rust:
+
+```python
+import numpy as np
+
+orders = np.array(["2026-11-24", "2026-12-23", "2026-12-31"], dtype="datetime64[D]")
+office.add_business_days_many(orders, 3)
+# array(['2026-11-30', '2026-12-29', '2027-01-06'], dtype='datetime64[D]')
+office.business_days_many(orders, np.datetime64("2027-01-08"))
+# array([30, 10,  5])
+```
+
+For a pandas column, `column.to_numpy("datetime64[D]")` gives the array, and the result goes straight back into the frame.
+
+## Compared with NumPy and pandas
+
+`numpy.busday_offset` and pandas `CustomBusinessDay` also skip weekends and a list of holidays. A workclock schedule adds what they leave out: [special days](/docs/concepts/rules/) with other hours, night shifts that belong to the date they start on, and a time zone per rule. The same schedule also answers working-hour questions such as SLA due times, so business days and business hours never disagree.
+
+## Related
+
+- [Business days](/docs/concepts/business-days/): which dates count, including night shifts.
+- [Business-day cutoffs and due dates](/docs/guides/business-days/): orders after a 15:00 cutoff.
+- [Add business days to a date in JavaScript](/docs/how-to/add-business-days-javascript/).
+- [Python reference](/docs/reference/python/).

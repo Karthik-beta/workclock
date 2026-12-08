@@ -1,0 +1,132 @@
+---
+title: Excel NETWORKDAYS and WORKDAY in Python and JavaScript
+description: The Python and JavaScript equivalents of Excel's NETWORKDAYS, NETWORKDAYS.INTL, WORKDAY and WORKDAY.INTL, with holidays and custom weekends, and the one-day difference to watch for when porting spreadsheet formulas.
+---
+
+workclock's `business_days` and `add_business_days` (`businessDays` and `addBusinessDays` in JavaScript) do what Excel's `NETWORKDAYS` and `WORKDAY` do, with the holidays and the working week held in a schedule:
+
+| Excel | workclock |
+|---|---|
+| `NETWORKDAYS(start, end, holidays)` | `business_days(start, end + 1 day)` |
+| `WORKDAY(start, days, holidays)` | `add_business_days(start, days)` |
+| `NETWORKDAYS.INTL` and `WORKDAY.INTL` with a weekend code | the same calls, on a schedule whose `WorkDay` lists the working days |
+
+## NETWORKDAYS counts both ends
+
+Excel counts the start and the end date. workclock counts from the start up to, not including, the end, so that counts over consecutive ranges add up. Add one day to the end to get Excel's number:
+
+<Tabs groupId="lang" persist items={['Python', 'JavaScript']}>
+<Tab value="Python">
+
+```python
+from datetime import date, time, timedelta
+
+from workclock import Holidays, Schedule, WorkDay
+
+office = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Holidays([date(2026, 11, 26), date(2026, 12, 25)]),
+    ]
+)
+
+
+def networkdays(start: date, end: date) -> int:
+    if end < start:
+        return -networkdays(end, start)
+    return office.business_days(start, end + timedelta(days=1))
+
+
+def workday(start: date, days: int) -> date:
+    return office.add_business_days(start, days)
+
+
+networkdays(date(2026, 11, 2), date(2026, 11, 30))  # 20, as =NETWORKDAYS gives
+networkdays(date(2026, 11, 30), date(2026, 11, 2))  # -20
+workday(date(2026, 11, 20), 5)  # date(2026, 11, 30), skipping Thanksgiving
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  timeZone: "UTC",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" }, // Monday to Friday by default
+    { type: "holidays", dates: ["2026-11-26", "2026-12-25"] },
+  ],
+});
+
+// "YYYY-MM-DD" strings parse as UTC, so this is the next calendar date.
+const nextDay = (d) => new Date(Date.parse(d) + 86_400_000).toISOString().slice(0, 10);
+
+function networkdays(start, end) {
+  return end < start ? -networkdays(end, start) : office.businessDays(start, nextDay(end));
+}
+const workday = (start, days) => office.addBusinessDays(start, days);
+
+networkdays("2026-11-02", "2026-11-30"); // 20, as =NETWORKDAYS gives
+networkdays("2026-11-30", "2026-11-02"); // -20
+workday("2026-11-20", 5); // "2026-11-30", skipping Thanksgiving
+```
+
+</Tab>
+</Tabs>
+
+November 2026 has 21 weekdays from the 2nd to the 30th, and Thanksgiving takes one away. The working hours in `WorkDay` do not change the day counts; they matter only if the same schedule also measures hours.
+
+## WORKDAY matches, except for 0 days
+
+Like Excel's `WORKDAY`, `add_business_days` never counts the start date, so starting on a Saturday gives the same answer as starting on the Friday before: `workday(Saturday 28 November, 1)` is Monday 30 November in both.
+
+The one difference is `days` of 0. Excel returns the start date unchanged, even on a weekend. workclock moves a weekend or holiday to the next business day, and can roll back instead; see [dates that fall on a weekend](/docs/how-to/add-business-days-python/#dates-that-fall-on-a-weekend).
+
+## Custom weekends: NETWORKDAYS.INTL and WORKDAY.INTL
+
+Excel's `.INTL` functions take a weekend code, such as `7` or `"0000110"` for a Friday and Saturday weekend. In workclock, list the working days instead. In Python the days are numbers with Monday as 0; in JavaScript they are `"mon"` to `"sun"`:
+
+<Tabs groupId="lang" persist items={['Python', 'JavaScript']}>
+<Tab value="Python">
+
+```python
+gulf = Schedule([WorkDay(time(8), time(16), days=[6, 0, 1, 2, 3])])  # Sunday to Thursday
+
+gulf.business_days(date(2026, 11, 1), date(2026, 12, 1))  # 22, as =NETWORKDAYS.INTL(..., 7)
+gulf.add_business_days(date(2026, 11, 5), 1)  # date(2026, 11, 8): Thursday to Sunday
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+const gulf = new Schedule({
+  timeZone: "UTC",
+  rules: [
+    {
+      type: "workday",
+      start: "08:00",
+      end: "16:00",
+      days: ["sun", "mon", "tue", "wed", "thu"],
+    },
+  ],
+});
+
+gulf.businessDays("2026-11-01", "2026-12-01"); // 22, as =NETWORKDAYS.INTL(..., 7)
+gulf.addBusinessDays("2026-11-05", 1); // "2026-11-08": Thursday to Sunday
+```
+
+</Tab>
+</Tabs>
+
+## Beyond the spreadsheet
+
+The same schedule handles what Excel's functions cannot: [special days](/docs/concepts/rules/) with other hours (a half-day before a holiday, say), night shifts, and working hours between two timestamps rather than whole days. For a whole column of dates at once, `business_days_many` and `add_business_days_many` take NumPy arrays; see [Add business days to a date in Python](/docs/how-to/add-business-days-python/#a-whole-array-at-once).
+
+## Related
+
+- [Business days](/docs/concepts/business-days/): which dates count.
+- [Add business days to a date in JavaScript](/docs/how-to/add-business-days-javascript/).
+- [Holiday calendars](/docs/guides/holiday-calendars/): getting holiday dates from the `holidays` and `date-holidays` packages.

@@ -1,0 +1,81 @@
+---
+title: Calculate business hours between two dates in JavaScript
+description: Count the working hours between two JavaScript dates or ISO strings, skipping nights, weekends, lunch breaks and holidays, with time zones, DST and overnight shifts handled, for one pair or many.
+---
+
+Use `Schedule.between` from workclock. It takes two instants (a `Date`, an ISO 8601 string with an offset, or a `Temporal.Instant`) and returns the working time between them in milliseconds:
+
+```sh
+npm i workclock
+```
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  timeZone: "America/New_York",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" }, // Monday to Friday by default
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-11-26"] }, // Thanksgiving
+  ],
+});
+
+const ms = office.between("2026-11-25T15:00:00-05:00", "2026-11-30T10:30:00-05:00");
+console.log(ms / 3_600_000); // 10.5
+```
+
+That is 2 hours on Wednesday, none on Thanksgiving, 7 on Friday after lunch and 1.5 on Monday morning. `between(end, start)` gives the same duration, negative. It works the same in Node, browsers and bundlers, and the package ships its own TypeScript types.
+
+## Why not a loop over `Date`
+
+A hand-written loop that steps through days and adds up hours usually breaks in one of these places:
+
+- **The machine's time zone.** `new Date(2026, 10, 30, 10, 30)` and `setHours` use the zone of the computer the code runs on, so a server in UTC and a laptop in India get different answers. A workclock schedule has its own IANA time zone, and the result does not depend on where the code runs.
+- **DST.** On the night clocks change, a 22:00–06:00 shift is 7 or 9 hours long, not 8. workclock counts elapsed time, so the shift below is 9 hours on the night New York falls back.
+- **Overnight shifts.** A shift that starts at 22:00 belongs to the day it starts on and keeps running past midnight.
+
+```js
+const nights = new Schedule({
+  timeZone: "America/New_York",
+  rules: [
+    {
+      type: "workday",
+      start: "22:00",
+      end: "06:00",
+      days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+    },
+  ],
+});
+
+// Clocks go back at 02:00 on Sunday 1 November 2026.
+nights.between("2026-10-31T22:00:00-04:00", "2026-11-01T06:00:00-05:00") / 3_600_000; // 9
+```
+
+[Time zones and DST](/docs/concepts/time-zones-and-dst/) and [overnight shifts](/docs/guides/overnight-shifts/) explain the rules.
+
+## Many pairs at once
+
+`betweenMany` takes two arrays of instants and returns an array of milliseconds. Two `Float64Array`s of epoch milliseconds are the fastest input:
+
+```js
+const opened = ["2026-11-25T20:00:00Z", "2026-11-27T14:00:00Z"];
+const closed = ["2026-11-30T15:30:00Z", "2026-11-27T21:00:00Z"];
+office.betweenMany(opened, closed).map((ms) => ms / 3_600_000); // [10.5, 6]
+```
+
+See [batch operations](/docs/guides/batch-operations/).
+
+## Compared with date-fns and moment
+
+date-fns `differenceInBusinessDays` and moment-business-days count whole days, Monday to Friday, in the system's time zone unless given another. workclock counts hours and minutes inside each day's working hours, with breaks, holidays and a time zone per rule. The migration guides map each function:
+
+- [Migrating from date-fns](/docs/guides/migrating-from-date-fns/)
+- [Migrating from moment-business-days](/docs/guides/migrating-from-moment-business-days/)
+
+## Related
+
+- [Measuring time](/docs/concepts/measuring-time/): what `between` counts.
+- [Support-ticket SLAs](/docs/guides/support-slas/): due dates with `add`.
+- [Add business days to a date in JavaScript](/docs/how-to/add-business-days-javascript/).
+- [JavaScript reference](/docs/reference/javascript/).
