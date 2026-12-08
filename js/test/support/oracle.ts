@@ -6,7 +6,9 @@
 // against the spec by reading. Every instant, duration and rule time it is
 // given must be a whole number of minutes. Instants and durations are
 // milliseconds; time zones come from `Intl`, not from the engine's database.
+// Dates are `YYYY-MM-DD` strings outside and days since 1970-01-01 inside.
 
+import type { Roll } from "../../node.js";
 import {
   allDates,
   type ErrorKind,
@@ -21,6 +23,8 @@ const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 // The supported range, -009999-01-02T01:59:59Z to 9999-12-30T22:00:00Z.
 const FIRST = -377_705_023_201_000;
 const LAST = 253_402_207_200_000;
+const FIRST_DATE = Date.parse("-009999-01-01") / DAY;
+const LAST_DATE = Date.parse("9999-12-31") / DAY;
 
 type Block = [start: number, end: number];
 
@@ -35,8 +39,10 @@ export class Oracle {
 
   /** `dates` counts the holiday and special dates, a week of search each. */
   private constructor(
-    private readonly workdays: Blocks[],
-    private readonly specialDays: Blocks[],
+    /** The schedule's zone, in which dates are read from instants. */
+    private readonly zone: Zone,
+    private readonly workdays: Shifts[],
+    private readonly specialDays: Shifts[],
     private readonly breaks: Blocks[],
     private readonly holidays: Blocks[],
     dates: number,
@@ -64,11 +70,12 @@ export class Oracle {
 
     // Like holidays, special days take no part in the check: their blocks do
     // not count, and the shifts they replace still do.
-    const check = new Oracle(workdays(), [], breaks, [], 0);
+    const check = new Oracle(zone(), workdays(), [], breaks, [], 0);
     const windowStart = Date.UTC(2001, 0, 1);
     for (let m = windowStart; m < windowStart + 14 * DAY; m += MINUTE) {
       if (check.available(m) && !check.onBreak(m)) {
         return new Oracle(
+          zone(),
           workdays(specialDates),
           specialDays,
           breaks,
@@ -189,6 +196,112 @@ export class Oracle {
     return [start, end];
   }
 
+  /** The runs of working minutes inside the shifts whose date is `date`. */
+  hoursOn(date: string): Block[] {
+    return this.hours(Date.parse(date) / DAY);
+  }
+
+  isBusinessDay(date: string): boolean {
+    return this.hours(Date.parse(date) / DAY).length > 0;
+  }
+
+  /** Counts the business days in `[a, b)` one date at a time. */
+  businessDays(a: string, b: string): number {
+    const [first, last] = [Date.parse(a) / DAY, Date.parse(b) / DAY];
+    let count = 0;
+    for (let d = Math.min(first, last); d < Math.max(first, last); d++) {
+      if (this.hours(d).length > 0) {
+        count++;
+      }
+    }
+    // Not `-count`, which would give -0 where the engine gives 0.
+    return last < first ? 0 - count : count;
+  }
+
+  addBusinessDays(date: string, n: number, roll: Roll = "following"): string {
+    const day = Date.parse(date) / DAY;
+    return dateText(n === 0 ? this.roll(day, roll) : this.advance(day, n));
+  }
+
+  businessDateOf(t: number, cutoff?: string): string {
+    const local = t + this.zone.offset(t);
+    let day = Math.floor(local / DAY);
+    if (cutoff !== undefined && local - day * DAY >= timeOfDay(cutoff)) {
+      day++;
+    }
+    return dateText(this.roll(day, "following"));
+  }
+
+  private hours(day: number): Block[] {
+    const shifts = [...this.workdays, ...this.specialDays]
+      .map((s) => s.shiftOn(day))
+      .filter((s) => s !== undefined);
+    const periods: Block[] = [];
+    const end = Math.max(...shifts.map(([, e]) => e));
+    for (let m = Math.min(...shifts.map(([s]) => s)); m < end; m += MINUTE) {
+      if (shifts.some(([s, e]) => s <= m && m < e) && !this.onBreak(m) && !this.holidays.some((h) => h.contains(m))) {
+        const last = periods.at(-1);
+        if (last !== undefined && last[1] === m) {
+          last[1] = m + MINUTE;
+        } else {
+          periods.push([m, m + MINUTE]);
+        }
+      }
+    }
+    return periods;
+  }
+
+  /**
+   * Steps one date at a time, giving up after more consecutive dates without
+   * a business day than the search bound has days.
+   */
+  private advance(day: number, n: number): number {
+    let left = Math.abs(n);
+    let idle = 0;
+    let d = day;
+    while (left > 0) {
+      d += Math.sign(n);
+      if (d < FIRST_DATE || d > LAST_DATE) {
+        throw new OracleError("out_of_range");
+      }
+      if (this.hours(d).length > 0) {
+        left--;
+        idle = 0;
+      } else if (++idle > this.searchLimit / DAY) {
+        throw new OracleError("no_working_time");
+      }
+    }
+    return d;
+  }
+
+  private roll(day: number, roll: Roll): number {
+    const business = this.hours(day).length > 0;
+    const following = () => (business ? day : this.advance(day, 1));
+    const preceding = () => (business ? day : this.advance(day, -1));
+    const month = (d: number) => new Date(d * DAY).toISOString().slice(0, -17);
+    const inMonth = (f: () => number) => {
+      try {
+        const d = f();
+        return month(d) === month(day) ? d : undefined;
+      } catch (error) {
+        if (error instanceof OracleError) {
+          return undefined;
+        }
+        throw error;
+      }
+    };
+    switch (roll) {
+      case "following":
+        return following();
+      case "preceding":
+        return preceding();
+      case "modifiedFollowing":
+        return inMonth(following) ?? preceding();
+      case "modifiedPreceding":
+        return inMonth(preceding) ?? following();
+    }
+  }
+
   private available(t: number): boolean {
     return this.workdays.some((r) => r.contains(t)) || this.specialDays.some((s) => s.contains(t));
   }
@@ -272,19 +385,25 @@ abstract class Shifts extends Blocks {
 
   protected abstract startsOn(day: number): boolean;
 
+  /** The shift that starts on local date `day`, if there is one. */
+  shiftOn(day: number): Block | undefined {
+    if (!this.startsOn(day)) {
+      return undefined;
+    }
+    const overnight = this.end <= this.start ? DAY : 0;
+    return [this.zone.resolve(day * DAY + this.start), this.zone.resolve(day * DAY + overnight + this.end)];
+  }
+
   /**
    * A shift belongs to the local date it starts on, so an instant can only fall
    * in the shift of its own local date or of the day before.
    */
   protected blocksNear(day: number): Block[] {
-    const overnight = this.end <= this.start ? DAY : 0;
     const blocks: Block[] = [];
     for (let d = day - 2; d <= day + 1; d++) {
-      if (this.startsOn(d)) {
-        blocks.push([
-          this.zone.resolve(d * DAY + this.start),
-          this.zone.resolve(d * DAY + overnight + this.end),
-        ]);
+      const shift = this.shiftOn(d);
+      if (shift !== undefined) {
+        blocks.push(shift);
       }
     }
     return blocks;
@@ -348,6 +467,11 @@ class Holidays extends Blocks {
     }
     return blocks;
   }
+}
+
+/** Day `day` as `YYYY-MM-DD`, or `-YYYYYY-MM-DD` before year 0. */
+function dateText(day: number): string {
+  return new Date(day * DAY).toISOString().slice(0, -14);
 }
 
 function timeOfDay(text: string): number {
