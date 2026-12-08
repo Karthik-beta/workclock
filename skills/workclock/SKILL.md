@@ -10,9 +10,6 @@ breaks, holidays and special days, in IANA time zones, with the same answers
 in Rust, Python and JavaScript. Use it instead of a hand-written loop over
 days: those loops usually get overnight shifts, DST and holiday edges wrong.
 
-Docs for agents: https://workclock.karthik.nz/llms.txt (index) and
-https://workclock.karthik.nz/llms-full.txt (every page).
-
 ## Install
 
 ```sh
