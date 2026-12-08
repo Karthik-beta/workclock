@@ -7,15 +7,19 @@ from the Hypothesis profile set up in ``conftest.py``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from typing import TypeVar
 
 import pytest
 from hypothesis import given
+from hypothesis import strategies as st
 from support.fixture import ScheduleSpec
 from support.oracle import MINUTE, Oracle, OracleError
-from support.strategies import durations, moments, schedules
+from support.strategies import dates, durations, moments, rolls, schedules
 from support.typed import build, error_kind
-from workclock import NoWorkingTimeError, Schedule, WorkclockError
+from workclock import NoWorkingTimeError, Roll, Schedule, WorkclockError
+
+_T = TypeVar("_T")
 
 
 def both(spec: ScheduleSpec) -> tuple[Schedule, Oracle] | None:
@@ -45,7 +49,7 @@ def working_minutes(oracle: Oracle, start: datetime, end: datetime) -> list[bool
     return result
 
 
-def outcome(call: Callable[[], datetime]) -> datetime | str:
+def outcome(call: Callable[[], _T]) -> _T | str:
     try:
         return call()
     except WorkclockError as e:
@@ -134,3 +138,82 @@ def test_periods_match_oracle(
     assert periods == oracle.periods(a, b)
     total = sum((end - start for start, end in periods), timedelta())
     assert total == max(schedule.between(a, b), timedelta())
+
+
+@given(spec=schedules, d=dates)
+def test_hours_on_matches_oracle(spec: ScheduleSpec, d: date) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, oracle = pair
+    hours = oracle.hours_on(d)
+    assert schedule.hours_on(d) == hours
+    assert schedule.is_business_day(d) == bool(hours)
+
+
+@given(spec=schedules, a=dates, length=st.integers(-14, 14))
+def test_business_days_match_oracle(spec: ScheduleSpec, a: date, length: int) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, oracle = pair
+    b = a + timedelta(days=length)
+    assert schedule.business_days(a, b) == oracle.business_days(a, b)
+
+
+@given(spec=schedules, d=dates, n=st.integers(-3, 3), roll=rolls)
+def test_add_business_days_matches_oracle(
+    spec: ScheduleSpec, d: date, n: int, roll: Roll
+) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, oracle = pair
+    assert outcome(lambda: schedule.add_business_days(d, n, roll=roll)) == outcome(
+        lambda: oracle.add_business_days(d, n, roll)
+    )
+
+
+@given(spec=schedules, a=dates, b=dates, c=dates)
+def test_business_days_are_antisymmetric_and_add_up(
+    spec: ScheduleSpec, a: date, b: date, c: date
+) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, _ = pair
+    assert schedule.business_days(a, b) == -schedule.business_days(b, a)
+    assert schedule.business_days(a, b) + schedule.business_days(
+        b, c
+    ) == schedule.business_days(a, c)
+
+
+@given(spec=schedules, d=dates, n=st.integers(-30, 30))
+def test_adding_business_days_round_trips(spec: ScheduleSpec, d: date, n: int) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, _ = pair
+    try:
+        a = schedule.add_business_days(d, 0)
+        b = schedule.add_business_days(a, n)
+    except NoWorkingTimeError:
+        return
+    assert schedule.business_days(a, b) == n
+
+
+@given(spec=schedules, d=dates, roll=rolls)
+def test_rolled_dates_are_business_days(
+    spec: ScheduleSpec, d: date, roll: Roll
+) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, _ = pair
+    try:
+        rolled = schedule.add_business_days(d, 0, roll=roll)
+    except NoWorkingTimeError:
+        return
+    assert schedule.is_business_day(rolled)
+    if schedule.is_business_day(d):
+        assert rolled == d

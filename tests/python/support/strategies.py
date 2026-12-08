@@ -88,6 +88,12 @@ moments = st.integers(0, MINUTES_IN_YEAR - 1).map(
 )
 
 
+dates = st.integers(0, 364).map(lambda d: date(2026, 1, 1) + timedelta(d))
+rolls = st.sampled_from(
+    ["following", "preceding", "modified_following", "modified_preceding"]
+)
+
+
 def durations(max_hours: int) -> st.SearchStrategy[timedelta]:
     """Signed whole minutes of at most ``max_hours``."""
     return st.integers(-max_hours * 60, max_hours * 60).map(

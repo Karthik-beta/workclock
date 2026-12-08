@@ -12,10 +12,12 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import (
     TYPE_CHECKING,
     Any,
+    Literal,
     SupportsIndex,
     TypeVar,
     overload,
 )
+from zoneinfo import ZoneInfo
 
 from workclock import _arrays, _workclock
 from workclock._errors import (
@@ -52,6 +54,16 @@ _ERRORS: dict[str, type[WorkclockError]] = {
     "unknown_zone": UnknownZoneError,
 }
 
+
+_EPOCH_DAY = date(1970, 1, 1).toordinal()
+
+Roll = Literal["following", "preceding", "modified_following", "modified_preceding"]
+"""How `Schedule.add_business_days` moves a date that is not a business day.
+
+``"following"`` takes the next business day and ``"preceding"`` the previous
+one. The modified rolls do the same unless that lands in another month, and
+then roll the other way.
+"""
 
 _EMPTY_SCHEDULE = (
     "schedule has no working time: its working hours minus its breaks are empty"
@@ -142,6 +154,50 @@ def _micros(value: datetime) -> int:
             f"{value.isoformat()} is outside the supported range {_INSTANT_RANGE}"
         )
     return micros
+
+
+def _days(value: date) -> int:
+    """Return ``value`` as days since 1970-01-01."""
+    if isinstance(value, datetime):
+        raise TypeError(
+            f"expected a datetime.date, got {value!r}, whose date depends on a "
+            "time zone; pass its date() in the zone you mean"
+        )
+    if not isinstance(value, date):
+        raise TypeError(f"expected a datetime.date, got {value!r}")
+    return value.toordinal() - _EPOCH_DAY
+
+
+def _date(days: int) -> date:
+    try:
+        return date.fromordinal(days + _EPOCH_DAY)
+    except (ValueError, OverflowError):
+        raise OutOfRangeError(
+            "result is outside datetime.date's range of years 1 to 9999"
+        ) from None
+
+
+def _count(n: int) -> int:
+    """Return ``n`` if it is an integer that fits in 64 bits."""
+    if isinstance(n, bool):
+        raise TypeError(f"n must be an integer, got {n!r}")
+    try:
+        n = operator.index(n)
+    except TypeError:
+        raise TypeError(f"n must be an integer, got {n!r}") from None
+    if not _MIN_AMOUNT <= n <= _MAX_AMOUNT:
+        raise OutOfRangeError(
+            f"n={n} is outside the supported range {_MIN_AMOUNT} to {_MAX_AMOUNT}"
+        )
+    return n
+
+
+def _cutoff(value: time) -> _TimeTuple:
+    if isinstance(value, time) and value.tzinfo is not None:
+        raise ValueError(
+            f"cutoff {value!r} has a tzinfo; it is read in the schedule's time_zone"
+        )
+    return _time_tuple(value)
 
 
 def _delta_micros(value: timedelta) -> int:
@@ -393,7 +449,14 @@ class Schedule:
     Every method that takes datetimes raises `TypeError` for a value that is
     not a ``datetime``, `ValueError` for a naive one, and `OutOfRangeError`
     for one outside the supported range, -009999-01-02T01:59:59Z to
-    9999-12-30T22:00:00Z.
+    9999-12-30T22:00:00Z. Every method that takes dates raises `TypeError`
+    for a value that is not a ``datetime.date``, including a ``datetime``,
+    whose date depends on a time zone.
+
+    A business day is a date with a shift of its own that keeps working time
+    after breaks and holidays: a `WorkDay` shift that starts on that date in
+    its rule's zone, or a `SpecialDay` on that date. A night shift therefore
+    belongs to the date it starts on.
 
     >>> from datetime import datetime, time, timezone
     >>> from workclock import Break, Schedule, WorkDay
@@ -586,6 +649,124 @@ class Schedule:
         tz = a.tzinfo
         return [(_datetime(start, tz), _datetime(end, tz)) for start, end in periods]
 
+    def hours_on(self, d: date) -> list[tuple[datetime, datetime]]:
+        """Return the working time of the shifts whose date is ``d``, in order.
+
+        These are the `WorkDay` shifts that start on ``d`` and the
+        `SpecialDay` blocks on ``d``, minus breaks and holidays. The periods
+        are not clipped to ``d``, so a night shift runs into the next date,
+        and time worked by shifts of two dates belongs to both. The list is
+        empty if ``d`` is not a business day.
+
+        Periods are ``(start, end)`` in the schedule's ``time_zone``: a
+        ``zoneinfo.ZoneInfo`` of its name, or ``datetime.UTC`` for a schedule
+        in UTC or without a zone. A ``ZoneInfo`` reads the system's time zone
+        database, so on Windows this needs the ``tzdata`` package.
+
+        Raises `TypeError` if ``d`` is not a ``datetime.date``.
+
+        >>> from datetime import date, time
+        >>> from workclock import Schedule, WorkDay
+        >>> nights = Schedule([WorkDay(time(22), time(6))])
+        >>> for start, end in nights.hours_on(date(2026, 1, 9)):
+        ...     print(start, end)
+        2026-01-09 22:00:00+00:00 2026-01-10 06:00:00+00:00
+        >>> nights.hours_on(date(2026, 1, 10))
+        []
+        """
+        periods = self._schedule.hours_on(_days(d))
+        tz = UTC if self._time_zone in (None, "UTC") else ZoneInfo(self._time_zone)
+        return [(_datetime(start, tz), _datetime(end, tz)) for start, end in periods]
+
+    def is_business_day(self, d: date) -> bool:
+        """Return whether ``d`` is a business day: whether `hours_on` is not empty.
+
+        Raises `TypeError` if ``d`` is not a ``datetime.date``.
+
+        >>> from datetime import date, time
+        >>> from workclock import Holidays, Schedule, WorkDay
+        >>> new_year = Holidays([date(2026, 1, 1)])
+        >>> office = Schedule([WorkDay(time(9), time(17)), new_year])
+        >>> office.is_business_day(date(2026, 1, 2))
+        True
+        >>> office.is_business_day(date(2026, 1, 1))
+        False
+        """
+        return self._schedule.is_business_day(_days(d))
+
+    def business_days(self, a: date, b: date) -> int:
+        """Return the number of business days from ``a`` up to but not including ``b``.
+
+        The count is negative when ``b`` is before ``a``, so counts over
+        consecutive ranges add up. Raises `TypeError` if ``a`` or ``b`` is not
+        a ``datetime.date``.
+
+        >>> from datetime import date, time
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> office.business_days(date(2026, 1, 8), date(2026, 1, 11))
+        2
+        >>> office.business_days(date(2026, 1, 11), date(2026, 1, 8))
+        -2
+        """
+        return self._schedule.business_days(_days(a), _days(b))
+
+    def add_business_days(self, d: date, n: int, *, roll: Roll = "following") -> date:
+        """Return the ``n``th business day after ``d``; before it if ``n`` < 0.
+
+        ``d`` itself is never counted, so starting on a weekend gives the same
+        result as starting on the Friday before it. With ``n == 0``, returns
+        ``d`` moved by ``roll`` (see `Roll`) if it is not a business day;
+        ``roll`` applies only then. For a business day ``a``,
+        ``business_days(a, add_business_days(a, n)) == n``.
+
+        Raises `TypeError` if ``d`` is not a ``datetime.date`` or ``n`` is not
+        an integer, `ValueError` for an unknown ``roll``,
+        `NoWorkingTimeError` if the search crosses 366 days plus seven per
+        holiday date and per special date without finding a business day,
+        and `OutOfRangeError` if ``n`` does not fit in 64 bits or the result
+        is outside the years 1 to 9999 of ``datetime.date``.
+
+        >>> from datetime import date, time
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> office.add_business_days(date(2026, 1, 9), 1)
+        datetime.date(2026, 1, 12)
+        >>> office.add_business_days(date(2026, 1, 31), 0, roll="modified_following")
+        datetime.date(2026, 1, 30)
+        """
+        days, count = _days(d), _count(n)
+        with _engine_errors(d.isoformat):
+            return _date(self._schedule.add_business_days(days, count, roll))
+
+    def business_date_of(self, dt: datetime, *, cutoff: time | None = None) -> date:
+        """Return the business day that ``dt`` counts towards.
+
+        Reads the local date and time of ``dt`` in the schedule's
+        ``time_zone``. With a ``cutoff``, a naive ``datetime.time`` in that
+        zone, a time at or after the cutoff counts towards the next date. The
+        date is then rolled forward to a business day.
+
+        Raises the errors described on `Schedule` for ``dt``, `TypeError` if
+        ``cutoff`` is not a ``datetime.time``, `ValueError` if it has a
+        tzinfo, and the errors of `add_business_days`.
+
+        >>> from datetime import datetime, time
+        >>> from zoneinfo import ZoneInfo
+        >>> from workclock import Schedule, WorkDay
+        >>> new_york = ZoneInfo("America/New_York")
+        >>> office = Schedule([WorkDay(time(9), time(17))], time_zone=new_york)
+        >>> friday = datetime(2026, 1, 9, 16, tzinfo=new_york)
+        >>> office.business_date_of(friday)
+        datetime.date(2026, 1, 9)
+        >>> office.business_date_of(friday, cutoff=time(15))
+        datetime.date(2026, 1, 12)
+        """
+        t = _micros(dt)
+        limit = None if cutoff is None else _cutoff(cutoff)
+        with _engine_errors(dt.isoformat):
+            return _date(self._schedule.business_date_of(t, limit))
+
     @overload
     def between_many(
         self, starts: Sequence[datetime], ends: Sequence[datetime]
@@ -704,6 +885,124 @@ class Schedule:
         with _batch_errors(lambda i: dts[i].isoformat()):
             micros = shift(_each(_micros, dts), amounts)
         return _each(_datetime, micros, [t.tzinfo for t in dts])
+
+    @overload
+    def is_business_day_many(self, dates: Sequence[date]) -> list[bool]: ...
+    @overload
+    def is_business_day_many(
+        self, dates: NDArray[np.datetime64]
+    ) -> NDArray[np.bool_]: ...
+    def is_business_day_many(
+        self, dates: Sequence[date] | NDArray[np.datetime64]
+    ) -> list[bool] | NDArray[np.bool_]:
+        """Return `is_business_day` for each date in one call.
+
+        Takes a sequence of ``datetime.date`` objects and returns a list. If
+        ``dates`` is a NumPy array, it must hold ``datetime64[D]`` values, and
+        the result is a ``bool`` array of the same shape.
+
+        Raises the errors of `is_business_day`, with ``item {i}:`` before the
+        message, where ``{i}`` is the position of the failing item in the
+        flattened input. Also raises `TypeError` if an array holds numbers or
+        ``datetime64`` values of another unit, `ValueError` if it holds NaT,
+        and `OutOfRangeError` for a date outside -9999-01-01 to 9999-12-31.
+        """
+        if _arrays.is_array(dates):
+            shape = _arrays.shape(dates)
+            with _engine_errors():
+                result = self._schedule.is_business_day_many(
+                    _arrays.to_days(dates, shape)
+                )
+            return _arrays.from_list(result, "bool", shape)
+        return self._schedule.is_business_day_many(_each(_days, dates))
+
+    @overload
+    def business_days_many(
+        self, starts: Sequence[date], ends: Sequence[date]
+    ) -> list[int]: ...
+    @overload
+    def business_days_many(
+        self, starts: NDArray[np.datetime64], ends: NDArray[np.datetime64] | date
+    ) -> NDArray[np.int64]: ...
+    def business_days_many(
+        self,
+        starts: Sequence[date] | NDArray[np.datetime64],
+        ends: Sequence[date] | NDArray[np.datetime64] | date,
+    ) -> list[int] | NDArray[np.int64]:
+        """Return `business_days` for each pair of ``starts`` and ``ends`` in one call.
+
+        Takes two sequences of dates of the same length and returns a list.
+        If ``starts`` is a NumPy array, both arguments are read as
+        ``datetime64[D]`` values and broadcast together under NumPy's rules,
+        so ``ends`` may be a single date, and the result is an ``int64`` array
+        of the broadcast shape.
+
+        Raises the errors of `is_business_day_many`, and `ValueError` if the
+        sequences differ in length or the arrays' shapes do not broadcast
+        together.
+        """
+        if _arrays.is_array(starts):
+            shape = _arrays.broadcast_shape(starts, ends)
+            with _engine_errors():
+                counts = self._schedule.business_days_many(
+                    _arrays.to_days(starts, shape), _arrays.to_days(ends, shape)
+                )
+            return _arrays.from_list(counts, "int64", shape)
+        if isinstance(ends, date):
+            raise TypeError(
+                "ends must be a sequence of dates when starts is not a NumPy "
+                f"array, got {ends!r}"
+            )
+        return self._schedule.business_days_many(
+            _each(_days, starts), _each(_days, ends)
+        )
+
+    @overload
+    def add_business_days_many(
+        self, dates: Sequence[date], n: Sequence[int] | int, *, roll: Roll = ...
+    ) -> list[date]: ...
+    @overload
+    def add_business_days_many(
+        self,
+        dates: NDArray[np.datetime64],
+        n: NDArray[np.integer[Any]] | Sequence[int] | int,
+        *,
+        roll: Roll = ...,
+    ) -> NDArray[np.datetime64]: ...
+    def add_business_days_many(
+        self,
+        dates: Sequence[date] | NDArray[np.datetime64],
+        n: NDArray[np.integer[Any]] | Sequence[int] | int,
+        *,
+        roll: Roll = "following",
+    ) -> list[date] | NDArray[np.datetime64]:
+        """Return `add_business_days` for each date and count in one call.
+
+        ``n`` is a sequence of integers, one per date, or a single integer
+        for all, and ``roll`` applies to every date. If ``dates`` is a NumPy
+        array of ``datetime64[D]`` values, ``n`` is read as integers, the two
+        are broadcast together under NumPy's rules, and the result is a
+        ``datetime64[D]`` array of the broadcast shape.
+
+        Raises the errors of `add_business_days` and `business_days_many`,
+        with ``item {i}:`` before the message, and `TypeError` if an array
+        ``n`` holds anything but integers that convert to ``int64``.
+        """
+        if not isinstance(n, Iterable):
+            n = _count(n)
+        if _arrays.is_array(dates):
+            shape = _arrays.broadcast_shape(dates, n)
+            days = _arrays.to_days(dates, shape)
+            counts = _arrays.to_counts(n, shape)
+            with _batch_errors(lambda i: _arrays.item(dates, shape, i)):
+                result = self._schedule.add_business_days_many(days, counts, roll)
+            return _arrays.from_list(result, "datetime64[D]", shape)
+        dates = list(dates)
+        counts = _each(_count, n) if isinstance(n, Iterable) else [n] * len(dates)
+        days = _each(_days, dates)
+        with _batch_errors(lambda i: dates[i].isoformat()):
+            result = self._schedule.add_business_days_many(days, counts, roll)
+        return _each(_date, result)
 
 
 def _rebuild(
