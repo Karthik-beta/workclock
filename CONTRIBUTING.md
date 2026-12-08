@@ -24,6 +24,16 @@ Thanks for helping. By participating you agree to the
 - **Discuss first** before adding a dependency or renaming public API.
 - Record significant design decisions as ADRs in [`docs/adr/`](docs/adr/).
 
+## Use of AI
+
+AI tools are welcome, with two conditions:
+
+- **Disclose it.** Say in the pull request or issue which parts were written
+  with AI assistance.
+- **A human reviews it.** You read, understand and test every line you submit,
+  and can explain it in review. Changes that look generated and unreviewed are
+  closed.
+
 ## Workflow
 
 1. Branch from `main`. Nothing is committed to `main` directly.
