@@ -12,3 +12,17 @@ not in a public issue.
 
 You can expect an acknowledgement within 7 days. Once a fix is released, the
 advisory is published with credit to the reporter unless you ask otherwise.
+
+## Verifying releases
+
+Releases are built and published by
+[`release.yml`](.github/workflows/release.yml) with trusted publishing, so no
+long-lived tokens are involved.
+
+- **GitHub release files** after 0.4.0 have build provenance attestations:
+  `gh attestation verify <file> --repo Karthik-beta/workclock`.
+- **PyPI** files carry attestations that name this repository and workflow,
+  shown on each file's page on PyPI.
+- **npm**: `npm audit signatures` checks the registry signature and the
+  provenance of an installed `workclock`.
+- **crates.io** has no signing; crates are published from the same workflow.
