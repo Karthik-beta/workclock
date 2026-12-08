@@ -2,9 +2,11 @@
 
 import json
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+
+from workclock import Roll
 
 PATH = Path(__file__).parents[2] / "fixtures" / "design_examples.json"
 
@@ -104,19 +106,65 @@ class Periods:
 
 
 @dataclass(frozen=True)
+class HoursOn:
+    date: date
+
+
+@dataclass(frozen=True)
+class IsBusinessDay:
+    date: date
+
+
+@dataclass(frozen=True)
+class BusinessDays:
+    a: date
+    b: date
+
+
+@dataclass(frozen=True)
+class AddBusinessDays:
+    date: date
+    n: int
+    roll: Roll
+
+
+@dataclass(frozen=True)
+class BusinessDateOf:
+    t: datetime
+    cutoff: time | None
+
+
+@dataclass(frozen=True)
 class Build:
     pass
 
 
-Op = Between | Add | Sub | NextPeriod | PreviousPeriod | IsWorking | Periods | Build
-# A `between` result, an `add`/`sub` result, a period, an `is_working` result,
-# a list of periods, or the kind of error.
+Op = (
+    Between
+    | Add
+    | Sub
+    | NextPeriod
+    | PreviousPeriod
+    | IsWorking
+    | Periods
+    | HoursOn
+    | IsBusinessDay
+    | BusinessDays
+    | AddBusinessDays
+    | BusinessDateOf
+    | Build
+)
+# A `between` result, an `add`/`sub` result, a period, an `is_working` or
+# `is_business_day` result, a list of periods, a count of business days, a
+# date, or the kind of error.
 Expect = (
     timedelta
     | datetime
     | tuple[datetime, datetime]
     | bool
     | list[tuple[datetime, datetime]]
+    | int
+    | date
     | str
 )
 
@@ -154,6 +202,25 @@ def _op(case: dict[str, Any]) -> Op:
         return IsWorking(instant(case["t"]))
     if case["op"] == "periods":
         return Periods(instant(case["a"]), instant(case["b"]))
+    if case["op"] == "hours_on":
+        return HoursOn(date.fromisoformat(case["date"]))
+    if case["op"] == "is_business_day":
+        return IsBusinessDay(date.fromisoformat(case["date"]))
+    if case["op"] == "business_days":
+        return BusinessDays(
+            date.fromisoformat(case["a"]), date.fromisoformat(case["b"])
+        )
+    if case["op"] == "add_business_days":
+        return AddBusinessDays(
+            date.fromisoformat(case["date"]),
+            case["n"],
+            case.get("roll", "following"),
+        )
+    if case["op"] == "business_date_of":
+        cutoff = case.get("cutoff")
+        return BusinessDateOf(
+            instant(case["t"]), None if cutoff is None else time.fromisoformat(cutoff)
+        )
     assert case["op"] == "build", case["op"]
     return Build()
 
@@ -170,6 +237,12 @@ def _expect(expect: dict[str, Any]) -> Expect:
         return bool(expect["working"])
     if "periods" in expect:
         return [(instant(start), instant(end)) for start, end in expect["periods"]]
+    if "business_day" in expect:
+        return bool(expect["business_day"])
+    if "count" in expect:
+        return int(expect["count"])
+    if "date" in expect:
+        return date.fromisoformat(expect["date"])
     return str(expect["error"])
 
 

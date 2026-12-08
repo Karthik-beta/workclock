@@ -6,6 +6,7 @@ against the spec by reading. Every instant, duration and rule time it is given
 must be a whole number of minutes.
 """
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -40,7 +41,10 @@ class Oracle:
         breaks: list["Rule"],
         holidays: list["Holidays"],
         special_days: list["SpecialDay"],
+        tz: ZoneInfo,
     ) -> None:
+        # The schedule's zone, in which dates are read from instants.
+        self.tz = tz
         self.workdays = workdays
         self.breaks = breaks
         self.holidays = holidays
@@ -54,7 +58,7 @@ class Oracle:
         def tz(name: str | None) -> ZoneInfo:
             return zone(spec.zone if name is None else name)
 
-        tz(None)
+        default = tz(None)
         holidays = [Holidays(h.all_dates(), tz(h.zone)) for h in spec.holidays]
         special_days = [SpecialDay(s, tz(s.zone)) for s in spec.specialdays]
         special_dates = frozenset(d for s in special_days for d in s.dates)
@@ -62,13 +66,15 @@ class Oracle:
 
         # Like holidays, special days take no part in the check: their blocks do
         # not count, and the shifts they replace still do.
-        check = cls([Rule(r, tz(r.zone)) for r in spec.workdays], breaks, [], [])
+        check = cls(
+            [Rule(r, tz(r.zone)) for r in spec.workdays], breaks, [], [], default
+        )
         window_start = datetime(2001, 1, 1, tzinfo=UTC)
         m = window_start
         while m < window_start + 14 * DAY:
             if check._available(m) and not check._on_break(m):
                 workdays = [Rule(r, tz(r.zone), special_dates) for r in spec.workdays]
-                return cls(workdays, breaks, holidays, special_days)
+                return cls(workdays, breaks, holidays, special_days, default)
             m += MINUTE
         raise OracleError("no_working_time")
 
@@ -172,6 +178,99 @@ class Oracle:
             m += MINUTE
         return periods
 
+    def hours_on(self, day: date) -> list[Block]:
+        """The runs of working minutes inside the shifts whose date is `day`."""
+        shifts: list[Shifts] = [*self.workdays, *self.special_days]
+        blocks = [s.shift(day) for s in shifts if s.on(day)]
+        periods: list[Block] = []
+        if not blocks:
+            return periods
+        m = min(start for start, _ in blocks)
+        end = max(end for _, end in blocks)
+        while m < end:
+            if (
+                any(start <= m < end for start, end in blocks)
+                and not self._on_break(m)
+                and not any(h.contains(m) for h in self.holidays)
+            ):
+                if periods and periods[-1][1] == m:
+                    periods[-1] = (periods[-1][0], m + MINUTE)
+                else:
+                    periods.append((m, m + MINUTE))
+            m += MINUTE
+        return periods
+
+    def is_business_day(self, day: date) -> bool:
+        return bool(self.hours_on(day))
+
+    def business_days(self, a: date, b: date) -> int:
+        """Counts the business days in `[a, b)` one date at a time."""
+        if b < a:
+            return -self.business_days(b, a)
+        count = 0
+        d = a
+        while d < b:
+            count += self.is_business_day(d)
+            d += DAY
+        return count
+
+    def add_business_days(self, day: date, n: int, roll: str = "following") -> date:
+        """Steps one date at a time, giving up after more consecutive dates
+        without a business day than the search bound has days.
+        """
+        if n == 0:
+            return self._roll(day, roll)
+        by = DAY if n > 0 else -DAY
+        left = abs(n)
+        idle = 0
+        d = day
+        while left:
+            try:
+                d += by
+            except OverflowError:
+                raise OracleError("out_of_range") from None
+            if self.is_business_day(d):
+                left -= 1
+                idle = 0
+            else:
+                idle += 1
+                if idle > self.search_limit.days:
+                    raise OracleError("no_working_time")
+        return d
+
+    def business_date_of(self, t: datetime, cutoff: time | None) -> date:
+        local = t.astimezone(self.tz)
+        day = local.date()
+        if cutoff is not None and local.time() >= cutoff:
+            try:
+                day += DAY
+            except OverflowError:
+                raise OracleError("out_of_range") from None
+        return self._roll(day, "following")
+
+    def _roll(self, day: date, roll: str) -> date:
+        def following() -> date:
+            return day if self.is_business_day(day) else self.add_business_days(day, 1)
+
+        def preceding() -> date:
+            return day if self.is_business_day(day) else self.add_business_days(day, -1)
+
+        def same_month(first: Callable[[], date]) -> date | None:
+            try:
+                d = first()
+            except OracleError:
+                return None
+            return d if (d.year, d.month) == (day.year, day.month) else None
+
+        if roll == "following":
+            return following()
+        if roll == "preceding":
+            return preceding()
+        if roll == "modified_following":
+            return same_month(following) or preceding()
+        assert roll == "modified_preceding", roll
+        return same_month(preceding) or following()
+
     def _available(self, t: datetime) -> bool:
         """Workday shifts that do not start on a special date, and special days."""
         return any(r.contains(t) for r in self.workdays) or any(
@@ -218,17 +317,20 @@ class Shifts(Blocks):
     def on(self, day: date) -> bool:
         raise NotImplementedError
 
+    def shift(self, day: date) -> Block:
+        overnight = self.end <= self.start
+        return resolve(day, self.start, self.tz), resolve(
+            day, self.end, self.tz, overnight
+        )
+
     def blocks_near(self, today: date) -> list[Block]:
         """A shift belongs to the date it starts on and nominally ends on the
         next date. A zone gap of up to 24 hours (Pacific/Apia skipped
         2011-12-30) can move that end one date later, so `t` can fall in the
         shift of its own local date or of either of the two days before.
         """
-        overnight = self.end <= self.start
         return [
-            (resolve(d, self.start, self.tz), resolve(d, self.end, self.tz, overnight))
-            for d in dates_around(today, before=2, after=0)
-            if self.on(d)
+            self.shift(d) for d in dates_around(today, before=2, after=0) if self.on(d)
         ]
 
 

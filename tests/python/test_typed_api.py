@@ -573,3 +573,80 @@ def test_periods_never_fail_where_searches_do() -> None:
     start = datetime(2021, 1, 1, tzinfo=UTC)
     assert not schedule.is_working(start)
     assert schedule.periods(start, start + timedelta(days=800)) == []
+
+
+def test_hours_on_is_in_the_schedule_zone() -> None:
+    new_york = ZoneInfo("America/New_York")
+    ny = Schedule([WorkDay(time(9), time(17))], time_zone="America/New_York")
+    [(start, end)] = ny.hours_on(date(2026, 1, 5))
+    assert start.tzinfo == new_york
+    assert end.tzinfo == new_york
+    assert (start, end) == (
+        datetime(2026, 1, 5, 9, tzinfo=new_york),
+        datetime(2026, 1, 5, 17, tzinfo=new_york),
+    )
+    for zone in (None, "UTC", UTC):
+        schedule = Schedule([WorkDay(time(9), time(17))], time_zone=zone)
+        [(start, _)] = schedule.hours_on(date(2026, 1, 5))
+        assert start.tzinfo is UTC
+
+
+def test_business_days_take_dates_not_datetimes(office: Schedule) -> None:
+    monday = utc(5, 9)
+    for call in (
+        lambda: office.hours_on(monday),
+        lambda: office.is_business_day(monday),
+        lambda: office.business_days(monday, WEDNESDAY),
+        lambda: office.add_business_days(monday, 1),
+    ):
+        with pytest.raises(TypeError, match="whose date depends on a time zone"):
+            call()
+    with pytest.raises(TypeError, match=r"expected a datetime.date, got '2026-01-05'"):
+        office.is_business_day("2026-01-05")  # type: ignore[arg-type]
+
+
+def test_business_date_of_needs_an_aware_datetime(office: Schedule) -> None:
+    with pytest.raises(ValueError, match="naive"):
+        office.business_date_of(datetime(2026, 1, 5, 10))
+    with pytest.raises(TypeError, match="expected a datetime"):
+        office.business_date_of(WEDNESDAY)  # type: ignore[arg-type]
+
+
+def test_cutoffs_are_naive_times(office: Schedule) -> None:
+    with pytest.raises(ValueError, match="has a tzinfo; it is read in the schedule"):
+        office.business_date_of(utc(5, 10), cutoff=time(15, tzinfo=UTC))
+    with pytest.raises(TypeError, match=r"expected a datetime\.time"):
+        office.business_date_of(utc(5, 10), cutoff="15:00")  # type: ignore[arg-type]
+    assert office.business_date_of(utc(5, 15), cutoff=time(15)) == date(2026, 1, 6)
+    assert office.business_date_of(utc(5, 14, 59), cutoff=time(15)) == date(2026, 1, 5)
+
+
+def test_rolls_are_checked(office: Schedule) -> None:
+    assert set(get_args(workclock.Roll)) == {
+        "following",
+        "preceding",
+        "modified_following",
+        "modified_preceding",
+    }
+    with pytest.raises(ValueError, match=r"roll must be .*, got 'next'"):
+        office.add_business_days(WEDNESDAY, 0, roll="next")  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        office.add_business_days(WEDNESDAY, 0, roll=1)  # type: ignore[arg-type]
+
+
+def test_business_day_counts_are_integers_of_64_bits(office: Schedule) -> None:
+    with pytest.raises(TypeError, match=r"n must be an integer, got 1\.5"):
+        office.add_business_days(WEDNESDAY, 1.5)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="n must be an integer, got True"):
+        office.add_business_days(WEDNESDAY, True)
+    with pytest.raises(OutOfRangeError, match=r"n=9223372036854775808 is outside"):
+        office.add_business_days(WEDNESDAY, 2**63)
+    assert office.add_business_days(WEDNESDAY, np.int64(2)) == date(2026, 1, 9)  # type: ignore[arg-type]
+
+
+def test_business_day_results_outside_python_dates_are_errors(office: Schedule) -> None:
+    # AD9: past the last date the engine supports.
+    with pytest.raises(OutOfRangeError, match="date is outside the supported range"):
+        office.add_business_days(date(9999, 12, 31), 1)
+    with pytest.raises(OutOfRangeError, match=r"outside datetime\.date's range"):
+        office.add_business_days(date(1, 1, 1), -1)

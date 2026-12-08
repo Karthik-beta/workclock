@@ -1,11 +1,16 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from support.fixture import (
     Add,
+    AddBusinessDays,
     Between,
     Build,
+    BusinessDateOf,
+    BusinessDays,
     Case,
+    HoursOn,
+    IsBusinessDay,
     IsWorking,
     NextPeriod,
     Op,
@@ -29,6 +34,8 @@ Outcome = (
     | tuple[datetime, datetime]
     | bool
     | list[tuple[datetime, datetime]]
+    | int
+    | date
     | str
     | None
 )
@@ -51,6 +58,16 @@ def run(spec: ScheduleSpec, op: Op) -> Outcome:
             return oracle.is_working(op.t)
         if isinstance(op, Periods):
             return oracle.periods(op.a, op.b)
+        if isinstance(op, HoursOn):
+            return oracle.hours_on(op.date)
+        if isinstance(op, IsBusinessDay):
+            return oracle.is_business_day(op.date)
+        if isinstance(op, BusinessDays):
+            return oracle.business_days(op.a, op.b)
+        if isinstance(op, AddBusinessDays):
+            return oracle.add_business_days(op.date, op.n, op.roll)
+        if isinstance(op, BusinessDateOf):
+            return oracle.business_date_of(op.t, op.cutoff)
         assert isinstance(op, Build)
         return None
     except OracleError as e:

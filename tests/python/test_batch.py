@@ -5,7 +5,13 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
-from workclock import OutOfRangeError, Schedule, SpecialDay, WorkDay
+from workclock import (
+    Holidays,
+    OutOfRangeError,
+    Schedule,
+    SpecialDay,
+    WorkDay,
+)
 
 
 @pytest.fixture
@@ -208,3 +214,109 @@ def test_amounts_past_the_engine_range_name_the_item(nights: Schedule) -> None:
         nights.add_many([utc(5, 22)], huge)
     with pytest.raises(OutOfRangeError, match=r"item 1: amount .* is outside"):
         nights.sub_many([utc(5, 22), utc(5, 22)], [timedelta(hours=1), huge])
+
+
+@pytest.fixture
+def office() -> Schedule:
+    return Schedule([WorkDay(time(9), time(17)), Holidays([date(2026, 1, 7)])])
+
+
+def jan(day: int) -> date:
+    return date(2026, 1, day)
+
+
+def test_business_day_lists_match_single_calls(office: Schedule) -> None:
+    days = [jan(5), jan(7), jan(10), jan(31)]
+    ends = [jan(12), jan(5), jan(12), jan(1)]
+    counts = [1, -1, 0, 5]
+    assert office.is_business_day_many(days) == [
+        office.is_business_day(d) for d in days
+    ]
+    assert office.business_days_many(days, ends) == [
+        office.business_days(a, b) for a, b in zip(days, ends, strict=True)
+    ]
+    assert office.add_business_days_many(days, counts) == [
+        office.add_business_days(d, n) for d, n in zip(days, counts, strict=True)
+    ]
+    assert office.add_business_days_many(days, 0, roll="modified_following") == [
+        office.add_business_days(d, 0, roll="modified_following") for d in days
+    ]
+
+
+def test_business_day_arrays_keep_shape_and_dtype(office: Schedule) -> None:
+    days = np.array(
+        [["2026-01-05", "2026-01-07"], ["2026-01-10", "2026-01-31"]],
+        dtype="datetime64[D]",
+    )
+    business = office.is_business_day_many(days)
+    assert business.dtype == np.bool_
+    assert business.tolist() == [[True, False], [False, False]]
+    counts = office.business_days_many(days, date(2026, 2, 2))
+    assert counts.dtype == np.int64
+    assert counts.tolist() == [[19, 17], [15, 0]]
+    added = office.add_business_days_many(days, np.array([1, -1]))
+    assert added.dtype == np.dtype("datetime64[D]")
+    assert added.tolist() == [[jan(6), jan(6)], [jan(12), jan(30)]]
+
+
+def test_business_day_counts_broadcast(office: Schedule) -> None:
+    friday = np.array(["2026-01-09"], dtype="datetime64[D]")
+    assert office.add_business_days_many(friday, [1, 2, 3]).tolist() == [
+        jan(12),
+        jan(13),
+        jan(14),
+    ]
+    assert office.add_business_days_many(friday, 1).tolist() == [jan(12)]
+    assert office.add_business_days_many([jan(9), jan(10)], 1) == [jan(12), jan(12)]
+
+
+def test_bad_business_day_batches_are_rejected(office: Schedule) -> None:
+    with pytest.raises(ValueError, match="differ in length: 2 and 1"):
+        office.business_days_many([jan(5), jan(6)], [jan(9)])
+    with pytest.raises(ValueError, match="differ in length: 1 and 2"):
+        office.add_business_days_many([jan(5)], [1, 2])
+    with pytest.raises(
+        ValueError, match=r"shapes \(2,\) and \(3,\) do not broadcast together"
+    ):
+        office.add_business_days_many(
+            np.array(["2026-01-05"] * 2, dtype="datetime64[D]"), [1, 2, 3]
+        )
+    with pytest.raises(ValueError, match="item 1: batch inputs must not contain NaT"):
+        office.is_business_day_many(np.array(["2026-01-05", "NaT"], dtype="M8[D]"))
+    with pytest.raises(ValueError, match="roll must be 'following', 'preceding'"):
+        office.add_business_days_many([jan(5)], 0, roll="next")  # type: ignore[call-overload]
+
+
+def test_business_day_arrays_must_hold_whole_dates(office: Schedule) -> None:
+    with pytest.raises(
+        TypeError, match=r"expected datetime64\[D\] values, got datetime64\[us\]"
+    ):
+        office.is_business_day_many(np.array(["2026-01-05"], dtype="datetime64[us]"))
+    with pytest.raises(TypeError, match=r"expected datetime64\[D\] values, got int64"):
+        office.business_days_many(np.array([0]), date(2026, 1, 5))
+    days = np.array(["2026-01-05"], dtype="datetime64[D]")
+    with pytest.raises(TypeError, match="got a datetime, whose date depends"):
+        office.business_days_many(days, datetime(2026, 1, 9, tzinfo=UTC))
+    with pytest.raises(TypeError, match="expected integers, got float64"):
+        office.add_business_days_many(days, np.array([1.0]))
+    with pytest.raises(TypeError, match="uint64"):
+        office.add_business_days_many(days, np.array([1], dtype=np.uint64))
+
+
+def test_business_day_errors_name_the_failing_item(office: Schedule) -> None:
+    with pytest.raises(TypeError, match=r"item 1: expected a datetime\.date, got"):
+        office.is_business_day_many([jan(5), utc(5, 9)])
+    with pytest.raises(TypeError, match="item 1: n must be an integer"):
+        office.add_business_days_many([jan(5), jan(6)], [1, 1.5])  # type: ignore[list-item]
+    with pytest.raises(OutOfRangeError, match=r"item 1: n=\d+ is outside"):
+        office.add_business_days_many([jan(5), jan(6)], [1, 2**63])
+    last = date(9999, 12, 31)
+    with pytest.raises(OutOfRangeError, match="item 1: date is outside the supported"):
+        office.add_business_days_many([jan(5), last], 1)
+    with pytest.raises(
+        OutOfRangeError, match=r"item 1: result is outside datetime\.date"
+    ):
+        office.add_business_days_many([jan(5), date(1, 1, 1)], -1)
+    far = np.array(["2026-01-05", "20000-01-01"], dtype="datetime64[D]")
+    with pytest.raises(OutOfRangeError, match="item 1: date is outside the supported"):
+        office.is_business_day_many(far)

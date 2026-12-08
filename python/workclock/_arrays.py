@@ -6,6 +6,7 @@ naive, so they are read and returned as UTC.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, TypeGuard
 
 if TYPE_CHECKING:
@@ -81,3 +82,64 @@ def from_micros(micros: list[int], unit: str, shape: tuple[int, ...]) -> NDArray
 
     array: NDArray[np.int64] = np.array(micros, dtype=np.int64).reshape(shape)
     return array.astype(f"{unit}[us]")
+
+
+def shape(values: object) -> tuple[int, ...]:
+    """Return the shape of ``values`` as a NumPy array."""
+    import numpy as np
+
+    return np.asarray(values).shape
+
+
+def to_days(values: object, shape: tuple[int, ...]) -> list[int]:
+    """Return ``values`` as days since 1970-01-01, broadcast to ``shape``.
+
+    Takes ``datetime64[D]`` values, and ``datetime.date`` objects, which NumPy
+    converts. Raises ``TypeError`` for numbers, ``datetime`` objects and
+    other ``datetime64`` units, whose date would depend on a zone or be
+    rounded, and ``ValueError`` for NaT.
+    """
+    import numpy as np
+
+    given = np.asarray(values)
+    kind = given.dtype.kind
+    if kind in "biufc" or (kind == "M" and np.datetime_data(given.dtype)[0] != "D"):
+        raise TypeError(f"expected datetime64[D] values, got {given.dtype}")
+    if kind == "O" and any(isinstance(v, datetime) for v in given.flat):
+        raise TypeError(
+            "expected dates, got a datetime, whose date depends on a time zone"
+        )
+    array = np.broadcast_to(np.asarray(values, dtype="datetime64[D]"), shape)
+    nat = np.flatnonzero(np.isnat(array))
+    if nat.size:
+        raise ValueError(f"item {nat[0]}: batch inputs must not contain NaT")
+    result: list[int] = array.astype(np.int64).ravel().tolist()
+    return result
+
+
+def to_counts(values: object, shape: tuple[int, ...]) -> list[int]:
+    """Return integer ``values`` as 64-bit integers, broadcast to ``shape``.
+
+    Raises ``TypeError`` for anything but integers that convert to ``int64``
+    without loss, so ``uint64`` is rejected.
+    """
+    import numpy as np
+
+    given = np.asarray(values)
+    if given.dtype.kind not in "iu":
+        raise TypeError(f"expected integers, got {given.dtype} values")
+    array = np.broadcast_to(given.astype(np.int64, casting="safe"), shape)
+    result: list[int] = array.ravel().tolist()
+    return result
+
+
+def from_list(values: list[Any], dtype: str, shape: tuple[int, ...]) -> NDArray[Any]:
+    """Return ``values`` as an array of ``dtype`` with ``shape``.
+
+    Integers become ``datetime64[D]`` as days since 1970-01-01.
+    """
+    import numpy as np
+
+    if dtype == "datetime64[D]":
+        return np.array(values, dtype=np.int64).reshape(shape).astype(dtype)
+    return np.array(values, dtype=dtype).reshape(shape)

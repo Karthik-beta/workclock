@@ -1,18 +1,22 @@
 //! Python bindings for workclock, built by maturin as `workclock._workclock`.
 //!
-//! Instants cross the boundary as microseconds since the Unix epoch and
-//! durations as microseconds. The `workclock` Python package converts them to
-//! and from `datetime` objects.
+//! Instants cross the boundary as microseconds since the Unix epoch,
+//! durations as microseconds, and business-day dates as days since
+//! 1970-01-01, which is also how `NumPy` stores `datetime64[D]`. The
+//! `workclock` Python package converts them to and from `datetime` and `date`
+//! objects.
 
 use std::fmt::Display;
 use std::ops::Range;
 
 use jiff::civil::{Date, Time, Weekday};
 use jiff::tz::TimeZone;
-use jiff::{SignedDuration, Timestamp};
+use jiff::{SignedDuration, Span, Timestamp};
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
-use workclock::{Break, Error, Holidays, Schedule as CoreSchedule, SpecialDay, Weekdays, WorkDay};
+use workclock::{
+    Break, Error, Holidays, Roll, Schedule as CoreSchedule, SpecialDay, Weekdays, WorkDay,
+};
 
 pyo3::create_exception!(
     _workclock,
@@ -43,9 +47,26 @@ fn describe(error: &Error) -> (&'static str, String) {
     (kind, error.to_string())
 }
 
+/// As `describe`, for operations on dates, whose range is not that of
+/// instants.
+fn describe_date(error: &Error) -> (&'static str, String) {
+    match error {
+        Error::OutOfRange => (
+            "out_of_range",
+            "date is outside the supported range -9999-01-01 to 9999-12-31".to_owned(),
+        ),
+        _ => describe(error),
+    }
+}
+
 /// Raises engine errors as `EngineError`.
 fn engine<T>(result: Result<T, Error>) -> PyResult<T> {
     result.map_err(|error| EngineError::new_err(describe(&error)))
+}
+
+/// Raises engine errors of date operations as `EngineError`.
+fn date_engine<T>(result: Result<T, Error>) -> PyResult<T> {
+    result.map_err(|error| EngineError::new_err(describe_date(&error)))
 }
 
 fn value_error(error: impl Display) -> PyErr {
@@ -100,6 +121,32 @@ fn period(period: Range<Timestamp>) -> (i64, i64) {
     (period.start.as_microsecond(), period.end.as_microsecond())
 }
 
+const EPOCH: Date = Date::constant(1970, 1, 1);
+
+fn civil(days: i64) -> Result<Date, Error> {
+    Span::new()
+        .try_days(days)
+        .and_then(|span| EPOCH.checked_add(span))
+        .map_err(|_| Error::OutOfRange)
+}
+
+fn epoch_days(date: Date) -> i64 {
+    date.duration_since(EPOCH).as_hours() / 24
+}
+
+fn roll(name: &str) -> PyResult<Roll> {
+    match name {
+        "following" => Ok(Roll::Following),
+        "preceding" => Ok(Roll::Preceding),
+        "modified_following" => Ok(Roll::ModifiedFollowing),
+        "modified_preceding" => Ok(Roll::ModifiedPreceding),
+        _ => Err(PyValueError::new_err(format!(
+            "roll must be 'following', 'preceding', 'modified_following' or \
+             'modified_preceding', got '{name}'"
+        ))),
+    }
+}
+
 /// A built schedule; see `workclock.Schedule` for the public API.
 #[pyclass(frozen, module = "workclock._workclock")]
 struct Schedule(CoreSchedule);
@@ -117,6 +164,18 @@ impl Schedule {
     fn sub_micros(&self, t: i64, d: i64) -> Result<i64, Error> {
         let result = self.0.sub(instant(t)?, SignedDuration::from_micros(d))?;
         Ok(result.as_microsecond())
+    }
+
+    fn is_business_day_days(&self, d: i64) -> Result<bool, Error> {
+        Ok(self.0.is_business_day(civil(d)?))
+    }
+
+    fn business_days_days(&self, a: i64, b: i64) -> Result<i64, Error> {
+        Ok(self.0.business_days(civil(a)?, civil(b)?))
+    }
+
+    fn add_business_days_days(&self, d: i64, n: i64, roll: Roll) -> Result<i64, Error> {
+        Ok(epoch_days(self.0.add_business_days(civil(d)?, n, roll)?))
     }
 }
 
@@ -185,6 +244,30 @@ impl Schedule {
         Ok(py.detach(|| self.0.periods(a, b).map(period).collect()))
     }
 
+    fn hours_on(&self, d: i64) -> PyResult<Vec<(i64, i64)>> {
+        let d = date_engine(civil(d))?;
+        Ok(self.0.hours_on(d).into_iter().map(period).collect())
+    }
+
+    fn is_business_day(&self, d: i64) -> PyResult<bool> {
+        date_engine(self.is_business_day_days(d))
+    }
+
+    fn business_days(&self, py: Python<'_>, a: i64, b: i64) -> PyResult<i64> {
+        date_engine(py.detach(|| self.business_days_days(a, b)))
+    }
+
+    fn add_business_days(&self, d: i64, n: i64, roll: &str) -> PyResult<i64> {
+        let roll = self::roll(roll)?;
+        date_engine(self.add_business_days_days(d, n, roll))
+    }
+
+    fn business_date_of(&self, t: i64, cutoff: Option<TimeTuple>) -> PyResult<i64> {
+        let cutoff = cutoff.map(time).transpose()?;
+        let t = engine(instant(t))?;
+        date_engine(self.0.business_date_of(t, cutoff).map(epoch_days))
+    }
+
     fn between_many(&self, py: Python<'_>, a: Vec<i64>, b: Vec<i64>) -> PyResult<Vec<i64>> {
         batch(py, a, b, |a, b| self.between_micros(a, b))
     }
@@ -196,16 +279,44 @@ impl Schedule {
     fn sub_many(&self, py: Python<'_>, t: Vec<i64>, d: Vec<i64>) -> PyResult<Vec<i64>> {
         batch(py, t, d, |t, d| self.sub_micros(t, d))
     }
+
+    fn is_business_day_many(&self, py: Python<'_>, dates: Vec<i64>) -> PyResult<Vec<bool>> {
+        each(py, dates, describe_date, |d| self.is_business_day_days(d))
+    }
+
+    fn business_days_many(&self, py: Python<'_>, a: Vec<i64>, b: Vec<i64>) -> PyResult<Vec<i64>> {
+        let pairs = pairs(a, b)?;
+        each(py, pairs, describe_date, |(a, b)| {
+            self.business_days_days(a, b)
+        })
+    }
+
+    fn add_business_days_many(
+        &self,
+        py: Python<'_>,
+        dates: Vec<i64>,
+        n: Vec<i64>,
+        roll: &str,
+    ) -> PyResult<Vec<i64>> {
+        let roll = self::roll(roll)?;
+        let pairs = pairs(dates, n)?;
+        each(py, pairs, describe_date, |(d, n)| {
+            self.add_business_days_days(d, n, roll)
+        })
+    }
 }
 
-/// Applies `op` to each pair without holding the GIL. The first error stops
-/// the batch and names the index it occurred at.
+/// Applies `op` to each pair of instants or durations.
 fn batch(
     py: Python<'_>,
     left: Vec<i64>,
     right: Vec<i64>,
     op: impl Fn(i64, i64) -> Result<i64, Error> + Sync,
 ) -> PyResult<Vec<i64>> {
+    each(py, pairs(left, right)?, describe, |(l, r)| op(l, r))
+}
+
+fn pairs(left: Vec<i64>, right: Vec<i64>) -> PyResult<Vec<(i64, i64)>> {
     if left.len() != right.len() {
         return Err(PyValueError::new_err(format!(
             "batch inputs differ in length: {} and {}",
@@ -213,12 +324,23 @@ fn batch(
             right.len()
         )));
     }
+    Ok(left.into_iter().zip(right).collect())
+}
+
+/// Applies `op` to each item without holding the GIL. The first error stops
+/// the batch and names the index it occurred at.
+fn each<I: Send, T: Send>(
+    py: Python<'_>,
+    items: Vec<I>,
+    describe: fn(&Error) -> (&'static str, String),
+    op: impl Fn(I) -> Result<T, Error> + Sync,
+) -> PyResult<Vec<T>> {
     py.detach(|| {
-        left.into_iter()
-            .zip(right)
+        items
+            .into_iter()
             .enumerate()
-            .map(|(i, (l, r))| op(l, r).map_err(|e| (i, e)))
-            .collect::<Result<Vec<i64>, (usize, Error)>>()
+            .map(|(i, item)| op(item).map_err(|e| (i, e)))
+            .collect::<Result<Vec<T>, (usize, Error)>>()
     })
     .map_err(|(i, error)| {
         let (kind, message) = describe(&error);

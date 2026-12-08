@@ -94,10 +94,34 @@ office.between(
 )  # 4:00:00
 ```
 
+### Business days
+
+A business day is a date with a shift of its own that keeps working time
+after breaks and holidays, so a night shift counts for the date it starts
+on. Dates are `datetime.date` objects.
+
+```python
+from datetime import date, datetime, time, timezone
+
+from workclock import Holidays, Schedule, WorkDay
+
+office = Schedule([WorkDay(time(9), time(17)), Holidays([date(2026, 12, 25)])])
+office.is_business_day(date(2026, 12, 25))  # False
+office.business_days(date(2026, 12, 21), date(2026, 12, 28))  # 4
+office.add_business_days(date(2026, 12, 24), 1)  # 2026-12-28
+office.add_business_days(date(2026, 1, 31), 0, roll="modified_following")  # 2026-01-30
+office.business_date_of(
+    datetime(2026, 12, 24, 18, tzinfo=timezone.utc), cutoff=time(17)
+)  # 2026-12-28
+office.hours_on(date(2026, 12, 24))  # [(09:00, 17:00) on 24 December, UTC]
+```
+
 ### Batches and NumPy
 
 `between_many`, `add_many` and `sub_many` take lists of datetimes, or NumPy
-`datetime64` and `timedelta64` arrays, and process them in one call:
+`datetime64` and `timedelta64` arrays, and process them in one call.
+`is_business_day_many`, `business_days_many` and `add_business_days_many`
+do the same for lists of dates or `datetime64[D]` arrays:
 
 ```python
 from datetime import datetime, time, timedelta, timezone
