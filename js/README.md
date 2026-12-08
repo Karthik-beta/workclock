@@ -140,6 +140,15 @@ with an import map, as the
 [install guide](https://workclock.karthik.nz/docs/install/#browsers-without-a-bundler)
 shows. With a bundler, or in Node.js, import from `workclock` as above.
 
+## Use with AI coding agents
+
+An [agent skill](https://github.com/Karthik-beta/workclock/blob/main/skills/workclock/SKILL.md)
+tells coding agents when to use workclock and which mistakes to avoid. Install
+it with `npx skills add Karthik-beta/workclock`. The documentation is also
+published as plain text for agents at
+[llms.txt](https://workclock.karthik.nz/llms.txt) and
+[llms-full.txt](https://workclock.karthik.nz/llms-full.txt).
+
 ## Links
 
 - [Documentation](https://workclock.karthik.nz/docs/)

@@ -5,6 +5,13 @@
 </picture>
 </h1>
 
+[![CI](https://github.com/Karthik-beta/workclock/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Karthik-beta/workclock/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/workclock?label=crates.io)](https://crates.io/crates/workclock)
+[![docs.rs](https://img.shields.io/docsrs/workclock?label=docs.rs)](https://docs.rs/workclock)
+[![PyPI](https://img.shields.io/pypi/v/workclock?label=PyPI)](https://pypi.org/project/workclock/)
+[![npm](https://img.shields.io/npm/v/workclock?label=npm)](https://www.npmjs.com/package/workclock)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Karthik-beta/workclock/blob/main/LICENSE)
+
 Fast, correct business-time arithmetic (working hours, SLAs, shifts) for Rust,
 Python and JavaScript — a maintained replacement for
 [businesstimedelta](https://github.com/seppemans/businesstimedelta), with a
@@ -149,6 +156,21 @@ Christmas Eve: `SpecialDay` in Rust and Python, `{ type: "specialday", ... }`
 in JavaScript. It replaces the `WorkDay` shifts that start on those dates, and
 breaks and holidays still apply. See
 [Rules](https://workclock.karthik.nz/docs/concepts/rules/#specialday).
+
+## Use with AI coding agents
+
+workclock ships an [agent skill](https://github.com/Karthik-beta/workclock/blob/main/skills/workclock/SKILL.md)
+that tells a coding agent when to reach for workclock and which mistakes to
+avoid, such as naive datetimes and overnight shifts. Install it into any agent
+the [skills CLI](https://github.com/vercel-labs/skills) supports:
+
+```sh
+npx skills add Karthik-beta/workclock
+```
+
+The documentation is also published as plain text for agents:
+[llms.txt](https://workclock.karthik.nz/llms.txt) (an index) and
+[llms-full.txt](https://workclock.karthik.nz/llms-full.txt) (every page).
 
 ## Why workclock
 

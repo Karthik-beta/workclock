@@ -205,6 +205,15 @@ run, carry over better.
 [benchmarks/RESULTS.md](https://github.com/Karthik-beta/workclock/blob/main/benchmarks/RESULTS.md)
 has every case with p95s.
 
+## Use with AI coding agents
+
+An [agent skill](https://github.com/Karthik-beta/workclock/blob/main/skills/workclock/SKILL.md)
+tells coding agents when to use workclock and which mistakes to avoid. Install
+it with `npx skills add Karthik-beta/workclock`. The documentation is also
+published as plain text for agents at
+[llms.txt](https://workclock.karthik.nz/llms.txt) and
+[llms-full.txt](https://workclock.karthik.nz/llms-full.txt).
+
 ## Also for Rust and JavaScript
 
 The same engine ships as the [`workclock`](https://crates.io/crates/workclock)
