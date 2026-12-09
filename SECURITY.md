@@ -58,7 +58,9 @@ long-lived tokens are involved.
 - **GitHub release files** after 0.4.0 have build provenance attestations:
   `gh attestation verify <file> --repo Karthik-beta/workclock`. Each release
   also attaches the signed attestation as `workclock-<version>.sigstore.json`,
-  which `--bundle` reads instead of asking the GitHub API.
+  which `--bundle` reads instead of asking the GitHub API. From 0.5 the same
+  bundle is also attached as `workclock-<version>.intoto.jsonl`, the name SLSA
+  tools look for.
 - **Releases 0.1.3 to 0.4.0** came before attestations. Each has a
   `SHA256SUMS` file, signed with the same key as `SHA256SUMS.sig`. Check
   the signature, then the files:
