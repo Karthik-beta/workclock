@@ -1,6 +1,6 @@
 # 0017. Mutation testing gate
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 
 ## Context
@@ -29,6 +29,13 @@ each change the tests did not notice. Some changes cannot alter behaviour
   score is reported for information.
 - Pull requests that change `crates/workclock/src` may run cargo-mutants on
   the diff as an advisory job.
+
+## Implementation
+
+`.github/workflows/mutants.yml` runs cargo-mutants on the `workclock` crate
+every Sunday, in eight shards, and lists the missed mutants in each shard's
+job summary and `mutants.out` artifact. The mutmut job, the equivalents list
+and the release gate follow once the first baseline is triaged.
 
 ## Consequences
 
