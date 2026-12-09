@@ -543,6 +543,21 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           "$(go env GOPATH)/bin/actionlint"
 
+  # Checks every lockfile (Rust, Python, npm) against the OSV database;
+  # cargo deny covers only the Rust crates.
+  osv-scanner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --recursive
+            ./
+
   # Builds the wheel twice from clean and requires identical bytes.
   reproducible:
     strategy:
@@ -575,7 +590,7 @@ jobs:
   # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz, deny, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows]
+    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
