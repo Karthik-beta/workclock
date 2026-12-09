@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { loader } from 'fumadocs-core/source';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
 import { defineDocs } from 'fumadocs-mdx/macro';

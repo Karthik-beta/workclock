@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 export function SkipLink({ href }: { href: '#nd-page' | '#main-content' }) {
   return (
     <a

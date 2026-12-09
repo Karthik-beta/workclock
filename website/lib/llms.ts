@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import type { InferPageType } from 'fumadocs-core/source';
 import type { Node } from 'fumadocs-core/page-tree';
 import { markdownUrl } from './remark-agent-markdown';

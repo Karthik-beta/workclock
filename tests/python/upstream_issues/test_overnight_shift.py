@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Overnight shifts in businesstimedelta 1.0.1 (DESIGN.md O1 to O3).
 
 `WorkDayRule.next()` skips a shift that is already in progress, and

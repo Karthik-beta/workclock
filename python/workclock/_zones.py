@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Conversion of Python time zone objects to IANA names."""
 
 from __future__ import annotations

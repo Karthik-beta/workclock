@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { describe, expect, test } from "vitest";
 
 import { NoWorkingTimeError, OutOfRangeError, Schedule } from "../node.js";

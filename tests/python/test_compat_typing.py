@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Code written for businesstimedelta type-checks against compat.
 
 `uv run mypy` checks this file, so the annotated assignments below fail the

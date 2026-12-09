@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Instruction counts for the three cases in `benchmarks/README.md`, measured
 //! with Callgrind on 10,000 pairs for `batch`, and for business days on the
 //! same schedule. That file says how to run them.

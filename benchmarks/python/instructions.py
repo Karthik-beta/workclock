@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Run one benchmark case for count.py to measure under Valgrind.
 
     python benchmarks/python/instructions.py CASE IMPLEMENTATION N

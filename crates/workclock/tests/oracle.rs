@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Checks the oracle against every DESIGN.md example, so that it can serve as
 //! the reference for property tests.
 

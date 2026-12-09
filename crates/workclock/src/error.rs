@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 use std::fmt;
 
 /// An error from building a [`Schedule`](crate::Schedule) or from searching

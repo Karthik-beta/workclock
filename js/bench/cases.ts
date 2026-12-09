@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // The schedule and inputs shared by the JavaScript benchmarks.
 
 import { Schedule } from "../node.js";

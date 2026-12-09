@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """NumPy support for the batch API, without depending on NumPy.
 
 NumPy is imported only when an array is passed in. ``datetime64`` values are

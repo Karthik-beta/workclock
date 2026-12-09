@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { notFound } from 'next/navigation';
 import { pageMarkdown } from '@/lib/llms';
 import { source } from '@/lib/source';

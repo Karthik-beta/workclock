@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! The schedule and inputs shared by the Rust benchmarks.
 
 use jiff::civil::{date, time};

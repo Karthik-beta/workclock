@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Work out when a support ticket is due and how much of its SLA is used.
 
 Run it with ``uv run python examples/python/sla.py``.

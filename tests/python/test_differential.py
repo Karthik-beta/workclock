@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Differential tests: workclock.compat against businesstimedelta 1.0.1.
 
 DESIGN.md: compat must equal 1.0.1 wherever 1.0.1 is correct, and the oracle

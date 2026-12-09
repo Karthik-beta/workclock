@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import type { ReactNode } from 'react';
 import { repoUrl } from '@/lib/shared';
 import { Benchmarks } from './benchmarks';

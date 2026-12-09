@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // The WebAssembly module throws plain `Error` objects carrying a `kind`, so
 // besides the usual prototype check these classes recognise errors by `kind`.
 // That also keeps `instanceof` working across the node, bundler and web builds.

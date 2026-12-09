@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Typed API: rules and schedules over timezone-aware datetimes."""
 
 from __future__ import annotations

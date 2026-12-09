@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 from datetime import UTC, date, datetime, timedelta
 
 import pytest

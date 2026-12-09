@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Plain-data schedule description, as written in `tests/fixtures`.
 
 use std::collections::BTreeSet;

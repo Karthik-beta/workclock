@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Hypothesis strategies for random schedules and queries.
 
 They mirror `crates/workclock/tests/support/strategies.rs`: queries fall in

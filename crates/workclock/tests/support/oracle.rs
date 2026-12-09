@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Brute-force reference implementation of DESIGN.md.
 //!
 //! It decides for every minute separately whether that minute is working time,

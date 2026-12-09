@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import path from 'node:path';
 import { createMDX } from 'fumadocs-mdx/next';
 

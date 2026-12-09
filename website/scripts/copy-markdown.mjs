@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // Copies each page's Markdown from out/llms.mdx/docs/<slug>/content.md to out/docs/<slug>.md,
 // the page URL without its trailing slash plus ".md". A static export has no rewrites.
 import { cpSync, readdirSync } from 'node:fs';

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
 # Usage: install-check.sh INDEX_URL VERSION
 #
 # Installs workclock VERSION from the index with `uv pip install` and with

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Runs the Python code in the READMEs, so the quickstarts work.
 
 The repository's README is shown on GitHub, and python/README.md on PyPI.

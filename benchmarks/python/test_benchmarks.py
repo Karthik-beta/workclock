@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """The three cases from `benchmarks/README.md`.
 
 Each runs against workclock's typed API, its businesstimedelta-compatible API,

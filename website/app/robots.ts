@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import type { MetadataRoute } from 'next';
 import { siteUrl } from '@/lib/shared';
 

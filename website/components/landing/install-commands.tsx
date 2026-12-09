@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 'use client';
 import { Check, Clipboard } from 'lucide-react';
 import { useState } from 'react';

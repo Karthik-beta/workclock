@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // The three cases from `benchmarks/README.md`, against the Node build and
 // against `stdlib.ts`, a hand-written loop over Temporal. Needs Node.js 26.
 //

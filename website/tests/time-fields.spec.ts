@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { expect, test } from '@playwright/test';
 
 const timeError = 'Write times as HH:MM on a 24-hour clock, such as 09:30.';

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """seppemans/businesstimedelta#10: difference fails with custom holidays.
 
 With a holiday list that ends before the queried range, `next_holiday()`

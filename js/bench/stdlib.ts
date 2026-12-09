@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // `between` for the benchmark schedule, written with the standard library
 // only: the loop a developer would write with Temporal and no library. It
 // walks the local dates from `a` to `b` and adds the overlap with each working

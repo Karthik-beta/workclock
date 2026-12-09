@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Collect the three suites' results into one Markdown report.
 
     cargo bench -p workclock --bench workclock

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Builds engine schedules from fixture specs.
 
 use workclock::{Break, Error, Holidays, Roll, Schedule, SpecialDay, WorkDay};

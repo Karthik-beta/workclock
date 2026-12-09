@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { replaceSource } from 'fumadocs-core/mdx-plugins/stringifier';
 import type { Nodes, Root, RootContent } from 'mdast';
 import type { VFile } from 'vfile';

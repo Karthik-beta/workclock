@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """`between` for the benchmark schedule, written with the standard library only.
 
 This is the loop a developer would write without a library: walk the local

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta

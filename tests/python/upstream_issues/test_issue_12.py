@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """seppemans/businesstimedelta#12: cannot calculate negative timedeltas.
 
 `Rule.difference()` sorts its arguments, so the result is never negative.

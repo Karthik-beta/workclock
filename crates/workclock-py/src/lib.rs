@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Python bindings for workclock, built by maturin as `workclock._workclock`.
 //!
 //! Instants cross the boundary as microseconds since the Unix epoch,

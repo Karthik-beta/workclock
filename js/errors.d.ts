@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 /**
  * Base class of the errors a schedule throws; check with `instanceof`.
  *
