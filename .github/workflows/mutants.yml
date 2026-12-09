@@ -82,7 +82,8 @@ jobs:
           python-version: "3.13"
           save-cache: false
       - run: uv sync --locked --group mutation
-      - run: uv run mutmut run
+      # mutmut imports its mutated copy from src/ or source/ only.
+      - run: ln -s python src && uv run mutmut run
       - name: Survivors
         if: always()
         run: |
