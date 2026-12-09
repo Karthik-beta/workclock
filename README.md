@@ -28,6 +28,21 @@ compatibility layer for existing code.
 [Playground](https://workclock.karthik.nz/playground/) ·
 [Migrating from businesstimedelta](https://github.com/Karthik-beta/workclock/blob/main/MIGRATING.md)
 
+At a glance:
+
+- **Correct where businesstimedelta breaks:** overnight shifts, crashes past
+  the last holiday ([#8](https://github.com/seppemans/businesstimedelta/issues/8),
+  [#10](https://github.com/seppemans/businesstimedelta/issues/10)), infinite
+  loops across time zones ([#9](https://github.com/seppemans/businesstimedelta/issues/9))
+  and negative spans ([#12](https://github.com/seppemans/businesstimedelta/issues/12)).
+  See [Correct](#correct).
+- **43× to 620× faster** than businesstimedelta 1.0.1 from Python, and 280×
+  on a million pairs with `between_many`. See [Fast](#fast).
+- **One-line migration:** `import workclock.compat as businesstimedelta`
+  keeps the old API, and businesstimedelta's own test suite runs against it
+  in CI.
+- **Same answers in Rust, Python and JavaScript** from one Rust core.
+
 > **Status:** pre-1.0; the API may still change in a minor release.
 
 ## Install
