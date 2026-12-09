@@ -34,8 +34,9 @@ each change the tests did not notice. Some changes cannot alter behaviour
 
 `.github/workflows/mutants.yml` runs cargo-mutants on the `workclock` crate
 every Sunday, in eight shards, and lists the missed mutants in each shard's
-job summary and `mutants.out` artifact. The mutmut job, the equivalents list
-and the release gate follow once the first baseline is triaged.
+job summary and `mutants.out` artifact. The first run's missed mutants are
+killed by tests or listed in [`docs/mutants-equivalent.md`](../mutants-equivalent.md).
+The mutmut job and the release gate are still to come.
 
 ## Consequences
 
