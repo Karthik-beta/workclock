@@ -88,6 +88,10 @@ jobs:
         if: always()
         run: |
           uv run mutmut results > mutmut-results.txt || true
+          # The change each survivor made, for triage.
+          cut -d: -f1 mutmut-results.txt | while read -r name; do
+            uv run mutmut show "$name"
+          done > mutmut-survivors.diff || true
           {
             echo "### mutmut"
             echo "- survived or timed out: $(grep -c . mutmut-results.txt)"
@@ -99,5 +103,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutmut
-          path: mutmut-results.txt
+          path: |
+            mutmut-results.txt
+            mutmut-survivors.diff
           if-no-files-found: ignore
