@@ -129,6 +129,8 @@ Time zones are IANA names, such as `Europe/London`. Python also accepts a `zonei
 
 Instants run from `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00Z`, the range of `jiff::Timestamp`. An input or result outside it is the out-of-range error: `workclock::Error::OutOfRange` in Rust and `OutOfRangeError` in Python and JavaScript. In Python a result must also fit in `datetime`'s years 1 to 9999, and an amount must fit in 64-bit microseconds.
 
+Every call ends, but its work grows with the range or amount it is given. `between`, `periods` and `business_days` walk the whole range, and `add`, `sub` and `add_business_days` walk until the amount is used up. A year of an office schedule takes about 85 µs ([benchmarks](/docs/benchmarks/)), so thousands of years take a fraction of a second, and seconds or more for a schedule whose rules sit in several zones that change offset often. `periods` in Python and JavaScript also returns every period at once, so a range of centuries can hold millions of them. A program that passes ranges or amounts from untrusted input should cap them first.
+
 ## Rejected inputs
 
 Inputs finer than a language's precision are rejected, not truncated:
