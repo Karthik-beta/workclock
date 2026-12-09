@@ -37,6 +37,10 @@ AI tools are welcome, with two conditions:
   and can explain it in review. Changes that look generated and unreviewed are
   closed.
 
+If you work with a coding agent, point it at [AGENTS.md](AGENTS.md): the rules
+it must follow and the checks that keep the project's security posture from
+slipping.
+
 ## Workflow
 
 1. Branch from `main`. Nothing is committed to `main` directly.
