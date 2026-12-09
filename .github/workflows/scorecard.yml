@@ -31,3 +31,11 @@ jobs:
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: results.sarif
+      # The same analysis as JSON, to fail when a check scores below
+      # .github/scorecard-baseline.json.
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.json
+          results_format: json
+          publish_results: false
+      - run: python3 .github/scripts/scorecard-ratchet.py results.json
