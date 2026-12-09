@@ -34,9 +34,11 @@ database that has been tampered with.
   subclasses in Python and JavaScript). Nothing falls back to a guess: naive
   `datetime`s are rejected, and unknown zone names are errors.
 - **Economy of mechanism.** One engine serves every language, so there is one
-  implementation of each rule to review, and the bindings only convert types.
+  implementation of each rule to review. The bindings convert types, and in
+  Python and JavaScript `periods` also collects its results into a list.
 - **Least privilege.** The library opens no files except the time zone
-  database, and has no network, process or environment access. Release jobs
+  database (found through the `TZDIR` variable), and has no network or process
+  access. Release jobs
   get only the permissions they need, and publish with short-lived trusted
   publishing tokens instead of stored credentials.
 - **Complete mediation.** Each value is checked where it enters the engine;
@@ -48,10 +50,10 @@ database that has been tampered with.
 
 | Weakness | Countermeasure |
 |---|---|
-| Memory safety (CWE-119, CWE-416) | The engine is safe Rust: `#![forbid(unsafe_code)]`. |
-| Uncontrolled resource consumption, infinite loops (CWE-400, CWE-835) | Every search is bounded to 366 days plus seven per holiday and special date; batch functions do work in proportion to their input. |
+| Memory safety (CWE-119, CWE-416) | The engine is safe Rust: `#![forbid(unsafe_code)]`. The PyO3 and wasm-bindgen glue uses `unsafe` inside those libraries. |
+| Uncontrolled resource consumption, infinite loops (CWE-400, CWE-835) | Every loop ends: a search for working time gives up after 366 days plus seven per holiday and special date without any, and no walk goes past the supported date range. Work still grows with the range or amount asked for, and `periods` in Python and JavaScript returns every period at once, so callers limit untrusted ranges ([security review](security-review-2026-12.md)). |
 | Integer overflow (CWE-190) | Durations and instants use jiff's checked arithmetic, and results outside the supported range return `OutOfRange`. |
-| Panics as denial of service | The crate documents that no operation panics; fuzz targets run arbitrary rule sets and instants on every pull request and nightly. |
+| Panics as denial of service | The crate documents that no operation panics, and the review found no input-driven `unwrap`, indexing or unchecked arithmetic. Fuzz targets run generated rule sets (up to six zones, holidays and special days, within ±60 days) against `between`, `add` and the other time functions on every pull request and nightly. |
 | Improper input validation (CWE-20) | Rules, zones, dates and durations are validated against what the engine can represent, and rejected otherwise. |
 | Vulnerable dependencies (CWE-1395) | `cargo deny` checks RustSec advisories on every pull request; Dependabot alerts and security updates are on. |
 | Compromised CI or releases | Actions are pinned by commit SHA and checked by zizmor; CodeQL and OpenSSF Scorecard run on the repository; release tags are signed and verified, and release files carry build provenance attestations. |

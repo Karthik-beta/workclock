@@ -29,16 +29,20 @@ advisory is published with credit to the reporter unless you ask otherwise.
 
 workclock computes with the schedules and instants it is given. It:
 
-- performs no network, process or environment access, and reads no files
-  other than the system time zone database (the Python and JavaScript
-  packages bundle a copy and use it when there is no system one);
+- performs no network or process access, and reads no files other than the
+  system time zone database (the Python and JavaScript packages bundle a copy
+  and use it when there is no system one); the only environment variable it
+  reads is `TZDIR`, through jiff, to find that database;
 - validates every rule when a schedule is built and every input at the call,
   rejecting what it cannot represent with an error instead of guessing;
 - never panics or loops without end: every search is bounded, and the Rust
-  crate forbids `unsafe` code.
+  engine forbids `unsafe` code.
 
 It does not sandbox the host program, check that holiday dates are correct,
-or protect against a malicious time zone database on the host.
+or protect against a malicious time zone database on the host. Work grows
+with the range or amount asked for, so a program that passes untrusted
+ranges should limit them; see the
+[security review](docs/security-review-2026-12.md) for the details.
 [docs/assurance-case.md](docs/assurance-case.md) argues why these hold.
 
 ## Verifying releases
