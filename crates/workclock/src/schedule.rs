@@ -2147,4 +2147,90 @@ mod tests {
             Ok(date(-9999, 1, 2))
         );
     }
+
+    /// The schedule of `search_gives_up_after_a_year_without_working_time`
+    /// with work on `days` only, plus special days in UTC-3. Brazil's summer
+    /// time, which leaves an hour of work free of the break, ran from
+    /// 1985-11-02 to 1986-03-15 and last from 2018-11-04 to 2019-02-17.
+    fn stopped(days: Weekdays, specials: &[(Date, i8)]) -> Schedule {
+        let mut builder = Schedule::builder()
+            .rule(WorkDay::new(time(9, 0, 0, 0), time(10, 0, 0, 0), days).time_zone("Etc/GMT+3"))
+            .rule(
+                Break::new(time(9, 0, 0, 0), time(10, 0, 0, 0), Weekdays::ALL)
+                    .time_zone("America/Sao_Paulo"),
+            );
+        for &(d, hour) in specials {
+            builder = builder.rule(special(hour, hour + 1, [d]).time_zone("Etc/GMT+3"));
+        }
+        builder.build().unwrap()
+    }
+
+    #[test]
+    fn work_exactly_the_search_bound_away_is_found() {
+        // Two special dates make the bound 380 days, the gap between them.
+        // Both walks cross a chunk edge exactly 380 days after the first
+        // period's end.
+        let schedule = stopped(
+            Weekdays::ALL,
+            &[(date(2025, 1, 6), 14), (date(2026, 1, 21), 15)],
+        );
+        let first = at("2025-01-06T17:00:00Z")..at("2025-01-06T18:00:00Z");
+        let second = at("2026-01-21T18:00:00Z")..at("2026-01-21T19:00:00Z");
+        assert_eq!(schedule.search_limit, h(380 * 24));
+        assert_eq!(second.start - first.end, schedule.search_limit);
+        assert_eq!(schedule.next_period(first.end), Ok(second.clone()));
+        assert_eq!(schedule.previous_period(second.start), Ok(first.clone()));
+        assert_eq!(
+            schedule.add(first.end - h(5 * 24), h(2)),
+            Ok(second.start + h(1))
+        );
+        assert_eq!(
+            schedule.sub(second.start + h(5 * 24), h(2)),
+            Ok(first.end - h(1))
+        );
+        let (a, b) = (date(2025, 1, 6), date(2026, 1, 22));
+        let wide = stopped(Weekdays::ALL, &[(a, 14), (b, 14)]);
+        assert_eq!(wide.add_business_days(a, 1, Roll::Following), Ok(b));
+        assert_eq!(wide.add_business_days(b, -1, Roll::Following), Ok(a));
+    }
+
+    #[test]
+    fn work_just_past_the_search_bound_is_not_found() {
+        let schedule = stopped(Weekdays::ALL, &[(date(2025, 1, 6), 14)]);
+        let period = at("2025-01-06T17:00:00Z")..at("2025-01-06T18:00:00Z");
+        let past = schedule.search_limit + SignedDuration::from_secs(1);
+        assert_eq!(
+            schedule.next_period(period.start - past),
+            Err(Error::NoWorkingTime)
+        );
+        assert_eq!(
+            schedule.previous_period(period.end + past),
+            Err(Error::NoWorkingTime)
+        );
+    }
+
+    #[test]
+    fn gaps_after_a_skipped_week_count_from_its_last_work() {
+        // Sundays until 2019-02-10 at 13:00 UTC, then a special day 374 days
+        // later, past the 373-day bound. The weeks up to 2019-02-12 repeat
+        // and are skipped; the week after has no work.
+        let schedule = stopped(
+            [Weekday::Sunday].into_iter().collect(),
+            &[(date(2020, 2, 19), 14)],
+        );
+        assert_eq!(
+            schedule.add(at("2019-01-01T00:00:00Z"), h(7)),
+            Err(Error::NoWorkingTime)
+        );
+        // Mirrored: Thursdays from 1985-11-07 at 12:00 UTC, and a special day
+        // 373 days and 3 hours before.
+        let schedule = stopped(
+            [Weekday::Thursday].into_iter().collect(),
+            &[(date(1984, 10, 30), 5)],
+        );
+        assert_eq!(
+            schedule.sub(at("1985-12-05T00:00:00Z"), h(5)),
+            Err(Error::NoWorkingTime)
+        );
+    }
 }
