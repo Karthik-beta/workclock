@@ -36,7 +36,10 @@ each change the tests did not notice. Some changes cannot alter behaviour
 every Sunday, in eight shards, and lists the missed mutants in each shard's
 job summary and `mutants.out` artifact. The first run's missed mutants are
 killed by tests or listed in [`docs/mutants-equivalent.md`](../mutants-equivalent.md).
-The mutmut job and the release gate are still to come.
+A second job runs mutmut on `python/workclock` and lists its survivors the
+same way; its first run (1,365 mutants: 1,206 killed, 135 survived, 22 not
+reached by any test, 2 timed out) is still to be triaged. The release gate is
+still to come.
 
 ## Consequences
 
