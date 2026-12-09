@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- JavaScript: holiday and special-day dates must be `YYYY-MM-DD`. A date-time
+  such as `"2026-12-25T23:00-05:00"` or a compact date such as `"20261225"`
+  was accepted before, keeping only its date; it now throws a `RangeError`
+  like every other malformed date.
+
 ## [0.4.1] - 2026-12-09
 
 ### Changed

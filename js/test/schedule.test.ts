@@ -641,6 +641,14 @@ describe("malformed input", () => {
       'rules[0]: holiday dates must look like "2026-12-25", got "25/12/2026"',
     ],
     [
+      () => new Schedule({ rules: [{ type: "holidays", dates: ["2026-12-25T23:00-05:00"] }] }),
+      'rules[0]: holiday dates must look like "2026-12-25", got "2026-12-25T23:00-05:00"',
+    ],
+    [
+      () => new Schedule({ rules: [{ type: "holidays", dates: ["20261225"] }] }),
+      'rules[0]: holiday dates must look like "2026-12-25", got "20261225"',
+    ],
+    [
       () => new Schedule({ rules: [{ ...special, end: "noon" }] }),
       'rules[0]: `end` must be a time such as "09:00", got "noon"',
     ],
