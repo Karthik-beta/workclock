@@ -38,8 +38,13 @@ job summary and `mutants.out` artifact. The first run's missed mutants are
 killed by tests or listed in [`docs/mutants-equivalent.md`](../mutants-equivalent.md).
 A second job runs mutmut on `python/workclock` and lists its survivors the
 same way. Its first run had 135 survivors and 22 mutants no test reached;
-after triage, every survivor is killed or listed in the same file. The
-release gate is still to come.
+after triage, every survivor is killed or listed in the same file.
+
+The release workflow calls the mutants workflow before it publishes anything.
+Its `gate` job runs `.github/scripts/mutants-gate.py`, which fails on a missed
+mutant not in the gate list at the end of `docs/mutants-equivalent.md`,
+compared without line and column. The weekly run runs the same gate. The gate
+applies from 0.5.0, earlier than the release candidate the decision names.
 
 ## Consequences
 
