@@ -62,12 +62,12 @@ Rust crate also follows Cargo's
 ## Code review
 
 Every change reaches `main` through a pull request that a maintainer reviews.
-The `main` branch requires a passing `ci-ok` check and two approving
-reviews. Two automated reviewers, CodeRabbit (`.coderabbit.yaml`) and Claude
-Approvals (`.claude/approvals.yml`), review each pull request and approve it
-once their review passes; the maintainer still reads every change before
-merging. Claude Approvals never approves a change to `.github/` or to the
-review rules.
+The `main` branch requires a passing `ci-ok` check and one approving review
+of the latest push. CodeRabbit (`.coderabbit.yaml`) reviews each pull request
+and approves it once its comments are resolved; comment `@coderabbitai review`
+to start a review. Claude Approvals (`.claude/approvals.yml`) can also approve
+when its code review passes, but never a change to `.github/` or to the review
+rules. The maintainer still reads every change before merging.
 A reviewer checks that:
 
 - **The behaviour is specified.** A behaviour change updates DESIGN.md and the
