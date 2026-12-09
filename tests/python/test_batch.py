@@ -271,6 +271,11 @@ def test_business_day_counts_broadcast(office: Schedule) -> None:
     ]
     assert office.add_business_days_many(friday, 1).tolist() == [jan(12)]
     assert office.add_business_days_many([jan(9), jan(10)], 1) == [jan(12), jan(12)]
+    starts = np.array(["2026-01-05"], dtype="datetime64[D]")
+    ends = np.array(["2026-01-06", "2026-01-07", "2026-01-09"], dtype="datetime64[D]")
+    assert office.business_days_many(starts, ends).tolist() == [
+        office.business_days(jan(5), end) for end in ends.tolist()
+    ]
 
 
 def test_bad_business_day_batches_are_rejected(office: Schedule) -> None:
@@ -330,3 +335,8 @@ def test_business_day_errors_name_the_failing_item(office: Schedule) -> None:
     far = np.array(["2026-01-05", "20000-01-01"], dtype="datetime64[D]")
     with pytest.raises(OutOfRangeError, match="item 1: date is outside the supported"):
         office.is_business_day_many(far)
+
+
+def test_numpy_scalars_are_not_arrays(office: Schedule) -> None:
+    with pytest.raises(TypeError, match="not iterable"):
+        office.is_business_day_many(np.datetime64("2026-01-05"))  # type: ignore[call-overload]

@@ -267,3 +267,25 @@ def test_subclasses_that_only_set_defaults_run_as_their_parent() -> None:
     for rule in [Office(), Combined([Office()]), compat.Rules([Office()])]:
         delta = rule.difference(utc(2026, 1, 5, 9), utc(2026, 1, 5, 12))
         assert delta.timedelta == datetime.timedelta(hours=3)
+
+
+def test_defaults_and_attributes_match_businesstimedelta(btd: ModuleType) -> None:
+    assert btd.Rule().time_off is False
+    workday = btd.WorkDayRule(datetime.time(9), datetime.time(17))
+    assert workday.working_days == [0, 1, 2, 3, 4]
+    kolkata = ZoneInfo("Asia/Kolkata")
+    rules = btd.Rules([workday], tz=kolkata)
+    assert (rules.tz, rules.time_off) == (kolkata, False)
+    assert btd.Rules([workday], tz=kolkata, time_off=True).time_off is True
+    new_year = [datetime.date(2026, 1, 1)]
+    assert repr(btd.HolidayRule(new_year)) == f"<HolidayRule: {new_year}>"
+    hour = btd.BusinessTimeDelta(workday, hours=1)
+    assert (hour + hour).rule is workday
+    assert (hour - hour).rule is workday
+    assert workday.difference(utc(2026, 1, 5, 9), utc(2026, 1, 5, 10)).rule is workday
+
+
+def test_working_days_must_be_integers() -> None:
+    rule = compat.WorkDayRule(datetime.time(9), datetime.time(17), working_days=["1"])  # type: ignore[list-item]
+    with pytest.raises(ValueError, match="got '1'"):
+        rule.difference(utc(2026, 1, 5), utc(2026, 1, 6))

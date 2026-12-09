@@ -686,3 +686,31 @@ def test_business_day_results_outside_python_dates_are_errors(office: Schedule) 
         office.add_business_days(date(9999, 12, 31), 1)
     with pytest.raises(OutOfRangeError, match=r"outside datetime\.date's range"):
         office.add_business_days(date(1, 1, 1), -1)
+
+
+def test_business_day_counts_reach_both_ends_of_64_bits(office: Schedule) -> None:
+    # The count is accepted; the date it reaches is not.
+    for n in (2**63 - 1, -(2**63)):
+        with pytest.raises(OutOfRangeError, match=r"^date is outside"):
+            office.add_business_days(WEDNESDAY, n)
+
+
+def test_amounts_reach_the_ends_of_64_bits_of_microseconds(office: Schedule) -> None:
+    least = timedelta(microseconds=-(2**63))
+    with pytest.raises(OutOfRangeError, match=r"^result is outside"):
+        office.add(utc(7, 10), least)
+    with pytest.raises(OutOfRangeError, match=r"^amount"):
+        office.add(utc(7, 10), least - timedelta(microseconds=1))
+
+
+def test_results_keep_the_zone_of_the_input(office: Schedule) -> None:
+    tokyo = ZoneInfo("Asia/Tokyo")
+    t = utc(7, 10).astimezone(tokyo)
+    for value in office.previous_period(t):
+        assert value.tzinfo is tokyo
+    for period in office.iter_periods(t, utc(9, 17).astimezone(tokyo)):
+        assert [value.tzinfo for value in period] == [tokyo, tokyo]
+
+
+def test_holidays_accept_a_plain_dict_of_dates() -> None:
+    assert Holidays({date(2026, 1, 1): "New Year"}).dates == {date(2026, 1, 1)}
