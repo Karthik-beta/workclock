@@ -68,5 +68,8 @@ libraries.
 - Finding 3: JavaScript holiday and special-day dates now go through the
   strict date parser.
 
-Still open: the fuzz targets do not cover the business-day functions or the
-bindings.
+The review also noted that fuzzing missed the business-day functions and the
+bindings. A `business_days` fuzz target now checks the business-day functions
+against a count by date, and fuzz tests in Python (Hypothesis) and JavaScript
+(fast-check) pass arbitrary arguments to every public entry point of each
+binding.
