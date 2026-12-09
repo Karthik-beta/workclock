@@ -116,7 +116,9 @@ also_copy = [
     "examples/python/",
     "tests/fixtures/",
     "README.md",
-    "python/README.md",
+    # For python/README.md; mutmut copies a lone file only into an existing
+    # directory.
+    "python/",
 ]
 
 [tool.pytest.ini_options]
