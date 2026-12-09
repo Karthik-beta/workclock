@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-09
+
 ### Changed
 
 - Python wheels are reproducible: building the same source twice gives the
@@ -187,7 +189,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Examples in Rust, Python and JavaScript: when a support ticket is due and
   how much of its SLA has been used.
 
-[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.4.1
 [0.4.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.2.0
