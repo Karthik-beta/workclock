@@ -23,3 +23,10 @@ path = "fuzz_targets/operations.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "business_days"
+path = "fuzz_targets/business_days.rs"
+test = false
+doc = false
+bench = false

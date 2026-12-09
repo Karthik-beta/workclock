@@ -133,6 +133,28 @@ impl Window {
     }
 }
 
+/// A date in 1900–2200.
+#[derive(Arbitrary, Debug)]
+pub struct Day(u32);
+
+impl Day {
+    #[must_use]
+    pub fn get(&self) -> Date {
+        date(self.0)
+    }
+}
+
+/// A wall-clock time to the minute.
+#[derive(Arbitrary, Debug)]
+pub struct Minute(u16);
+
+impl Minute {
+    #[must_use]
+    pub fn get(&self) -> Time {
+        minute(self.0)
+    }
+}
+
 fn zone_name(n: u8) -> &'static str {
     ZONES[usize::from(n) % ZONES.len()]
 }
