@@ -579,6 +579,27 @@ def test_periods_in_a_range(office: Schedule, nights: Schedule) -> None:
         office.periods(datetime(2026, 1, 5), utc(6, 0))
 
 
+def test_iter_periods_matches_periods_across_batches(
+    office: Schedule, nights: Schedule
+) -> None:
+    # Over 1,024 periods each, so the iterator resumes between batches, and
+    # the night shifts cross every day boundary.
+    a, b = datetime(2026, 1, 5, 10, tzinfo=UTC), datetime(2036, 3, 1, 12, tzinfo=UTC)
+    for schedule in (office, nights):
+        periods = schedule.periods(a, b)
+        assert len(periods) > 2048
+        assert list(schedule.iter_periods(a, b)) == periods
+    assert list(office.iter_periods(b, a)) == []
+
+
+def test_iter_periods_is_lazy_and_checks_inputs_at_once(office: Schedule) -> None:
+    far = datetime(9999, 12, 1, tzinfo=UTC)
+    first = next(office.iter_periods(utc(5, 10), far))
+    assert first == (utc(5, 10), utc(5, 12))
+    with pytest.raises(ValueError, match="naive"):
+        office.iter_periods(datetime(2026, 1, 5), utc(6, 0))
+
+
 def test_periods_never_fail_where_searches_do() -> None:
     # The schedule of P22: no working time from 2019, so searches fail.
     schedule = Schedule(

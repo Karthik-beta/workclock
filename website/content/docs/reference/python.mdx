@@ -576,6 +576,23 @@ support.periods(
 #  (2026-12-29 09:00, 12:00), (2026-12-29 13:00, 17:00)], London time
 ```
 
+## `Schedule.iter_periods`
+
+```python
+Schedule.iter_periods(a: datetime, b: datetime) -> Iterator[tuple[datetime, datetime]]
+```
+
+Yields the same periods as `periods`, computed as they are read, so memory stays bounded however long the range. New in 0.5. It checks `a` and `b` when called and raises as `periods` does; `OutOfRangeError` for a period outside `datetime`'s years comes while iterating.
+
+```python
+from itertools import islice
+
+start = datetime(2026, 12, 24, 10, tzinfo=london)
+periods = support.iter_periods(start, datetime(9999, 1, 1, tzinfo=london))
+for begin, end in islice(periods, 3):
+    print(begin, end)  # the first three periods, without listing the rest
+```
+
 ## `Schedule.hours_on`
 
 ```python

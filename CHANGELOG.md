@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Schedule.iter_periods` in Python and `Schedule.iterPeriods` in JavaScript
+  yield the periods of a range as they are read, so memory stays bounded
+  however long the range. `periods` still returns a list or array.
+
 ### Fixed
 
 - JavaScript: holiday and special-day dates must be `YYYY-MM-DD`. A date-time

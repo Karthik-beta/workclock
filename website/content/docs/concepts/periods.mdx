@@ -213,6 +213,8 @@ support.isWorking("2026-12-28T11:00:00Z"); // false, a holiday
 | Python | `workclock.Schedule.periods` | A list of `(start, end)` tuples of `datetime`s in the `tzinfo` of `a` |
 | JavaScript | `Schedule.periods` | An array of `Period`s, `{ start, end }`, of two `Date`s |
 
+For a long or open-ended range, Python's `iter_periods` and JavaScript's `iterPeriods` yield the same periods one at a time instead of building the whole list, like Rust's `periods` already does.
+
 From 10:00 on Thursday 24 December to midnight before Wednesday 30 December, the desk has four periods: the rest of Thursday's morning, Thursday's afternoon, and both halves of Tuesday 29 December.
 
 <Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>

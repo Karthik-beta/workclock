@@ -206,6 +206,10 @@ describe("the engine agrees with the oracle on the new queries", () => {
             .periods(new Date(a), new Date(a + d))
             .map(({ start, end }) => [start.getTime(), end.getTime()]);
           expect(periods).toEqual(built.oracle.periods(a, a + d));
+          const iterated = [...built.engine.iterPeriods(new Date(a), new Date(a + d))];
+          expect(iterated.map(({ start, end }) => [start.getTime(), end.getTime()])).toEqual(
+            periods,
+          );
         }
       }),
     );

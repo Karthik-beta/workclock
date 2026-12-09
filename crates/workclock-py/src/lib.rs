@@ -252,6 +252,16 @@ impl Schedule {
         Ok(py.detach(|| self.0.periods(a, b).map(period).collect()))
     }
 
+    fn iter_periods(slf: Py<Self>, a: i64, b: i64) -> PyResult<PeriodIter> {
+        let (lo, end) = (engine(instant(a))?, engine(instant(b))?);
+        Ok(PeriodIter {
+            schedule: slf,
+            lo,
+            end,
+            batch: Vec::new().into_iter(),
+        })
+    }
+
     /// Each period as `(start, start offset, end, end offset)`, offsets in
     /// seconds east of UTC in the schedule's zone.
     fn hours_on(&self, d: i64) -> PyResult<Vec<(i64, i32, i64, i32)>> {
@@ -402,12 +412,52 @@ fn day_bounds(zone_name: &str, date: DateTuple) -> PyResult<(i64, i64)> {
     engine(next.and_then(|next| Ok((midnight(date)?, midnight(next)?))))
 }
 
+/// How many periods `PeriodIter` computes at a time.
+const PERIOD_BATCH: usize = 1024;
+
+/// The periods of `Schedule.iter_periods`, a batch at a time, so memory stays
+/// bounded however long the range is.
+#[pyclass(module = "workclock._workclock")]
+struct PeriodIter {
+    schedule: Py<Schedule>,
+    /// Where the next batch starts.
+    lo: Timestamp,
+    end: Timestamp,
+    batch: std::vec::IntoIter<(i64, i64)>,
+}
+
+#[pymethods]
+impl PeriodIter {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__(&mut self, py: Python<'_>) -> Option<(i64, i64)> {
+        if let Some(next) = self.batch.next() {
+            return Some(next);
+        }
+        let (schedule, lo, end) = (self.schedule.get(), self.lo, self.end);
+        let batch: Vec<_> = py.detach(|| schedule.0.periods(lo, end).take(PERIOD_BATCH).collect());
+        // Periods are maximal, so the next one starts after the last one ends.
+        self.lo = match batch.last() {
+            Some(last) if batch.len() == PERIOD_BATCH => last.end,
+            _ => end,
+        };
+        self.batch = batch
+            .into_iter()
+            .map(period)
+            .collect::<Vec<_>>()
+            .into_iter();
+        self.batch.next()
+    }
+}
+
 #[pymodule]
 mod _workclock {
     use pyo3::prelude::*;
 
     #[pymodule_export]
-    use super::{day_bounds, local_date, EngineError, Schedule};
+    use super::{day_bounds, local_date, EngineError, PeriodIter, Schedule};
 
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
