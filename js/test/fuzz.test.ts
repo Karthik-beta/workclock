@@ -171,7 +171,11 @@ test("any input throws only documented errors", () => {
       fc.oneof(fc.constant(undefined), zones),
       fc.array(calls, { minLength: 1, maxLength: 8 }),
       (extra, timeZone, sequence) => {
-        const options = { timeZone, rules: [workday, ...extra] };
+        // Rules that fail on their own are dropped, so one bad rule does not
+        // keep the rest from running.
+        const valid = (rule: unknown) =>
+          attempt(() => new Schedule({ rules: [workday, rule] as any })) !== undefined;
+        const options = { timeZone, rules: [workday, ...extra.filter(valid)] };
         const schedule = attempt(() => new Schedule(options as any));
         if (!(schedule instanceof Schedule)) return;
         built++;
@@ -180,7 +184,7 @@ test("any input throws only documented errors", () => {
     ),
     { numRuns: 500 },
   );
-  expect(built).toBeGreaterThan(50);
+  expect(built).toBeGreaterThan(150);
 });
 
 test("junk options throw only documented errors", () => {
