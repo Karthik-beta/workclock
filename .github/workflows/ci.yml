@@ -533,6 +533,8 @@ jobs:
       - run: zizmor --format github .github/
         env:
           GH_TOKEN: ${{ github.token }}
+      # What zizmor and actionlint leave out of the OpenSSF Scorecard checks.
+      - run: python3 .github/scripts/posture-check.py
       # actionlint runs shellcheck, which the runner image provides, on every
       # `run` script.
       - run: |
