@@ -310,6 +310,8 @@ jobs:
       - run: uv run mypy
       # Checks that the extension's stub matches the compiled module.
       - run: uv run python -m mypy.stubtest workclock._workclock
+      # Every file has copyright and license information (REUSE.toml).
+      - run: uvx --from "reuse[charset-normalizer]==6.3.0" reuse lint
 
   python-test:
     strategy:
