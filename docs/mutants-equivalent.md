@@ -12,6 +12,10 @@ Each entry names the function and the change, without line numbers, which
 move. A missed mutant not listed here needs a test. A timed-out mutant counts
 as caught: the change made a search run past its bound.
 
+Every release runs cargo-mutants and fails if a missed mutant is not in the
+[gate list](#gate-list) at the end of this file. When a change adds an
+equivalent mutant, add its reason in a section and its name to the list.
+
 ## Rust: fast paths that only skip repeated work
 
 `between`, `business_days`, `forward`, `backward` and `advance` skip a week
@@ -113,3 +117,43 @@ and gives the same answer more slowly.
   dict through the loop whose `get` only reads; and `date(year, 2, 1)` or
   `date(year, 1, 2)` for `date(year, 1, 1)`, since any date of a year makes
   python-holidays fill that year.
+
+## Gate list
+
+The missed cargo-mutants names, as `.github/scripts/mutants-gate.py` reads
+them: without line and column, one line per mutant, so a change made twice
+in one function is listed twice.
+
+```text
+crates/workclock/src/engine.rs: replace < with <= in resolve
+crates/workclock/src/holiday.rs: replace HolidayDates::none_near -> bool with false
+crates/workclock/src/schedule.rs: replace * with +
+crates/workclock/src/schedule.rs: replace * with /
+crates/workclock/src/schedule.rs: replace Schedule::builder -> ScheduleBuilder with Default::default()
+crates/workclock/src/schedule.rs: replace == with != in Schedule::between
+crates/workclock/src/schedule.rs: replace match guard whole && self.repeats(lo) with false in Schedule::between
+crates/workclock/src/schedule.rs: replace match guard period.end < hi || period.end.duration_since(period.start) >= self.search_limit with false in Schedule::next_period
+crates/workclock/src/schedule.rs: replace || with && in Schedule::next_period
+crates/workclock/src/schedule.rs: replace < with > in Schedule::next_period
+crates/workclock/src/schedule.rs: replace > with >= in Schedule::next_period
+crates/workclock/src/schedule.rs: replace match guard period.start > lo || period.end.duration_since(period.start) >= self.search_limit with false in Schedule::previous_period
+crates/workclock/src/schedule.rs: replace match guard t.duration_since(lo) > self.search_limit with false in Schedule::previous_period
+crates/workclock/src/schedule.rs: replace || with && in Schedule::previous_period
+crates/workclock/src/schedule.rs: replace > with < in Schedule::previous_period
+crates/workclock/src/schedule.rs: replace > with == in Schedule::previous_period
+crates/workclock/src/schedule.rs: replace > with >= in Schedule::previous_period
+crates/workclock/src/schedule.rs: replace match guard week_end.is_some() && self.dates_repeat(start) with false in Schedule::business_days
+crates/workclock/src/schedule.rs: replace == with != in Schedule::forward
+crates/workclock/src/schedule.rs: replace += with -= in Schedule::forward
+crates/workclock/src/schedule.rs: replace == with != in Schedule::backward
+crates/workclock/src/schedule.rs: replace += with -= in Schedule::backward
+crates/workclock/src/schedule.rs: replace Schedule::repeats -> bool with false
+crates/workclock/src/schedule.rs: replace Schedule::no_special_date_near -> bool with false
+crates/workclock/src/schedule.rs: replace < with <= in Schedule::advance
+crates/workclock/src/schedule.rs: replace += with *= in Schedule::advance
+crates/workclock/src/schedule.rs: replace > with < in Schedule::advance
+crates/workclock/src/schedule.rs: replace Schedule::dates_repeat -> bool with false
+crates/workclock/src/workday.rs: replace Shifts::steady -> bool with false
+crates/workclock/src/workday.rs: replace > with == in Shifts::steady
+crates/workclock/src/workday.rs: replace > with >= in Shifts::steady
+```
