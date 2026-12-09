@@ -105,12 +105,12 @@ ignore_missing_imports = true
 module = ["test_benchmarks"]
 disallow_untyped_calls = false
 
-# Mutation testing (ADR 0017), on Linux in .github/workflows/mutants.yml:
-# `uv sync --locked --group mutation`, then `uv run mutmut run`. pythonpath
-# puts the mutated copy in mutants/python ahead of the installed package.
+# Mutation testing (ADR 0017), on Linux in .github/workflows/mutants.yml.
+# mutmut imports its mutated copy from mutants/src only, so the job first
+# links src to python: `ln -s python src && uv run mutmut run`.
 [tool.mutmut]
-paths_to_mutate = ["python/workclock/"]
-tests_dir = ["tests/python/"]
+source_paths = ["src/workclock/"]
+pytest_add_cli_args_test_selection = ["tests/python/"]
 also_copy = [
     "benchmarks/python/",
     "examples/python/",
@@ -118,7 +118,6 @@ also_copy = [
     "README.md",
     "python/README.md",
 ]
-pytest_add_cli_args = ["-o", "pythonpath=python tests/python benchmarks/python"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
