@@ -17,6 +17,7 @@ errors: list[str] = []
 
 
 def tracked(*patterns: str) -> list[Path]:
+    """Return the tracked files matching ``patterns``, or all of them."""
     out = subprocess.run(
         ["git", "ls-files", "-z", "--", *patterns],
         capture_output=True,
@@ -27,17 +28,23 @@ def tracked(*patterns: str) -> list[Path]:
 
 
 def fail(where: str, message: str) -> None:
+    """Record a problem to report at the end."""
     errors.append(f"{where}: {message}")
 
 
 # Pinned-Dependencies: installs in CI must be pinned by hash.
 INSTALL_RULES = [
     (
-        re.compile(r"(?<![\w-])(?<!uv )pip3? install(?!.*(--require-hashes|--no-index))"),
+        re.compile(
+            r"(?<![\w-])(?<!uv )pip3? install(?!.*(--require-hashes|--no-index))"
+        ),
         "pip install needs --require-hashes or --no-index",
     ),
     (re.compile(r"\bnpm (install|i)\b"), "use npm ci from a lockfile, not npm install"),
-    (re.compile(r"\b(curl|wget)\b[^|#]*\|\s*(sudo\s+)?(ba)?sh\b"), "do not pipe a download into a shell"),
+    (
+        re.compile(r"\b(curl|wget)\b[^|#]*\|\s*(sudo\s+)?(ba)?sh\b"),
+        "do not pipe a download into a shell",
+    ),
 ]
 for path in tracked(".github/*.yml", ".github/*.yaml", ".github/*.sh", "*Dockerfile*"):
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

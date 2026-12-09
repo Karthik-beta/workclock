@@ -14,18 +14,28 @@ import sys
 from pathlib import Path
 
 results = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-baseline = json.loads(Path(".github/scorecard-baseline.json").read_text(encoding="utf-8"))
+baseline = json.loads(
+    Path(".github/scorecard-baseline.json").read_text(encoding="utf-8")
+)
 scores = {check["name"]: check["score"] for check in results["checks"]}
 
 failed = False
 for name, floor in sorted(baseline.items()):
     score = scores.get(name)
     if score is None or score < floor:
-        reason = "missing" if score is None else f"{score} (inconclusive)" if score < 0 else score
+        if score is None:
+            reason = "missing"
+        elif score < 0:
+            reason = f"{score} (inconclusive)"
+        else:
+            reason = str(score)
         print(f"::error::Scorecard {name}: {reason}, baseline {floor}")
         failed = True
     elif score > floor:
-        print(f"::notice::Scorecard {name}: {score}, above baseline {floor}; raise the baseline")
+        print(
+            f"::notice::Scorecard {name}: {score}, above baseline {floor};"
+            " raise the baseline"
+        )
 for name in sorted(scores.keys() - baseline.keys()):
     print(f"::notice::Scorecard {name}: {scores[name]}, not in the baseline; add it")
 print(f"Scorecard aggregate: {results.get('score')}")
