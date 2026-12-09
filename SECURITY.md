@@ -61,6 +61,10 @@ long-lived tokens are involved.
   which `--bundle` reads instead of asking the GitHub API. From 0.5 the same
   bundle is also attached as `workclock-<version>.intoto.jsonl`, the name SLSA
   tools look for.
+- **SBOMs** from 0.5: each release attaches a CycloneDX 1.5 SBOM of the Rust
+  crates built into each package, `workclock-<version>-rust.cdx.json`,
+  `-python.cdx.json` and `-npm.cdx.json`. The provenance attestation covers
+  them like the other release files.
 - **Releases 0.1.3 to 0.4.0** came before attestations. Each has a
   `SHA256SUMS` file, signed with the same key as `SHA256SUMS.sig`. Check
   the signature, then the files:
