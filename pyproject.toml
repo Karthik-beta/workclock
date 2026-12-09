@@ -51,6 +51,9 @@ dev = [
     "ruff",
     "tzdata",
 ]
+mutation = [
+    "mutmut>=3.10.0",
+]
 
 [tool.maturin]
 manifest-path = "crates/workclock-py/Cargo.toml"
@@ -101,6 +104,21 @@ ignore_missing_imports = true
 # pytest-benchmark does not annotate its fixture's methods.
 module = ["test_benchmarks"]
 disallow_untyped_calls = false
+
+# Mutation testing (ADR 0017), on Linux in .github/workflows/mutants.yml:
+# `uv sync --locked --group mutation`, then `uv run mutmut run`. pythonpath
+# puts the mutated copy in mutants/python ahead of the installed package.
+[tool.mutmut]
+paths_to_mutate = ["python/workclock/"]
+tests_dir = ["tests/python/"]
+also_copy = [
+    "benchmarks/python/",
+    "examples/python/",
+    "tests/fixtures/",
+    "README.md",
+    "python/README.md",
+]
+pytest_add_cli_args = ["-o", "pythonpath=python tests/python benchmarks/python"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
