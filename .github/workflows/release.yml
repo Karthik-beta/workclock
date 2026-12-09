@@ -368,7 +368,9 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
-          # Attach the signed provenance too, for verifiers that read release files.
+          # Attach the signed provenance too, for verifiers that read release
+          # files; `.intoto.jsonl` is the name SLSA tools and Scorecard look for.
           cp "$BUNDLE" "dist/workclock-$VERSION.sigstore.json"
+          jq -c . "$BUNDLE" > "dist/workclock-$VERSION.intoto.jsonl"
           awk -v v="$VERSION" 'index($0, "## [" v "] - ") == 1 {f = 1; next} /^## \[/ || /^\[[^]]+\]: / {f = 0} f' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "workclock $VERSION" --notes-file notes.md
