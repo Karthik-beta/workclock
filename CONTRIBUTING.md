@@ -296,7 +296,10 @@ actionlint
 - `strict` type checking, ESM output with generated `.d.ts` files.
 
 **Every source file** starts with an [SPDX](https://spdx.dev/learn/handling-license-info/)
-copyright and license header, which `.github/scripts/spdx-check.sh` checks in CI:
+copyright and license header, which `.github/scripts/spdx-check.sh` checks in CI.
+Files that cannot carry one are covered by [`REUSE.toml`](REUSE.toml), and CI
+runs `reuse lint` so the repository stays [REUSE](https://reuse.software/)
+compliant; third-party files keep their own license there.
 
 ```rust
 // SPDX-FileCopyrightText: 2026 Karthik P
