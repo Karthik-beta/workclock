@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  # Approve once every review comment is resolved, so the review counts
+  # toward the approvals that main requires.
+  request_changes_workflow: true
