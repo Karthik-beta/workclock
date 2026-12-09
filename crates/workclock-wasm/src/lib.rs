@@ -871,7 +871,7 @@ fn dates(rule: &JsValue, noun: &str) -> Result<Vec<Date>, JsValue> {
                     show(&value)
                 ))
             })?;
-            text.parse().map_err(|_| {
+            parse_date(&text).map_err(|_| {
                 range_error(&format!(
                     "{noun} dates must look like \"2026-12-25\", got {text:?}"
                 ))
