@@ -128,6 +128,14 @@ TOKYO = ZoneInfo("Asia/Tokyo")
     *[datetime.datetime(2026, 1, 1, tzinfo=UTC)] * 2,
     datetime.timedelta(hours=24),
 )
+# Subtracting crosses two holidays; the difference is not whole days.
+@example(
+    [FIRST, FIRST + datetime.timedelta(3)],
+    "UTC",
+    datetime.datetime(2026, 1, 10, tzinfo=UTC),
+    datetime.datetime(2026, 1, 1, 6, tzinfo=UTC),
+    datetime.timedelta(hours=30),
+)
 def test_holiday_rule_alone_counts_whole_local_days(
     dates: list[datetime.date],
     zone: str,
