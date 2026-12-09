@@ -1,5 +1,4 @@
 version: 1
-mode: observe
 rules:
   - purpose: "One person is enough for every change. When Claude's review passes, Claude approves."
     paths: ["**"]
