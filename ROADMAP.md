@@ -18,6 +18,8 @@ Make workclock a one-import change for users of dormant libraries.
 - A published conformance suite: the shared fixtures flattened into one JSON
   Lines stream that every binding replays, and a checker that requires
   byte-identical transcripts across languages.
+- Recurring holiday rules and schedule algebra's combined schedules in the
+  schedule format, so both are part of spec version 1.
 - Differential tests against each drop-in's original test suite, and tests
   under unusual host time zones.
 
@@ -57,8 +59,8 @@ byte in every language.
 ## After 1.0
 
 New features in 1.x minor releases, starting with an `Sla` clock (pauses,
-remaining time, breach) and a Polars plugin, then recurring holiday rules,
-`explain` and schedule algebra. R, Swift, Elixir and Dart bindings follow in
+remaining time, breach) and a Polars plugin, then `explain` and the
+schedule algebra operations. R, Swift, Elixir and Dart bindings follow in
 1.x releases.
 
 ## Not planned
