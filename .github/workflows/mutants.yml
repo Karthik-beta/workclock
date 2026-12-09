@@ -1,7 +1,8 @@
 name: Mutants
 
-# Mutation testing of the core crate (ADR 0017): changes one expression at a
-# time and reports each change the tests did not notice.
+# Mutation testing (ADR 0017): changes one expression at a time in the core
+# crate and the Python package, and reports each change the tests did not
+# notice.
 on:
   schedule:
     - cron: "41 2 * * 0"
@@ -9,6 +10,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/mutants.yml
+      - pyproject.toml
 
 permissions:
   contents: read
@@ -63,4 +65,38 @@ jobs:
         with:
           name: mutants-${{ matrix.shard }}
           path: mutants.out/
+          if-no-files-found: ignore
+
+  mutmut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.13"
+          save-cache: false
+      - run: uv sync --locked --group mutation
+      - run: uv run mutmut run
+      - name: Survivors
+        if: always()
+        run: |
+          uv run mutmut results > mutmut-results.txt || true
+          {
+            echo "### mutmut"
+            echo "- survived or timed out: $(grep -c . mutmut-results.txt)"
+            echo '```'
+            cat mutmut-results.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutmut
+          path: mutmut-results.txt
           if-no-files-found: ignore
