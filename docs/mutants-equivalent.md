@@ -5,13 +5,14 @@ SPDX-License-Identifier: MIT
 
 # Equivalent mutants
 
-Mutants of `crates/workclock/src` that cargo-mutants reports as missed but
-that cannot change an answer ([ADR 0017](adr/0017-mutation-testing-gate.md)).
+Mutants of `crates/workclock/src` that cargo-mutants reports as missed, and
+of `python/workclock` that mutmut reports as survived, that cannot change an
+answer ([ADR 0017](adr/0017-mutation-testing-gate.md)).
 Each entry names the function and the change, without line numbers, which
 move. A missed mutant not listed here needs a test. A timed-out mutant counts
 as caught: the change made a search run past its bound.
 
-## Fast paths that only skip repeated work
+## Rust: fast paths that only skip repeated work
 
 `between`, `business_days`, `forward`, `backward` and `advance` skip a week
 whose working time repeats the week before. A mutant that turns the skip off,
@@ -35,7 +36,7 @@ and gives the same answer more slowly.
   the count at zero, and `>` with `<` in `count > 0`; either way no week is
   kept to skip.
 
-## Margins that other code already covers
+## Rust: margins that other code already covers
 
 - `REACH`: replace `*` with `+` or `/` (28 hours or none). `repeats` widens
   its window by `REACH`, but `local_dates` already adds two dates before the
@@ -61,7 +62,7 @@ and gives the same answer more slowly.
   covers its work after 2019 has minutes of work a day before 1914, when Sao
   Paulo kept local mean time.
 
-## Unreachable conditions
+## Rust: unreachable conditions
 
 - `resolve`: replace `<` with `<=` in `date.year() < 0`. The year only picks
   the end of the range when conversion fails, which happens only at the ends
@@ -70,3 +71,45 @@ and gives the same answer more slowly.
   called with `n != 0`.
 - `Schedule::builder`: replace with `Default::default()`, which is what it
   returns.
+
+## Python: wider searches and dropped digits
+
+- `compat.HolidayRule.next`, `previous` and `difference`: replace the start
+  or end of the slice of holidays with `None`, or the one date of slack with
+  two. The loop then checks more holidays, and checks each one's bounds.
+- `compat.HolidayRule.difference`: start `total` at 1, or count each holiday
+  as at least 1 (`max(1, ...)`). Both add less than a microsecond per
+  holiday, and the result keeps hours and whole seconds, as businesstimedelta
+  does.
+- `compat.HolidayRule._add` and `_sub`: replace `_UTC` with `None` in
+  `astimezone`. Subtracting two aware datetimes compares instants, so the
+  length is the same. Adding or subtracting `left` in the host's zone would
+  differ only across a summer-time change of the host's zone; CI runs in UTC.
+- `_schedule._offset`: `seconds == 0` replaced with `False` or
+  `seconds == 1`. `timezone(timedelta(0))` returns the `UTC` singleton.
+- `_schedule._micros`: replace the first `<=` with `<`. The first supported
+  instant is in year -9999, before any Python `datetime`.
+- `_schedule._each`: `strict=True` replaced with `False`, `None` or nothing.
+  The only call with two columns pairs results with the zones of the inputs
+  they came from, so both have one length.
+
+## Python: NumPy defaults
+
+- `_arrays.from_list` and `_arrays.from_micros`: `dtype=np.int64` replaced
+  with `None` or left out, and `Schedule.is_business_day_many` and
+  `business_days_many` passing `None` for `"bool"` and `"int64"`. NumPy 2
+  reads a list of Python integers as `int64` and of booleans as `bool`.
+- `_arrays.from_list`: the test for `"datetime64[D]"` inverted or changed.
+  Both branches turn a list of integers into `datetime64[D]` or another
+  dtype the same way; the first only avoids a copy.
+- `_arrays.to_micros` and `to_counts`: `"XX"` added around the dtype kinds
+  `"biufc"`, `"mM"` and `"iu"`. A kind is one character, and no kind is `X`.
+
+## Python: caches and lookups
+
+- `compat._require_supported`: `supported = None` or `_SUPPORTED.get(None)`.
+  The check is worked out again instead of read from the cache.
+- `compat._holiday_dates`: `and` replaced with `or`, which also sends a plain
+  dict through the loop whose `get` only reads; and `date(year, 2, 1)` or
+  `date(year, 1, 2)` for `date(year, 1, 1)`, since any date of a year makes
+  python-holidays fill that year.
