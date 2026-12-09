@@ -55,6 +55,29 @@ Versions follow [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html), and the
 Rust crate also follows Cargo's
 [SemVer compatibility rules](https://doc.rust-lang.org/cargo/reference/semver.html).
 
+## Code review
+
+Every change reaches `main` through a pull request that a maintainer reviews.
+The `main` branch requires a passing `ci-ok` check and code-owner review.
+A reviewer checks that:
+
+- **The behaviour is specified.** A behaviour change updates DESIGN.md and the
+  shared fixture, and every binding passes the new examples.
+- **It is tested.** A fix starts with a test that failed before it; a feature
+  adds tests in every binding it reaches. No test was weakened.
+- **It is safe.** Untrusted input is validated, no new code can panic or loop
+  without a bound, no `unsafe` is added, and new dependencies were discussed
+  first and pass `cargo deny`.
+- **The public API holds.** Names follow the conventions of each language,
+  and breaking changes are listed in the CHANGELOG.
+- **It is clear.** Comments explain why, not what; docs and examples match the
+  code.
+
+A change is accepted when CI passes and the reviewer has no open threads. A
+change by a maintainer is reviewed by another maintainer where there is one;
+while there is a single maintainer, that maintainer reviews their own pull
+request against this list before merging.
+
 ## Repository layout
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the pieces fit together,
