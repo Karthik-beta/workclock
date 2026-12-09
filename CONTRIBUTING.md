@@ -284,6 +284,7 @@ actionlint
 ## Standards
 
 **Rust**
+
 - [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/).
 - `rustfmt` with the default configuration.
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings -W clippy::pedantic`.
@@ -293,11 +294,13 @@ actionlint
   advisories.
 
 **Python**
+
 - PEP 8 and PEP 257, enforced by `ruff check` and `ruff format`.
 - PEP 484 types, PEP 561 stubs, `mypy --strict` on stubs and tests.
 - PEP 621 metadata, built with maturin following the PyO3 user guide.
 
 **TypeScript**
+
 - `strict` type checking, ESM output with generated `.d.ts` files.
 
 **Every source file** starts with an [SPDX](https://spdx.dev/learn/handling-license-info/)
