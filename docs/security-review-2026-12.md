@@ -58,6 +58,15 @@ libraries.
 
 ## Follow-up
 
-Still open: lazy `periods` in the bindings, limits or guidance for very large
-ranges, and a strict parser for JavaScript holiday dates (findings 1 to 3).
-The fuzz targets do not yet cover the business-day functions or the bindings.
+- Finding 1: Python's `iter_periods` and JavaScript's `iterPeriods` yield
+  periods a batch at a time, so memory stays bounded; `periods` still
+  returns them all at once for callers who want a list.
+- Finding 2: [Inputs and precision](https://workclock.karthik.nz/docs/concepts/inputs-and-precision/#supported-range)
+  says how work grows with the range and that untrusted ranges should be
+  capped. The single-call Python methods keep the GIL, since they usually
+  take microseconds.
+- Finding 3: JavaScript holiday and special-day dates now go through the
+  strict date parser.
+
+Still open: the fuzz targets do not cover the business-day functions or the
+bindings.
