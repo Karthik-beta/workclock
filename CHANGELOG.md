@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Schedule.iter_periods` in Python and `Schedule.iterPeriods` in JavaScript
   yield the periods of a range as they are read, so memory stays bounded
   however long the range. `periods` still returns a list or array.
+- Each GitHub release attaches a CycloneDX SBOM for the Rust crate, the Python
+  package and the npm package, covered by the release's provenance attestation.
 
 ### Fixed
 
