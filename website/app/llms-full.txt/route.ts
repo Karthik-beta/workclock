@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { llmsFull } from '@/lib/llms';
 
 export const dynamic = 'force-static';

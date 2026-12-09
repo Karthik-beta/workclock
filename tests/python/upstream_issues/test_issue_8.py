@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """seppemans/businesstimedelta#8: TypeError when using a HolidayRule.
 
 `HolidayRule.next_holiday()` returns None when no holiday falls within its

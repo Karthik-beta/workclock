@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 export function DueMarker({ xPercent, yPx }: { xPercent: number; yPx: number }) {
   return (
     <div

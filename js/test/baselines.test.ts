@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // The standard-library baseline in bench/ must agree with workclock.
 
 import { describe, expect, test } from "vitest";

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // Serves out/ at the site root, as GitHub Pages will. Node built-ins only.
 // Usage: node scripts/serve-out.mjs [port]
 import { createReadStream, existsSync, statSync } from 'node:fs';

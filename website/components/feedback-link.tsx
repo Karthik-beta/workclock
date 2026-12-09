@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { discussionsUrl, docsIssueUrl } from '@/lib/shared';
 
 const linkClass =

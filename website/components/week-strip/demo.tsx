@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 'use client';
 import { CircleX, Minus, Plus } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 /// How [`Schedule::add_business_days`](crate::Schedule::add_business_days)
 /// adjusts a date that is not a business day when it moves by zero days.
 ///

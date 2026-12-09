@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { useId } from 'react';
 
 // Geometry and dot colours are the logo masters' (wiki: Brand). The light dot is #D98A00,

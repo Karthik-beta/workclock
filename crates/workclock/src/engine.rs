@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Interval arithmetic over blocks of working time.
 
 use std::ops::RangeInclusive;

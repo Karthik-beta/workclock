@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { expect, test } from '@playwright/test';
 
 for (const pagePath of ['/', '/playground/', '/docs/', '/no-such-page/']) {

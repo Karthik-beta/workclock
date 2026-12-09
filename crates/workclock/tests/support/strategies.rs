@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! proptest strategies for random schedules and queries.
 //!
 //! Queries fall in 2026, which contains DST transitions in every zone used

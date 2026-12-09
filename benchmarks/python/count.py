@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Count the instructions each Python call executes, under Valgrind's cachegrind.
 
     uv run python benchmarks/python/count.py instructions.json

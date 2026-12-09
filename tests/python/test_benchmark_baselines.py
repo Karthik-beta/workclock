@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """The standard-library baseline in benchmarks/python must agree with workclock."""
 
 from datetime import UTC, datetime

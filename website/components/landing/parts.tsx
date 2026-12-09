@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import type { ComponentProps } from 'react';
 import { repoUrl } from '@/lib/shared';
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """seppemans/businesstimedelta#9: infinite loop when subtracting hours.
 
 The workday rule is in Los Angeles but the holiday rule defaults to UTC, and

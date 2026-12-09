@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Compare two instruction counts written by benchmarks/python/count.py.
 
     python benchmarks/compare_instructions.py BASE.json HEAD.json

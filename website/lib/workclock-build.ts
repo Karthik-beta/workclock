@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import init from 'workclock/web';

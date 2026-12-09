@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-FileCopyrightText: 2015 Sebastiaan Boer
+# SPDX-License-Identifier: MIT
+
 # Ported from businesstimedelta 1.0.1, test/businesstimedelta_tests.py.
 # Copyright (c) 2015 Sebastiaan Boer, MIT License; see NOTICE.
 

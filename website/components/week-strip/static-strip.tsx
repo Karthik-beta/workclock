@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { Schedule } from 'workclock/web';
 import { initWorkclock } from '@/lib/workclock-build';
 import { type DemoInputs, caption, computeStrip, dueSentence, readmeInputs } from '@/lib/week-strip';

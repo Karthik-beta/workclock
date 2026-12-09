@@ -267,3 +267,11 @@ actionlint
 
 **TypeScript**
 - `strict` type checking, ESM output with generated `.d.ts` files.
+
+**Every source file** starts with an [SPDX](https://spdx.dev/learn/handling-license-info/)
+copyright and license header, which `.github/scripts/spdx-check.sh` checks in CI:
+
+```rust
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+```

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Runs the examples, so they keep working and printing what they claim."""
 
 import subprocess

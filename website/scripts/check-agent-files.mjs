@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // Checks the files written for coding agents after `npm run build` (wiki: Agent Experience).
 // Node built-ins only. Exits with 1 and lists every problem it finds.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';

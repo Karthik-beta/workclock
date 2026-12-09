@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Compares the typed API with the brute-force oracle on random schedules.
 
 The oracle is slow, so spans and durations stay short. The example count comes

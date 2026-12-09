@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! When is a support ticket due, and how much of its SLA has been used?
 //!
 //! ```sh

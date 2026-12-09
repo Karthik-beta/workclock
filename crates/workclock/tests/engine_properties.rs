@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Compares the engine with the oracle on random schedules, then checks
 //! invariants over ranges too long for the oracle.
 //!

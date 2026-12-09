@@ -1,4 +1,6 @@
 #![no_main]
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
 
 use arbitrary::Arbitrary;
 use jiff::SignedDuration;

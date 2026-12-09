@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Checks the engine against every DESIGN.md example in the shared fixture.
 
 mod support {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! WebAssembly bindings for workclock, built with wasm-pack into the `workclock`
 //! npm package.
 //!

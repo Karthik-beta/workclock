@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """DESIGN.md's compatibility examples (C1-C9) and compat's own behaviour.
 
 Tests that take `btd` also run against businesstimedelta 1.0.1, where the

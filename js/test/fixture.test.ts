@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // Runs `tests/fixtures/design_examples.json` against the engine and against
 // the oracle, so neither can drift from DESIGN.md.
 

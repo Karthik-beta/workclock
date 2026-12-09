@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 from typing import Self, final
 
 __all__ = ["EngineError", "Schedule", "__version__", "day_bounds", "local_date"]

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """Fast, correct business-time arithmetic: working hours, SLAs and shifts."""
 
 from workclock._errors import (

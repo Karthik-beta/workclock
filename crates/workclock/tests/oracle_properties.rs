@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Invariants the oracle must satisfy on random schedules. They check the
 //! oracle and the generators before the engine is compared against them.
 //!

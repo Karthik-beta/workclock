@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! The three benchmark cases from `benchmarks/README.md`, shared by the Rust,
 //! Python and JavaScript suites, and business days on the same schedule.
 

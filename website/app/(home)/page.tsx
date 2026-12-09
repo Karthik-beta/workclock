@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import type { Metadata } from 'next';
 import { Schedule } from 'workclock/web';
 import { CheckIt } from '@/components/landing/check-it';

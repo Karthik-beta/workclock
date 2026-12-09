@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {

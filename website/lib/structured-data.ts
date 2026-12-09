@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // schema.org JSON-LD for search engines and answer engines. The author is the Person entity on
 // karthik.nz, referenced by @id so all the sites form one graph.
 import { readFileSync } from 'node:fs';

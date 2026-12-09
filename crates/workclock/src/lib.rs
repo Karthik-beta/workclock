@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 //! Business-time arithmetic: how much working time lies between two instants,
 //! which instant is reached after adding or subtracting working time, whether
 //! an instant is working time, which periods of working time lie in a range,

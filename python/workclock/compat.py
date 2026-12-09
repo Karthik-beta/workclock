@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
 """The businesstimedelta 1.0.1 API on the workclock engine.
 
 ``import workclock.compat as businesstimedelta`` keeps code written for

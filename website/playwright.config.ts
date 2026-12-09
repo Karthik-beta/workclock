@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { defineConfig, devices } from '@playwright/test';
 
 const port = 4173;

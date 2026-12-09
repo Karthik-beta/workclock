@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 import { readSingleBenchmark } from '@/lib/benchmarks';
 import { A, Code, repoFile } from './parts';
 

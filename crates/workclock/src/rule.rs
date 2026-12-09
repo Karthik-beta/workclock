@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 use crate::{Break, Holidays, SpecialDay, WorkDay};
 
 /// One rule of a [`Schedule`](crate::Schedule).

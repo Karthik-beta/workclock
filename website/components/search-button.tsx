@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 'use client';
 
 import { useSearchContext } from 'fumadocs-ui/contexts/search';

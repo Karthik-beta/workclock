@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 // Property tests: the engine against the oracle on random schedules, around
 // the 2026 DST transitions of zones with whole-hour, half-hour and odd
 // offsets.

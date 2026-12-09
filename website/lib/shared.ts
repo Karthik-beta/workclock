@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 export const siteUrl = 'https://workclock.karthik.nz/';
 export const siteDescription =
   'Fast, correct business-time arithmetic for working hours, SLAs and shifts in Rust, Python and JavaScript. A maintained replacement for businesstimedelta.';

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Karthik P
+// SPDX-License-Identifier: MIT
+
 use std::collections::BTreeSet;
 
 use jiff::civil::{Date, Time};
