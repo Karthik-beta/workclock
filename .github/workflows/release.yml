@@ -236,9 +236,17 @@ jobs:
           path: sbom/
           if-no-files-found: error
 
+  # ADR 0017: every missed mutant is killed or listed as equivalent.
+  mutants:
+    if: github.event_name != 'pull_request'
+    # actionlint does not accept the $/ form zizmor asks for yet.
+    uses: ./.github/workflows/mutants.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+
   testpypi:
     if: github.event_name != 'pull_request'
-    needs: [version, wheels, sdist, npm-package, crate]
+    needs: [version, wheels, sdist, npm-package, crate, mutants]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
