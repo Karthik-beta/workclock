@@ -734,6 +734,26 @@ describe("periods", () => {
     expect(office.periods("2026-01-10T00:00:00Z", "2026-01-12T00:00:00Z")).toEqual([]);
   });
 
+  test("iterPeriods gives the same periods across batches of 1,024", () => {
+    const [a, b] = ["2026-01-05T10:00:00Z", "2036-03-01T12:00:00Z"];
+    const periods = office.periods(a, b);
+    expect(periods.length).toBeGreaterThan(2048);
+    expect(times([...office.iterPeriods(a, b)])).toEqual(times(periods));
+    expect([...office.iterPeriods(b, a)]).toEqual([]);
+  });
+
+  test("iterPeriods is lazy and checks its inputs at once", () => {
+    const periods = office.iterPeriods("2026-01-05T10:00:00Z", "9999-12-01T00:00:00Z");
+    const first = periods.next();
+    expect(first.done).toBe(false);
+    expect(times([first.value as Period])).toEqual([
+      ["2026-01-05T10:00:00.000Z", "2026-01-05T12:00:00.000Z"],
+    ]);
+    expect(() => office.iterPeriods("2026-01-05T09:00:00", "2026-01-06T00:00:00Z")).toThrow(
+      RangeError,
+    );
+  });
+
   test("returns one period across weeks for round-the-clock work", () => {
     // R8
     expect(times(always.periods("2026-01-05T00:00:00Z", "2026-01-15T00:00:00Z"))).toEqual([

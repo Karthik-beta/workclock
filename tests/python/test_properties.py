@@ -139,6 +139,7 @@ def test_periods_match_oracle(
     b = a + length
     periods = schedule.periods(a, b)
     assert periods == oracle.periods(a, b)
+    assert list(schedule.iter_periods(a, b)) == periods
     total = sum((end - start for start, end in periods), timedelta())
     assert total == max(schedule.between(a, b), timedelta())
 

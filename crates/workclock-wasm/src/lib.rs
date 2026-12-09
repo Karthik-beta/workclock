@@ -20,7 +20,7 @@
 use jiff::civil::{Date, Time, Weekday};
 use jiff::fmt::temporal::{Pieces, PiecesOffset};
 use jiff::{SignedDuration, Timestamp};
-use js_sys::{Array, Float64Array, Reflect};
+use js_sys::{Array, Float64Array, Object, Reflect};
 use wasm_bindgen::prelude::*;
 use workclock::{
     Break, Error, Holidays, Roll, Rule, Schedule as CoreSchedule, SpecialDay, Weekdays, WorkDay,
@@ -40,6 +40,11 @@ const DATES: &str = "-009999-01-01 to 9999-12-31";
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
+/** Iterable as well as an iterator, so `for...of` and spreading work. */
+export interface PeriodIterator {
+  [Symbol.iterator](): PeriodIterator;
+}
+
 /** A day of the week. */
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 
@@ -462,6 +467,48 @@ impl Schedule {
             periods.push(&period_object(period.start, period.end)?);
         }
         Ok(periods.into())
+    }
+
+    /// Iterates over the periods of working time between two instants.
+    ///
+    /// @param a The start of the range.
+    /// @param b The end of the range.
+    /// @returns The same periods as `periods`, computed as they are read, so
+    /// memory stays bounded however long the range. The instants are checked
+    /// here, not when the first period is read.
+    /// @throws {OutOfRangeError} If an instant is outside the supported range.
+    /// @throws {TypeError} If an instant is not a `Date`, a string or a
+    /// Temporal instant.
+    /// @throws {RangeError} If an instant is malformed.
+    /// @example
+    /// ```js
+    /// const deadline = new Date("2027-01-01T00:00:00Z");
+    /// for (const { start } of support.iterPeriods("2026-12-24T10:00:00Z", "9999-01-01T00:00:00Z")) {
+    ///   if (start >= deadline) break;
+    /// }
+    /// ```
+    #[wasm_bindgen(js_name = iterPeriods, unchecked_return_type = "PeriodIterator")]
+    pub fn iter_periods(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] a: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] b: &JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let (lo, end) = (instant(a)?, instant(b)?);
+        let iterator: JsValue = PeriodIterator {
+            schedule: self.0.clone(),
+            lo,
+            end,
+            batch: Vec::new().into_iter(),
+        }
+        .into();
+        // Inherit `[Symbol.iterator]`, and the iterator helpers where they exist.
+        let class = Object::get_prototype_of(&iterator);
+        let iterator_prototype = Object::get_prototype_of(&Array::new().values());
+        let iterator_prototype = Object::get_prototype_of(&iterator_prototype);
+        if !Object::is(&Object::get_prototype_of(&class), &iterator_prototype) {
+            Object::set_prototype_of(&class, &iterator_prototype);
+        }
+        Ok(iterator)
     }
 
     /// Returns `between` for each pair of `a` and `b`.
@@ -1333,6 +1380,52 @@ fn count(days: i64) -> f64 {
 
 fn date(t: Timestamp) -> js_sys::Date {
     js_sys::Date::new(&JsValue::from_f64(millis(t.as_millisecond())))
+}
+
+/// How many periods `PeriodIterator` computes at a time.
+const PERIOD_BATCH: usize = 1024;
+
+/// The periods of `Schedule.iterPeriods`, computed a batch at a time.
+#[wasm_bindgen]
+pub struct PeriodIterator {
+    schedule: CoreSchedule,
+    /// Where the next batch starts.
+    lo: Timestamp,
+    end: Timestamp,
+    batch: std::vec::IntoIter<std::ops::Range<Timestamp>>,
+}
+
+#[wasm_bindgen]
+impl PeriodIterator {
+    /// The next period, as the iterator protocol expects.
+    #[allow(clippy::should_implement_trait)] // JavaScript's iterator protocol, not Rust's
+    #[wasm_bindgen(unchecked_return_type = "IteratorResult<Period, undefined>")]
+    pub fn next(&mut self) -> Result<JsValue, JsValue> {
+        if self.batch.len() == 0 && self.lo < self.end {
+            let batch: Vec<_> = self
+                .schedule
+                .periods(self.lo, self.end)
+                .take(PERIOD_BATCH)
+                .collect();
+            // Periods are maximal, so the next one starts after the last one ends.
+            self.lo = match batch.last() {
+                Some(last) if batch.len() == PERIOD_BATCH => last.end,
+                _ => self.end,
+            };
+            self.batch = batch.into_iter();
+        }
+        let result = Object::new();
+        let next = self.batch.next();
+        Reflect::set(&result, &"done".into(), &next.is_none().into())?;
+        if let Some(period) = next {
+            Reflect::set(
+                &result,
+                &"value".into(),
+                &period_object(period.start, period.end)?,
+            )?;
+        }
+        Ok(result.into())
+    }
 }
 
 fn period_object(start: Timestamp, end: Timestamp) -> Result<JsValue, JsValue> {

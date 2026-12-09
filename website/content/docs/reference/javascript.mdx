@@ -301,7 +301,7 @@ interface Period {
 }
 ```
 
-A period: a maximal stretch of working time, from `start` up to but not including `end`. `Schedule.nextPeriod` and `Schedule.previousPeriod` return one, and `Schedule.periods` returns an array of them.
+A period: a maximal stretch of working time, from `start` up to but not including `end`. `Schedule.nextPeriod` and `Schedule.previousPeriod` return one, `Schedule.periods` returns an array of them, and `Schedule.iterPeriods` an iterator over them.
 
 In JavaScript:
 
@@ -633,6 +633,22 @@ periods.map((p) => [p.start.toISOString(), p.end.toISOString()]);
 //  ["2026-12-24T13:00:00.000Z", "2026-12-24T17:00:00.000Z"],
 //  ["2026-12-29T09:00:00.000Z", "2026-12-29T12:00:00.000Z"],
 //  ["2026-12-29T13:00:00.000Z", "2026-12-29T17:00:00.000Z"]]
+```
+
+## `Schedule.iterPeriods`
+
+```ts
+iterPeriods(a: Instant, b: Instant): PeriodIterator
+```
+
+Returns an iterator over the same `Period`s as `periods`, computed as they are read, so memory stays bounded however long the range. New in 0.5. It checks `a` and `b` when called and throws as `periods` does. The iterator is also iterable, so `for...of` and spreading work, and where the runtime has iterator helpers it has them too, such as `take` and `toArray`.
+
+```js
+const deadline = new Date("2027-01-01T00:00:00Z");
+for (const { start, end } of support.iterPeriods("2026-12-24T10:00:00Z", "9999-01-01T00:00:00Z")) {
+  if (start >= deadline) break;
+  console.log(start.toISOString(), end.toISOString());
+}
 ```
 
 ## `Schedule.hoursOn`

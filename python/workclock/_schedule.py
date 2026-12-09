@@ -663,6 +663,35 @@ class Schedule:
         tz = a.tzinfo
         return [(_datetime(start, tz), _datetime(end, tz)) for start, end in periods]
 
+    def iter_periods(
+        self, a: datetime, b: datetime
+    ) -> Iterator[tuple[datetime, datetime]]:
+        """Yield the working periods inside ``a`` to ``b``, in order.
+
+        The same periods as `periods`, computed as they are read, so memory
+        stays bounded however long the range. ``a`` and ``b`` are checked
+        when this is called, not when the first period is read.
+
+        Raises `TypeError`, `ValueError` or `OutOfRangeError` for ``a`` or
+        ``b`` as described on `Schedule`.
+
+        >>> from datetime import datetime, time, timezone
+        >>> from itertools import islice
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> start = datetime(2026, 1, 5, tzinfo=timezone.utc)
+        >>> periods = office.iter_periods(start, start.replace(year=9999))
+        >>> for begin, end in islice(periods, 2):
+        ...     print(begin, end)
+        2026-01-05 09:00:00+00:00 2026-01-05 17:00:00+00:00
+        2026-01-06 09:00:00+00:00 2026-01-06 17:00:00+00:00
+        """
+        lo, hi = _micros(a), _micros(b)
+        with _engine_errors():
+            periods = self._schedule.iter_periods(lo, hi)
+        tz = a.tzinfo
+        return ((_datetime(start, tz), _datetime(end, tz)) for start, end in periods)
+
     def hours_on(self, d: date) -> list[tuple[datetime, datetime]]:
         """Return the working time of the shifts whose date is ``d``, in order.
 
