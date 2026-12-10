@@ -8,6 +8,7 @@ import { createRelativeLink } from 'fumadocs-ui/mdx';
 import { FeedbackLink } from '@/components/feedback-link';
 import { getMDXComponents } from '@/components/mdx';
 import { PageActions } from '@/components/page-actions';
+import { AuthorCredit } from '@/components/site-footer';
 import { pageMarkdownUrl } from '@/lib/llms';
 import { pageImageUrl } from '@/lib/og';
 import { siteUrl } from '@/lib/shared';
@@ -37,6 +38,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
         <MDX components={getMDXComponents({ a: createRelativeLink(source, page) })} />
       </DocsBody>
       <FeedbackLink pageUrl={new URL(`.${page.url}/`, siteUrl).href} />
+      <AuthorCredit className="text-ui text-text-2" />
     </DocsPage>
   );
 }

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { repoUrl, siteUrl } from '@/lib/shared';
 
 const linkClass = 'hover:text-text';
+const proseLinkClass = 'underline decoration-rule-strong underline-offset-4 hover:text-text';
 
 const columns: { title: string; links: { label: string; href: string }[] }[] = [
   {
@@ -67,13 +68,26 @@ export function SiteFooter() {
           workclock is MIT licensed. It ports the tests and API of{' '}
           <a
             href="https://github.com/seppemans/businesstimedelta"
-            className="underline decoration-rule-strong underline-offset-4 hover:text-text"
+            className={proseLinkClass}
           >
             businesstimedelta
           </a>{' '}
           by Sebastiaan Boer (MIT).
         </p>
+        <AuthorCredit className="mt-2" />
       </div>
     </footer>
+  );
+}
+
+export function AuthorCredit({ className }: { className?: string }) {
+  return (
+    <p className={className}>
+      workclock is built and maintained by{' '}
+      <a href="https://karthik.nz/" className={proseLinkClass}>
+        Karthik Parameshwara
+      </a>
+      .
+    </p>
   );
 }
