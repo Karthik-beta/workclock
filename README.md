@@ -10,6 +10,7 @@
 [![Website](https://github.com/Karthik-beta/workclock/actions/workflows/website.yml/badge.svg?branch=main)](https://github.com/Karthik-beta/workclock/actions/workflows/website.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Karthik-beta/workclock/badge)](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17767/badge)](https://www.bestpractices.dev/projects/17767)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/17767/baseline)](https://www.bestpractices.dev/projects/17767)
 [![SLSA 2](https://slsa.dev/images/gh-badge-level2.svg)](https://github.com/Karthik-beta/workclock/attestations)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](https://github.com/Karthik-beta/workclock/blob/main/CODE_OF_CONDUCT.md)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/en/v1.0.0/)
