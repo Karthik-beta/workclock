@@ -59,6 +59,20 @@ Versions follow [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html), and the
 Rust crate also follows Cargo's
 [SemVer compatibility rules](https://doc.rust-lang.org/cargo/reference/semver.html).
 
+## Dependencies
+
+- A new dependency is proposed in an issue first, saying why it is needed,
+  how well it is maintained and its licence, which must be one `deny.toml`
+  allows.
+- Dependencies come only from crates.io, PyPI and npm (`deny.toml` denies
+  other registries and git sources). They are pinned in `Cargo.lock`,
+  `uv.lock` and the `package-lock.json` files, and CI installs them with
+  `--locked`, `uv sync --locked` and `npm ci`. GitHub Actions are pinned by
+  commit SHA ([ADR 0002](docs/adr/0002-pin-github-actions-by-commit-sha.md)).
+- Dependabot proposes updates weekly after a 7-day cooldown, and `cargo deny`
+  and osv-scanner check every pull request for known vulnerabilities
+  ([SECURITY.md](SECURITY.md#dependency-and-code-scanning-findings)).
+
 ## Code review
 
 Every change reaches `main` through a pull request that a maintainer reviews.
