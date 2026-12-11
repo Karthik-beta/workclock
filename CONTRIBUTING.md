@@ -73,6 +73,15 @@ Rust crate also follows Cargo's
   and osv-scanner check every pull request for known vulnerabilities
   ([SECURITY.md](SECURITY.md#dependency-and-code-scanning-findings)).
 
+## Sign-off
+
+Every commit carries a `Signed-off-by` line with the author's name and email,
+added by `git commit -s`. It certifies the
+[Developer Certificate of Origin 1.1](https://developercertificate.org/): that
+you wrote the change or otherwise have the right to submit it under the
+project's licence. CI rejects a pull request with an unsigned commit; fix one
+with `git rebase --signoff main`.
+
 ## Code review
 
 Every change reaches `main` through a pull request that a maintainer reviews.
