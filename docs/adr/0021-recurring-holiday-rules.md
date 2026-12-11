@@ -1,6 +1,6 @@
 # 0021. Recurring holiday rules
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
@@ -19,7 +19,7 @@ on Sunday, both cannot move to Monday.
 
 ## Decision
 
-Proposed for 0.5.0:
+Accepted for 0.5.0:
 
 - `HolidayRules` generates `Holidays` for a range of years the caller
   chooses: `expand(years) -> Holidays`. The engine still sees plain dates, so

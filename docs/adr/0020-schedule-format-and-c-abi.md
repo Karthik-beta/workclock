@@ -1,6 +1,6 @@
 # 0020. Schedule format version 1 and the C ABI
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
@@ -15,7 +15,7 @@ test suites, and that fixture already describes schedules as JSON
 
 ## Decision
 
-Proposed for 0.5.0:
+Accepted for 0.5.0:
 
 - **Schedule format version 1.** The fixture's schedule format becomes a
   public specification, `spec/schedule-v1.md`, with a JSON Schema. It covers
