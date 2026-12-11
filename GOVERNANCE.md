@@ -22,6 +22,13 @@ Contributors follow [CONTRIBUTING.md](CONTRIBUTING.md) and the code of
 conduct. A contributor with a record of merged, reviewed work may be invited
 to become a maintainer; this file then lists them.
 
+Before anyone is given write or admin access to the repository, approval
+rights on a release environment, or ownership on crates.io, PyPI or npm, the
+maintainer reviews their record in the project: merged, reviewed pull
+requests and conduct in issues and discussions. They must use two-factor
+authentication. Access starts at the lowest role that does the job and is
+recorded in this file.
+
 ## Decisions
 
 - Behaviour changes start as a change to [DESIGN.md](DESIGN.md), the
