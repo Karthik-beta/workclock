@@ -131,8 +131,8 @@ where the project is heading.
 - `docs/adr` records design decisions. `benchmarks` holds the benchmarks and
   their results.
 - `.github/workflows/ci.yml` runs on every pull request; `ci-ok` is the
-  required check. `.github/workflows/release.yml` builds and publishes
-  releases; the [Release Process](https://github.com/Karthik-beta/workclock/wiki/Release-Process)
+  required check. `.github/workflows/release.yml` publishes releases from
+  the files `.github/workflows/build.yml` builds and signs; the [Release Process](https://github.com/Karthik-beta/workclock/wiki/Release-Process)
   wiki page describes it.
 
 ## Development

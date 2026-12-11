@@ -56,7 +56,7 @@ database that has been tampered with.
 | Panics as denial of service | The crate documents that no operation panics, and the review found no input-driven `unwrap`, indexing or unchecked arithmetic. Fuzz targets run generated rule sets (up to six zones, holidays and special days, within ±60 days) against the time functions and the business-day functions on every pull request and nightly. In Python and JavaScript, fuzz tests pass arbitrary arguments to every public entry point and accept only the documented exceptions. |
 | Improper input validation (CWE-20) | Rules, zones, dates and durations are validated against what the engine can represent, and rejected otherwise. |
 | Vulnerable dependencies (CWE-1395) | `cargo deny` checks RustSec advisories on every pull request; Dependabot alerts and security updates are on. |
-| Compromised CI or releases | Actions are pinned by commit SHA and checked by zizmor; CodeQL and OpenSSF Scorecard run on the repository; release tags are signed and verified, and release files carry build provenance attestations. |
+| Compromised CI or releases | Actions are pinned by commit SHA and checked by zizmor; CodeQL and OpenSSF Scorecard run on the repository; release tags are signed and verified, and release files carry build provenance signed by a reusable build workflow and checked before publishing (SLSA Build Level 3 from 0.5). |
 
 ## Evidence
 
