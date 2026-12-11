@@ -1,6 +1,6 @@
 # 0016. Coverage scope and floors
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 
 ## Context
@@ -38,7 +38,7 @@ JavaScript tests exercise through the compiled WebAssembly.
   [ADR 0018](0018-fuzzing-limits-and-release-hours.md)).
 - Coverage stays inside GitHub Actions, as ADR 0008 decided.
 
-When accepted, this record supersedes ADR 0008.
+This record supersedes ADR 0008.
 
 ## Consequences
 

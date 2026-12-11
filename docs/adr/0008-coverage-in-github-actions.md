@@ -1,6 +1,6 @@
 # 0008. Coverage in GitHub Actions
 
-- Status: Accepted
+- Status: Superseded by [0016](0016-coverage-scope-and-floors.md)
 - Date: 2026-10-23
 
 ## Context

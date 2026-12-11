@@ -1,6 +1,6 @@
 # 0018. Fuzzing limits and release hours
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 
 ## Context
