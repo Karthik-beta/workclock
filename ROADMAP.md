@@ -45,6 +45,10 @@ when these hold, several of them 1.0 gates pulled forward:
   documented with the original's issue link.
 - No existing operation slower than in 0.4.1, and a written security review
   of the new JSON input and C ABI.
+- Release files with SLSA Build Level 3 provenance: signed by the reusable
+  `build.yml`, verified with `--signer-workflow` before publishing, and
+  checked first on the release candidate. The README badge moves to SLSA 3
+  once 0.5.0 verifies.
 
 If the C ABI misses a gate, it moves to 0.6, which needs it first; the gate
 stays.

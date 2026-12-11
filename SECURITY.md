@@ -81,9 +81,10 @@ ranges should limit them; see the
 
 ## Verifying releases
 
-Releases are built and published by
-[`release.yml`](.github/workflows/release.yml) with trusted publishing, so no
-long-lived tokens are involved.
+Release files are built by the reusable workflow
+[`build.yml`](.github/workflows/build.yml), which also signs their build
+provenance, and published by [`release.yml`](.github/workflows/release.yml)
+with trusted publishing, so no long-lived tokens are involved.
 
 - **Release tags** after 0.4.0 are signed with the maintainer's SSH key in
   [`.github/allowed_signers`](.github/allowed_signers), and the release
@@ -94,7 +95,10 @@ long-lived tokens are involved.
   also attaches the signed attestation as `workclock-<version>.sigstore.json`,
   which `--bundle` reads instead of asking the GitHub API. From 0.5 the same
   bundle is also attached as `workclock-<version>.intoto.jsonl`, the name SLSA
-  tools look for.
+  tools look for. From 0.5 the provenance is signed by `build.yml`, which the
+  release workflow cannot alter (SLSA Build Level 3); add
+  `--signer-workflow Karthik-beta/workclock/.github/workflows/build.yml` to
+  check that, as the release workflow does before it publishes.
 - **SBOMs** from 0.5: each release attaches a CycloneDX 1.5 SBOM of the Rust
   crates built into each package, `workclock-<version>-rust.cdx.json`,
   `-python.cdx.json` and `-npm.cdx.json`. The provenance attestation covers
