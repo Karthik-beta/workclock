@@ -94,12 +94,21 @@ for trigger in ("pull_request:", "push:"):
 if re.search(r"^\s+paths(-ignore)?:", text, re.MULTILINE):
     fail(str(codeql), "a path filter would leave commits unscanned")
 
-# Signed-Releases: each release carries signed provenance under the
-# name Scorecard reads.
+# Signed-Releases and SLSA Build L3: the reusable build workflow signs the
+# provenance, and the release checks that signer and attaches the bundle
+# under the names Scorecard reads.
+build = Path(".github/workflows/build.yml").read_text(encoding="utf-8")
+if "actions/attest-build-provenance" not in build:
+    fail("build.yml", "must sign build provenance with actions/attest-build-provenance")
 release = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
-for needle in ("actions/attest-build-provenance", ".intoto.jsonl", ".sigstore.json"):
+for needle in (
+    "uses: ./.github/workflows/build.yml",
+    "--signer-workflow",
+    ".intoto.jsonl",
+    ".sigstore.json",
+):
     if needle not in release:
-        fail("release.yml", f"must attach {needle} to the GitHub release")
+        fail("release.yml", f"must contain {needle}")
 
 for error in errors:
     print(f"::error::{error}")
