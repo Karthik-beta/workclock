@@ -23,6 +23,32 @@ Make workclock a one-import change for users of dormant libraries.
 - Differential tests against each drop-in's original test suite, and tests
   under unusual host time zones.
 
+Each feature is decided in an ADR before it is built: drop-ins
+([0019](docs/adr/0019-drop-in-compatibility-modules.md)), the schedule format
+and the C ABI ([0020](docs/adr/0020-schedule-format-and-c-abi.md)), holiday
+rules ([0021](docs/adr/0021-recurring-holiday-rules.md)), combined schedules
+([0022](docs/adr/0022-combined-schedules.md)) and `status`
+([0023](docs/adr/0023-status-and-next-change.md)).
+
+0.5 is planned as the highest-quality release so far, and it is released only
+when these hold, several of them 1.0 gates pulled forward:
+
+- A release candidate on crates.io, PyPI and npm, installed and tested from
+  the registries at least a week before 0.5.0.
+- 24 CPU hours of fuzzing per target on the candidate
+  ([ADR 0018](docs/adr/0018-fuzzing-limits-and-release-hours.md)), and no
+  open crash or hang.
+- No untriaged missed mutants in code added in 0.5.
+- `unsafe` only in the C ABI crate, which runs under Miri and
+  AddressSanitizer.
+- Every drop-in passes its original's test suite, or each difference is
+  documented with the original's issue link.
+- No existing operation slower than in 0.4.1, and a written security review
+  of the new JSON input and C ABI.
+
+If the C ABI misses a gate, it moves to 0.6, which needs it first; the gate
+stays.
+
 ## 0.6: languages
 
 workclock in the languages where business-hours code is written today.
