@@ -2,7 +2,11 @@
 
 ## Supported versions
 
-workclock is pre-1.0. Security fixes go into the latest minor release only.
+workclock is pre-1.0. Only the latest minor release is supported: it gets
+bug and security fixes as patch releases until the next minor release comes
+out, and from then on the previous minor release gets none. Each release
+supports Rust 1.85 and later ([ADR 0001](docs/adr/0001-minimum-supported-rust-version.md)),
+CPython 3.11 and later, and Node.js 22 and later.
 
 ## Reporting a vulnerability
 
@@ -24,6 +28,36 @@ advisory is published with credit to the reporter unless you ask otherwise.
    fixed versions, and credit to the reporter.
 4. A report that is not a vulnerability is closed with the reasons, and
    moved to a public issue if it is a bug.
+
+## Dependency and code-scanning findings
+
+- Every pull request runs `cargo deny` (RustSec advisories, licences,
+  sources) and osv-scanner (Rust, Python and npm lockfiles) in the required
+  `ci-ok` check, so a known vulnerability or disallowed licence in a
+  dependency blocks the merge until it is fixed by upgrading, replacing or
+  removing the dependency.
+- A finding that reaches `main` later, through Dependabot or a new advisory,
+  is fixed within 7 days if critical and 30 days otherwise. No release is
+  tagged while one is open.
+- A finding that does not affect workclock is suppressed only in `deny.toml`
+  or an osv-scanner configuration, with the reason written next to it.
+- CodeQL runs on every pull request and weekly; clippy and zizmor run on every
+  pull request. Findings of high or critical severity are fixed before
+  merging. Lower ones are fixed, or dismissed with a written reason, within
+  30 days.
+
+## Secrets and credentials
+
+- Releases publish to PyPI, crates.io and npm with OIDC trusted publishing,
+  each job in its own GitHub environment, so the release workflow uses no
+  stored registry token.
+- The only long-lived credential is the maintainer's SSH tag-signing key,
+  kept on the maintainer's machine. It is rotated by replacing it in
+  [`.github/allowed_signers`](.github/allowed_signers) in a pull request, and
+  at once if it may have been exposed.
+- A secret that a workflow ever needs is stored as a GitHub environment
+  secret for the one job that uses it, never in the repository (secret
+  scanning with push protection is on), and rotated yearly or on exposure.
 
 ## What to expect
 
