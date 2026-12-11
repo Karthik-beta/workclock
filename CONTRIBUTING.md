@@ -24,6 +24,9 @@ Thanks for helping. By participating you agree to the
   the same pull request.
 - **Never weaken a test to make it pass.** If a test disagrees with the spec in
   `DESIGN.md`, raise it in the PR instead.
+- **Name regression tests after their issue.** Prefix each regression test for a bug
+  with its tracking issue, for example `issue_123_rejects_an_invalid_schedule`, so a
+  failing test points contributors back to the original report.
 - **Discuss first** before adding a dependency or renaming public API.
 - Record significant design decisions as ADRs in [`docs/adr/`](docs/adr/).
 
