@@ -1,6 +1,6 @@
 # 0019. Drop-in compatibility modules
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
@@ -25,7 +25,7 @@ open question is where the new modules live:
 
 ## Decision
 
-Proposed for 0.5.0:
+Accepted for 0.5.0:
 
 - Each drop-in lives in the existing package: `workclock/dayjs` and
   `workclock/moment-business-days` in npm, and

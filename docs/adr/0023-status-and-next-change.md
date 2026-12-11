@@ -1,6 +1,6 @@
 # 0023. Status and next change
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
@@ -12,7 +12,7 @@ caller has to get the boundary instants right.
 
 ## Decision
 
-Proposed for 0.5.0:
+Accepted for 0.5.0:
 
 - `status(t)` returns either open with the instant it closes, or closed with
   the instant it opens. Periods are half-open, so at the closing instant the

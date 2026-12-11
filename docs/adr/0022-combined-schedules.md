@@ -1,6 +1,6 @@
 # 0022. Combined schedules
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 
 ## Context
@@ -15,7 +15,7 @@ combined schedule before it is frozen.
 
 ## Decision
 
-Proposed for 0.5.0:
+Accepted for 0.5.0:
 
 - Combine schedules by instants, not by rules: intersection, union and
   difference of their working periods. That is correct across zones and DST
