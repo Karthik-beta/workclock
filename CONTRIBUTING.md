@@ -24,9 +24,13 @@ Thanks for helping. By participating you agree to the
   the same pull request.
 - **Never weaken a test to make it pass.** If a test disagrees with the spec in
   `DESIGN.md`, raise it in the PR instead.
-- **Name regression tests after their issue.** Prefix each regression test for a bug
-  with its tracking issue, for example `issue_123_rejects_an_invalid_schedule`, so a
-  failing test points contributors back to the original report.
+- **Name regression tests after their issue.** A test for a bug reported here
+  carries the issue number, so a failure leads back to the report:
+  `issue_123_rejects_an_invalid_schedule` in Rust,
+  `test_issue_123_rejects_an_invalid_schedule` in Python (pytest only collects
+  names that start with `test_`), and a test title starting `issue #123:` in
+  JavaScript. A bug reproduced from another library keeps that library's issue
+  number, as the tests in `tests/python/upstream_issues/` do.
 - **Discuss first** before adding a dependency or renaming public API.
 - Record significant design decisions as ADRs in [`docs/adr/`](docs/adr/).
 
