@@ -604,11 +604,22 @@ jobs:
           sha256sum out1/*.whl out2/*.whl
           cmp out1/*.whl out2/*.whl
 
+  # Changelog fragments in changelog.d/ are well formed.
+  changelog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/changelog.py check
+      - run: python3 .github/scripts/changelog_test.py
+
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows]
+    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
