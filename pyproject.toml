@@ -93,7 +93,14 @@ convention = "pep257"
 
 [tool.mypy]
 strict = true
-files = ["python", "tests/python", "benchmarks", "examples"]
+files = [
+    "python",
+    "tests/python",
+    "benchmarks",
+    "examples",
+    ".github/scripts/changelog.py",
+    ".github/scripts/changelog_test.py",
+]
 
 [[tool.mypy.overrides]]
 # Neither ships type information; types-pytz would be another dependency.
