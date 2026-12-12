@@ -50,8 +50,14 @@ slipping.
    `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`,
    `style` and `revert`. Bring a branch up to date by rebasing; a merge commit
    fails the check.
-3. Add user-facing changes to the `Unreleased` section of
-   [`CHANGELOG.md`](CHANGELOG.md) ([Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)).
+3. Describe a user-facing change in a changelog fragment,
+   `changelog.d/<slug>.<section>.md`, instead of editing
+   [`CHANGELOG.md`](CHANGELOG.md), so pull requests do not conflict there.
+   [`changelog.d/README.md`](changelog.d/README.md) shows the format
+   ([Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) sections),
+   `python3 .github/scripts/changelog.py check` checks it and
+   `python3 .github/scripts/changelog.py preview` shows the next release's
+   section.
 4. Open a pull request. CI must pass. PRs are merged with *Rebase and merge* so
    that individual commits stay in history.
 
