@@ -120,6 +120,10 @@ jobs:
   npm-package:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # npm refuses a prerelease without a dist-tag; `next` keeps `latest` on
+    # the last stable release.
+    env:
+      NPM_CONFIG_TAG: ${{ contains(inputs.version, '-') && 'next' || 'latest' }}
     defaults:
       run:
         working-directory: js
