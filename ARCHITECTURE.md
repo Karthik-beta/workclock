@@ -47,6 +47,10 @@ python/workclock (PyPI)      js (npm: Node, web and bundler builds)
   suites all run.
 - Rust property tests compare the engine with a brute-force, minute-by-minute
   oracle (`crates/workclock/tests/support`).
+- `relations.rs`, `test_relations.py` and `relations.test.ts` check relations
+  between the operations' own answers, such as that a holiday never adds
+  working time. Without the oracle they run at each language's full
+  resolution and over the years 1900 to 2200.
 - Fuzz targets and a line coverage floor run in CI; the ADRs in
   [`docs/adr/`](docs/adr/) record each decision and its reasons.
 
