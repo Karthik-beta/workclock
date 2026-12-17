@@ -7,10 +7,12 @@ import doctest
 from types import ModuleType
 
 import pytest
-from workclock import _schedule, compat
+from workclock import _recurring, _schedule, compat
 
 
-@pytest.mark.parametrize("module", [_schedule, compat], ids=lambda m: m.__name__)
+@pytest.mark.parametrize(
+    "module", [_recurring, _schedule, compat], ids=lambda m: m.__name__
+)
 def test_docstring_examples(module: ModuleType) -> None:
     failed, attempted = doctest.testmod(module)
     assert attempted > 0

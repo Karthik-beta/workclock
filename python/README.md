@@ -73,6 +73,9 @@ Zones can be IANA names, `zoneinfo.ZoneInfo`, pytz zones or
 `datetime.timezone.utc`. Errors subclass `workclock.WorkclockError` and the
 matching built-in exception.
 
+`HolidayRules` makes `Holidays` from holidays that come back every year, such as
+Good Friday or the last Monday of May.
+
 ### Special days
 
 A `SpecialDay` gives chosen dates other working hours, and replaces the
