@@ -36,6 +36,24 @@ suites all run it, so the bindings cannot disagree on these cases.
   - `business_date_of` with an instant `t` and an optional `cutoff`
     (`HH:MM`); `expect.date` is the result.
   - `build`, which only constructs the schedule.
+- Each entry of `expansions` has an `id` matching DESIGN.md and a set of
+  recurring `holidays`, expanded over `years`, which is `[first, last]`.
+  - `observed` is `none` (the default), `nearest`, `next` or `previous`, and
+    `weekend` a list of days, `sat` and `sun` when absent.
+  - A holiday has a `type`, with `month` and `day` for `fixed`; `month`, `n`
+    and `weekday` for `nth_weekday`; `month` and `weekday` for `last_weekday`;
+    `month`, `day` and `weekday` for `weekday_before` and `weekday_after`; and
+    `offset` in days for `easter` and `orthodox_easter`. `first_year` and
+    `last_year` are optional.
+  - `expect.dates` is the list of dates, in order, or `expect.error` is
+    `invalid_holiday_rule`.
 - Instants are RFC 3339 with an offset and are compared as instants, not as
   strings. Dates are `YYYY-MM-DD` calendar dates. A case that must fail has `expect.error`: `no_working_time`,
   `out_of_range` or `unknown_zone`.
+
+`easter.json` lists Western and Orthodox Easter Sunday for 1700 to 2200, as
+computed by [python-dateutil](https://dateutil.readthedocs.io/en/stable/easter.html),
+whose algorithm is not the one the engine uses. Its Western dates from 1900 to 2099
+match the list that the
+[US Census Bureau](https://www.census.gov/data/software/x13as/genhol/easter-dates.html)
+publishes.

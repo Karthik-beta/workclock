@@ -80,12 +80,18 @@ fn oracle_matches_every_design_example() {
 fn fixture_covers_every_engine_example_in_design() {
     let design = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../DESIGN.md"))
         .expect("DESIGN.md is readable");
-    let fixture = fixture::load();
+    let text = std::fs::read_to_string(fixture::PATH).expect("fixture file is readable");
+    let fixture: serde_json::Value = serde_json::from_str(&text).expect("fixture file is valid");
+    let covered: Vec<&str> = ["cases", "expansions"]
+        .iter()
+        .flat_map(|list| fixture[list].as_array().expect("a list of examples"))
+        .map(|example| example["id"].as_str().expect("an ID"))
+        .collect();
     let missing: Vec<&str> = design
         .lines()
         .filter_map(|line| line.strip_prefix("| ")?.split(" |").next())
         .filter(|id| is_example_id(id) && !id.starts_with(['N', 'C']))
-        .filter(|id| !fixture.cases.iter().any(|c| c.id == *id))
+        .filter(|id| !covered.contains(id))
         .collect();
     assert!(
         missing.is_empty(),

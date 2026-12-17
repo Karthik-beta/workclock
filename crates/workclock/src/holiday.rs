@@ -67,6 +67,22 @@ impl Holidays {
         self
     }
 
+    /// Returns the dates, in order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::date;
+    /// use workclock::{HolidayRules, RecurringHoliday};
+    ///
+    /// let easter = HolidayRules::new([RecurringHoliday::easter(0)?]).expand([2026, 2027]);
+    /// assert!(easter.dates().eq([date(2026, 4, 5), date(2027, 3, 28)]));
+    /// # Ok::<(), workclock::Error>(())
+    /// ```
+    pub fn dates(&self) -> impl Iterator<Item = Date> + '_ {
+        self.dates.iter().copied()
+    }
+
     pub(crate) fn resolve(self, tz: TimeZone) -> HolidayDates {
         HolidayDates {
             dates: self.dates,

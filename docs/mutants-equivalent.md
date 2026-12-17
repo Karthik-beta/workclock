@@ -40,6 +40,11 @@ and gives the same answer more slowly.
   the count at zero, and `>` with `<` in `count > 0`; either way no week is
   kept to skip.
 
+## Rust: the same number modulo 30
+
+- `western_easter`: replace `+` with `-` in `+ 15`, which is followed by
+  `rem_euclid(30)`, and 15 and -15 differ by 30.
+
 ## Rust: margins that other code already covers
 
 - `REACH`: replace `*` with `+` or `/` (28 hours or none). `repeats` widens
@@ -127,6 +132,7 @@ in one function is listed twice.
 ```text
 crates/workclock/src/engine.rs: replace < with <= in resolve
 crates/workclock/src/holiday.rs: replace HolidayDates::none_near -> bool with false
+crates/workclock/src/recurring.rs: replace + with - in western_easter
 crates/workclock/src/schedule.rs: replace * with +
 crates/workclock/src/schedule.rs: replace * with /
 crates/workclock/src/schedule.rs: replace Schedule::builder -> ScheduleBuilder with Default::default()

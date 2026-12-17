@@ -3,8 +3,8 @@
 
 use std::fmt;
 
-/// An error from building a [`Schedule`](crate::Schedule) or from searching
-/// it.
+/// An error from building a [`Schedule`](crate::Schedule), from searching it,
+/// or from a recurring holiday rule.
 ///
 /// # Examples
 ///
@@ -48,6 +48,12 @@ pub enum Error {
         /// The name that was not found.
         name: String,
     },
+    /// A [`RecurringHoliday`](crate::RecurringHoliday) or a weekend of
+    /// [`HolidayRules`](crate::HolidayRules) has an impossible value.
+    InvalidHolidayRule {
+        /// What is wrong with it.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for Error {
@@ -58,6 +64,7 @@ impl fmt::Display for Error {
                 "result is outside the supported range -009999-01-02T01:59:59Z to 9999-12-30T22:00:00Z",
             ),
             Error::UnknownZone { name } => write!(f, "unknown time zone `{name}`"),
+            Error::InvalidHolidayRule { reason } => write!(f, "invalid holiday rule: {reason}"),
         }
     }
 }
@@ -96,6 +103,7 @@ mod tests {
             Error::NoWorkingTime,
             Error::OutOfRange,
             Error::UnknownZone { name: "X".into() },
+            Error::InvalidHolidayRule { reason: "x" },
         ] {
             let message = error.to_string();
             assert!(message.starts_with(char::is_lowercase), "{message}");
