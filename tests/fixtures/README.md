@@ -17,6 +17,10 @@ suites all run it, so the bindings cannot disagree on these cases.
   - `next_period` or `previous_period` with an instant `t`; `expect.period` is
     the result as `[start, end]`.
   - `is_working` with an instant `t`; `expect.working` is the boolean result.
+  - `status` with an instant `t`; `expect.status` has the boolean `is_open` and
+    the next `change`, which is `null` when there is none.
+  - `next_change` or `previous_change` with an instant `t`; `expect.change` is
+    the result, or `null`.
   - `periods` with instants `a` and `b`; `expect.periods` is the list of
     periods, each `[start, end]`.
   - `hours_on` with a `date`; `expect.periods` is the list of periods, each

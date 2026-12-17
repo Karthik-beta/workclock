@@ -29,6 +29,12 @@ fn run(spec: &ScheduleSpec, op: &Op) -> Result<Outcome, OracleError> {
         Op::NextPeriod { t } => Outcome::Period(oracle.next_period(instant(t))?),
         Op::PreviousPeriod { t } => Outcome::Period(oracle.previous_period(instant(t))?),
         Op::IsWorking { t } => Outcome::Working(oracle.is_working(instant(t))),
+        Op::Status { t } => {
+            let t = instant(t);
+            Outcome::Status(oracle.is_working(t), oracle.next_change(t))
+        }
+        Op::NextChange { t } => Outcome::Change(oracle.next_change(instant(t))),
+        Op::PreviousChange { t } => Outcome::Change(oracle.previous_change(instant(t))),
         Op::Periods { a, b } => Outcome::Periods(oracle.periods(instant(a), instant(b))),
         Op::HoursOn { date: d } => Outcome::Periods(oracle.hours_on(date(d))),
         Op::IsBusinessDay { date: d } => Outcome::BusinessDay(oracle.is_business_day(date(d))),

@@ -20,6 +20,9 @@ From 0.3.0 it also answers two questions that follow from the same working
 time: whether an instant is working time, and which periods of working time
 lie inside a range.
 
+From 0.5.0 it also answers when working time next starts or ends, and when it
+last did ([ADR 0023](docs/adr/0023-status-and-next-change.md)).
+
 From 0.4.0 it also counts and adds business days, the dates that have
 working time of their own ([Business days](#business-days),
 [ADR 0015](docs/adr/0015-business-days.md)), which upstream
@@ -335,6 +338,77 @@ supported range: `is_working` in Rust and Python, `isWorking` in JavaScript.
 
 For every `t`, `is_working(t)` is true exactly when `next_period(t)` starts at
 `t`.
+
+### status(t), next_change(t) and previous_change(t)
+
+These answer "is it open now, and until when?". The status at `t` is open if
+`is_working(t)` is true and closed otherwise, and a change is an instant at
+which the status differs from the status just before it.
+
+- `status(t)` returns open with the instant it closes, or closed with the
+  instant it opens. That instant is `next_change(t)`.
+- `next_change(t)` returns the first change after `t`, never `t` itself (ST5).
+- `previous_change(t)` returns the last change at or before `t`, which is `t`
+  itself when a period starts or ends there (ST8, ST9).
+- Changes are the starts and ends of periods, so there is none where shifts
+  touch or overlap (ST14, ST15).
+- A change further from `t` than the search bound is absent, not an error;
+  one exactly at the bound is returned (ST20–ST27).
+- The ends of the supported range are not changes, so a change that would lie
+  beyond them is absent too (ST28, ST29).
+
+These operations never fail for an instant inside the supported range, except
+that Python raises `OutOfRangeError` for a change that `datetime` cannot hold,
+as it does for every result.
+
+In Rust `status` returns a `Status`, `Open { closes_at }` or
+`Closed { opens_at }`, and the other two an `Option<Timestamp>`. Python returns
+a frozen `Status` with `is_open`, `closes_at` and `opens_at`, and `datetime`s in
+the `tzinfo` of `t`. JavaScript returns `{ isOpen: true, closesAt }` or
+`{ isOpen: false, opensAt }`, and `Date`s. An absent change is `None`, or `null`
+in JavaScript.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| ST1 | 9–17 Mon–Fri | `status(Mon 10:00)` | open, closes Mon 17:00 |
+| ST2 | same | `status(Mon 09:00)` | open, closes Mon 17:00 |
+| ST3 | same | `status(Mon 17:00)` | closed, opens Tue 09:00 |
+| ST4 | same | `status(Sat 10:00)` | closed, opens Mon 2026-01-12 09:00 |
+| ST5 | same | `next_change(Mon 09:00)` | Mon 17:00 |
+| ST6 | same | `next_change(Mon 17:00)` | Tue 09:00 |
+| ST7 | same | `previous_change(Mon 10:00)` | Mon 09:00 |
+| ST8 | same | `previous_change(Mon 09:00)` | Mon 09:00 |
+| ST9 | same | `previous_change(Mon 17:00)` | Mon 17:00 |
+| ST10 | same | `previous_change(Sat 10:00)` | Fri 17:00 |
+| ST11 | 9–17 Mon–Fri, break 12–13 | `status(Mon 12:30)` | closed, opens Mon 13:00 |
+| ST12 | 22–06 Mon–Fri | `status(Tue 02:00)` | open, closes Tue 06:00 |
+| ST13 | same | `previous_change(Tue 02:00)` | Mon 22:00 |
+| ST14 | 9–13 Mon–Fri and 13–17 Mon–Fri | `status(Mon 10:00)` | open, closes Mon 17:00 |
+| ST15 | same | `previous_change(Mon 13:00)` | Mon 09:00 |
+| ST16 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `status(Wed 10:00)` | closed, opens Thu 09:00 |
+| ST17 | 22–06 every day America/New_York | `status(Sun 2026-03-08 01:00 EST)` | open, closes Sun 06:00 EDT |
+| ST18 | 02:30–04 Sun America/New_York | `next_change(Sun 2026-03-08 01:00 EST)` | Sun 03:30 EDT |
+| ST19 | 01:30–03 Sun America/New_York | `previous_change(Sun 2026-11-01 01:45 EST)` | Sun 01:30 EDT |
+| ST20 | 00–00 Mon–Sun | `status(Mon 10:00)` | open, never closes |
+| ST21 | same | `previous_change(Mon 10:00)` | absent |
+| ST22 | 00–00 Mon–Sun, holiday Thu 2027-01-14 | `next_change(Tue 00:00)` | Thu 2027-01-14 00:00 (373 days) |
+| ST23 | same | `next_change(Mon 23:59)` | absent |
+| ST24 | same | `previous_change(Sun 2028-01-23 00:00)` | Fri 2027-01-15 00:00 (373 days) |
+| ST25 | same | `previous_change(Sun 2028-01-23 00:01)` | absent |
+| ST26 | 9–10 every day Etc/GMT+3, break 9–10 every day America/Sao_Paulo | `status(Fri 2021-01-01 00:00)` | closed, never opens |
+| ST27 | same | `previous_change(Fri 2021-01-01 00:00)` | absent |
+| ST28 | 9–17 Mon–Fri | `status(Thu 9999-12-30 18:00)` | closed, never opens |
+| ST29 | 00–00 Mon–Sun | `next_change(Thu 9999-12-30 20:00)` | absent |
+
+In ST22–ST25 the holiday makes the bound 373 days. ST26's schedule is that of
+P22.
+
+`status_many`, `next_change_many` and `previous_change_many` (`statusMany`,
+`nextChangeMany` and `previousChangeMany`) are the batch forms. For a NumPy
+array, `status_many` returns an array of booleans, true where open, and an
+array of the next changes, and an absent change is `NaT`. For a `Float64Array`,
+`nextChangeMany` and `previousChangeMany` return one with `NaN` for an absent
+change, and `statusMany` returns the same objects as for an array of instants.
 
 ### periods(a, b)
 

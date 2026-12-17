@@ -22,11 +22,12 @@ python/workclock (PyPI)      js (npm: Node, web and bundler builds)
   working time on the timeline, in UTC. Overnight shifts and DST transitions
   are resolved here, with [jiff](https://docs.rs/jiff) doing the time zone
   arithmetic.
-- **Queries** (`between`, `add`, `is_working`, `periods` and the business-day
-  functions) are interval arithmetic over those blocks (`engine.rs`).
+- **Queries** (`between`, `add`, `is_working`, `status`, `periods` and the
+  business-day functions) are interval arithmetic over those blocks (`engine.rs`).
 - **Bounds.** Every search stops after 366 days plus seven per holiday and
-  special date, returning an error instead of looping. The crate forbids
-  `unsafe` code and documents that no operation panics.
+  special date, returning an error, or no change from `next_change`,
+  instead of looping. The crate forbids `unsafe` code and documents that no
+  operation panics.
 
 ## Bindings
 

@@ -12,7 +12,7 @@ use crate::engine::{each_date, resolve, subtract, union, Block};
 use crate::holiday::HolidayDates;
 use crate::special::SpecialShifts;
 use crate::workday::Shifts;
-use crate::{Break, Error, Roll, Rule, WorkDay};
+use crate::{Break, Error, Roll, Rule, Status, WorkDay};
 
 /// How much time is evaluated at once when walking along a schedule.
 const CHUNK: SignedDuration = SignedDuration::from_hours(7 * 24);
@@ -369,6 +369,115 @@ impl Schedule {
         // end after it.
         t.checked_add(SignedDuration::from_nanos(1))
             .is_ok_and(|next| !self.working_time(t, next).is_empty())
+    }
+
+    /// Returns whether `t` is working time, and when that next changes.
+    ///
+    /// The status is open when [`is_working`](Self::is_working) is true, and
+    /// the instant it carries is [`next_change`](Self::next_change).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::time;
+    /// use jiff::Timestamp;
+    /// use workclock::{Schedule, Status, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// let friday_evening: Timestamp = "2026-01-09T17:00:00Z".parse()?;
+    /// let monday_morning: Timestamp = "2026-01-12T09:00:00Z".parse()?;
+    /// assert_eq!(
+    ///     schedule.status(friday_evening),
+    ///     Status::Closed { opens_at: Some(monday_morning) }
+    /// );
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn status(&self, t: impl Into<Timestamp>) -> Status {
+        let t = t.into();
+        let change = self.next_change(t);
+        if self.is_working(t) {
+            Status::Open { closes_at: change }
+        } else {
+            Status::Closed { opens_at: change }
+        }
+    }
+
+    /// Returns the first instant after `t` at which working time starts or
+    /// ends.
+    ///
+    /// Returns `None` if there is none within the search bound: 366 days,
+    /// plus seven days per holiday date and per special date. The end of the
+    /// range of [`Timestamp`] is not a change.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::time;
+    /// use jiff::Timestamp;
+    /// use workclock::{Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// let opening: Timestamp = "2026-01-05T09:00:00Z".parse()?;
+    /// let closing: Timestamp = "2026-01-05T17:00:00Z".parse()?;
+    /// assert_eq!(schedule.next_change(opening), Some(closing));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn next_change(&self, t: impl Into<Timestamp>) -> Option<Timestamp> {
+        let t = t.into();
+        let period = self.next_period(t).ok()?;
+        if period.start > t {
+            return Some(period.start);
+        }
+        // A period cut at the search bound goes on at its end.
+        let ends = period.end < Timestamp::MAX && !self.is_working(period.end);
+        ends.then_some(period.end)
+    }
+
+    /// Returns the last instant at or before `t` at which working time
+    /// started or ended.
+    ///
+    /// That is `t` itself if a period starts or ends there. Returns `None` if
+    /// there is none within the search bound, as for
+    /// [`next_change`](Self::next_change). The ends of the range of
+    /// [`Timestamp`] are not changes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use jiff::civil::time;
+    /// use jiff::Timestamp;
+    /// use workclock::{Schedule, Weekdays, WorkDay};
+    ///
+    /// let schedule = Schedule::builder()
+    ///     .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+    ///     .build()?;
+    /// let saturday: Timestamp = "2026-01-10T10:00:00Z".parse()?;
+    /// let friday_evening: Timestamp = "2026-01-09T17:00:00Z".parse()?;
+    /// assert_eq!(schedule.previous_change(saturday), Some(friday_evening));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn previous_change(&self, t: impl Into<Timestamp>) -> Option<Timestamp> {
+        let t = t.into();
+        let before = self.previous_period(t).ok();
+        if !self.is_working(t) {
+            return before
+                .map(|period| period.end)
+                .filter(|&end| end < Timestamp::MAX);
+        }
+        let Some(period) = before.filter(|period| period.end == t) else {
+            return (t > Timestamp::MIN).then_some(t);
+        };
+        // A period cut at the search bound goes on before its start.
+        let just_before = period.start.checked_sub(SignedDuration::from_nanos(1));
+        let starts = just_before.is_ok_and(|before| !self.is_working(before));
+        starts.then_some(period.start)
     }
 
     /// Returns the periods of working time inside `[a, b)`, in order, each
@@ -1111,7 +1220,7 @@ mod tests {
     use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 
     use super::{Schedule, BUILD_CHECK_START};
-    use crate::{Break, Error, Holidays, Roll, SpecialDay, Weekdays, WorkDay};
+    use crate::{Break, Error, Holidays, Roll, SpecialDay, Status, Weekdays, WorkDay};
 
     fn office() -> WorkDay {
         WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI)
@@ -1147,6 +1256,24 @@ mod tests {
         assert_eq!(between(&schedule, ten, noon), h(2));
         assert_eq!(between(&schedule, noon, ten), h(-2));
         assert_eq!(between(&schedule, ten, ten), h(0));
+    }
+
+    #[test]
+    fn the_ends_of_the_range_are_not_changes() {
+        let days = Weekdays::ALL;
+        let always = WorkDay::new(Time::midnight(), Time::midnight(), days);
+        let always = Schedule::builder().rule(always).build().unwrap();
+        for t in [Timestamp::MIN, Timestamp::MIN + h(1), Timestamp::MAX - h(1)] {
+            assert_eq!(always.status(t), Status::Open { closes_at: None });
+            assert_eq!(always.previous_change(t), None);
+        }
+        let closed = Status::Closed { opens_at: None };
+        assert_eq!(always.status(Timestamp::MAX), closed);
+        assert_eq!(always.previous_change(Timestamp::MAX), None);
+
+        let office = Schedule::builder().rule(office()).build().unwrap();
+        assert_eq!(office.status(Timestamp::MAX), closed);
+        assert_eq!(office.previous_change(Timestamp::MIN), None);
     }
 
     #[test]
