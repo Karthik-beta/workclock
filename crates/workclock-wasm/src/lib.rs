@@ -27,6 +27,8 @@ use workclock::{
     WorkDay,
 };
 
+mod holiday_rules;
+
 /// The repository README's Rust example. It runs here because the README is
 /// outside the published `workclock` crate.
 #[doc = include_str!("../../../README.md")]
@@ -101,6 +103,49 @@ export interface SpecialDayRule {
   dates: readonly string[];
   /** IANA time zone; defaults to the schedule's. */
   timeZone?: string;
+}
+
+/**
+ * A holiday that comes back every year:
+ *
+ * - `"fixed"`: a month and day. 29 February exists in leap years only.
+ * - `"nthWeekday"`: the `n`th weekday of a month, with `n` from 1 to 5. A month
+ *   without a fifth one has no holiday.
+ * - `"lastWeekday"`: the last weekday of a month.
+ * - `"weekdayBefore"` and `"weekdayAfter"`: the closest weekday before or after
+ *   a month and day, never that day itself.
+ * - `"easter"` and `"orthodoxEaster"`: `offset` days after Western or Orthodox
+ *   Easter Sunday, or before it if negative, from -100 to 100. Good Friday is
+ *   -2.
+ *
+ * Months are 1 to 12. `firstYear` and `lastYear` are the first and last years
+ * that have the holiday.
+ */
+export type RecurringHoliday = { firstYear?: number; lastYear?: number } & (
+  | { type: "fixed"; month: number; day: number }
+  | { type: "nthWeekday"; month: number; n: number; weekday: Weekday }
+  | { type: "lastWeekday"; month: number; weekday: Weekday }
+  | { type: "weekdayBefore" | "weekdayAfter"; month: number; day: number; weekday: Weekday }
+  | { type: "easter" | "orthodoxEaster"; offset: number }
+);
+
+/**
+ * Where a holiday on the weekend is observed: on its own date (`"none"`), on
+ * the closest free day, or the later one if two are equally close
+ * (`"nearest"`), or on the next or previous free day (`"next"`,
+ * `"previous"`). A day is free if it is neither on the weekend nor already a
+ * holiday.
+ */
+export type Observed = "none" | "nearest" | "next" | "previous";
+
+/** What `new HolidayRules` takes. */
+export interface HolidayRulesOptions {
+  /** The holidays, in any order. */
+  holidays: readonly RecurringHoliday[];
+  /** Where holidays on the weekend are observed; defaults to `"none"`. */
+  observed?: Observed;
+  /** The days of the weekend; defaults to Saturday and Sunday. */
+  weekend?: readonly Weekday[];
 }
 
 /**
@@ -977,21 +1022,26 @@ fn optional_string(object: &JsValue, key: &str) -> Result<Option<String>, JsValu
 
 fn hours(rule: &JsValue) -> Result<(Time, Time, Weekdays), JsValue> {
     let (start, end) = (time(rule, "start")?, time(rule, "end")?);
-    let days = property(rule, "days")?;
-    let days = if days.is_undefined() {
-        Weekdays::MON_TO_FRI
-    } else if Array::is_array(&days) {
-        Array::from(&days)
-            .iter()
-            .map(|day| weekday(&day))
-            .collect::<Result<Weekdays, JsValue>>()?
-    } else {
+    let days = optional_weekdays(rule, "days")?.unwrap_or(Weekdays::MON_TO_FRI);
+    Ok((start, end, days))
+}
+
+fn optional_weekdays(object: &JsValue, key: &str) -> Result<Option<Weekdays>, JsValue> {
+    let days = property(object, key)?;
+    if days.is_undefined() {
+        return Ok(None);
+    }
+    if !Array::is_array(&days) {
         return Err(type_error(&format!(
-            "`days` must be an array, got {}",
+            "`{key}` must be an array, got {}",
             show(&days)
         )));
-    };
-    Ok((start, end, days))
+    }
+    let days = Array::from(&days);
+    days.iter()
+        .map(|day| weekday(&day))
+        .collect::<Result<_, _>>()
+        .map(Some)
 }
 
 fn time(rule: &JsValue, key: &str) -> Result<Time, JsValue> {
