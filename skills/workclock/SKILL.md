@@ -34,6 +34,9 @@ Requires CPython 3.11+, Node.js 22+ or Rust 1.85+. On Windows, Python's
 - From 0.5, `HolidayRules` makes `Holidays` from yearly rules (a fixed date, the
   nth or last weekday of a month, days from Easter), with weekend holidays
   observed on the nearest, next or previous free day.
+- From 0.5, two schedules combine into a `CombinedSchedule`: the hours both
+  share, either's, or one's outside the other's. Python uses `&`, `|` and `-`;
+  Rust and JavaScript `intersect`, `union` and `minus`. It has no date methods.
 - A `SpecialDay` replaces the `WorkDay` hours on its dates; breaks and holidays
   still apply.
 

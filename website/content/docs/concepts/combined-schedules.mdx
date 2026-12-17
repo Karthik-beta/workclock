@@ -1,0 +1,100 @@
+---
+title: Combined schedules
+description: Find the hours two schedules share, the hours either covers, or one schedule's hours outside another's, across time zones.
+---
+
+Some questions need two schedules at once: when are both the support desk and the customer open, which hours does at least one regional team cover, or what is left of a service's hours after its maintenance windows. Combine the schedules, and ask the result. This page covers Rust, Python and JavaScript. New in 0.5.
+
+## The three combinations
+
+| Result | Rust | Python | JavaScript |
+|---|---|---|---|
+| Time that both work | `a.intersect(&b)` | `a & b` | `a.intersect(b)` |
+| Time that at least one works | `a.union(&b)` | `a \| b` | `a.union(b)` |
+| Time of the first outside the second | `a.minus(&b)` | `a - b` | `a.minus(b)` |
+
+Each returns a `CombinedSchedule`, which can be combined again.
+
+## Hours that two offices share
+
+An office in London and one in New York both work 09:00–17:00 on weekdays. They share three hours a day, from 14:00 to 17:00 in London. A call that needs two shared hours and starts looking on Friday at 16:00 ends on Monday at 15:00.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::time;
+use jiff::{SignedDuration, Timestamp};
+use workclock::{Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let office = |zone: &str| {
+        let hours = WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI);
+        Schedule::builder().time_zone(zone).rule(hours).build()
+    };
+    let both = office("Europe/London")?.intersect(&office("America/New_York")?);
+
+    let friday: Timestamp = "2026-01-09T16:00:00Z".parse()?;
+    let end = both.add(friday, SignedDuration::from_hours(2))?;
+    assert_eq!(end.to_string(), "2026-01-12T15:00:00Z");
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Schedule, WorkDay
+
+hours = WorkDay(time(9), time(17))
+london = Schedule([hours], time_zone="Europe/London")
+new_york = Schedule([hours], time_zone="America/New_York")
+both = london & new_york
+
+friday = datetime(2026, 1, 9, 16, tzinfo=ZoneInfo("Europe/London"))
+both.add(friday, hours=2)  # 2026-01-12 15:00, London time
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const rules = [{ type: "workday", start: "09:00", end: "17:00" }];
+const london = new Schedule({ timeZone: "Europe/London", rules });
+const newYork = new Schedule({ timeZone: "America/New_York", rules });
+const both = london.intersect(newYork);
+
+// London is at UTC+00:00 in January.
+both.add("2026-01-09T16:00:00Z", 2 * 3_600_000); // 2026-01-12T15:00:00.000Z
+```
+
+</Tab>
+</Tabs>
+
+Schedules are combined as instants, not as clock readings, so each keeps its own time zones and daylight saving time. On Monday 9 March 2026 New York has already changed its clocks and London has not, and the offices share four hours (DESIGN.md X2).
+
+## What a combined schedule can do
+
+It has every operation that takes instants: `between`, `add`, `sub`, `next_period`, `previous_period`, `is_working`, `status`, `next_change`, `previous_change` and `periods`, and in Python and JavaScript their batch and iterator forms.
+
+It has no operation that takes dates, such as `hours_on` or `business_days`. A business day is a date with a shift of its own, and no single schedule's shifts decide the dates of a combination. Ask one of the schedules instead.
+
+Every schedule must have working hours of its own to be built, so one that holds only special days cannot be an operand ([When building fails](/docs/concepts/schedules/#when-building-fails)).
+
+## When nothing is left
+
+Two schedules that never overlap still combine. The result has no working time: `between` is zero, `periods` is empty, and `add` fails with the [no-working-time error](/docs/concepts/errors/).
+
+A search gives up after 366 days, plus seven days per holiday date and per special date of every schedule in the combination. Schedules that overlap rarely are found within that bound: 13:00–14:00 in London and 09:00–10:00 in New York meet only in the weeks when one city has changed its clocks and the other has not (DESIGN.md X18). Time that they share only once, years away, is not found until the search starts close enough to it (X21, X22).
+
+## See also
+
+- [Schedules](/docs/concepts/schedules/): how the rules of one schedule combine.
+- [Time zones and DST](/docs/concepts/time-zones-and-dst/): how each schedule's hours are resolved.
+- [DESIGN.md](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#combined-schedules): the exact rules and their examples.

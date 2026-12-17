@@ -470,6 +470,39 @@ type Status =
 
 What `Schedule.status` returns: while open, when working time ends, and while closed, when it next starts. The instant is `null` if the status does not change within the search bound. TypeScript narrows the type on `isOpen`. New in 0.5.
 
+## `CombinedSchedule`
+
+```ts
+schedule.intersect(other: Schedule | CombinedSchedule): CombinedSchedule
+schedule.union(other: Schedule | CombinedSchedule): CombinedSchedule
+schedule.minus(other: Schedule | CombinedSchedule): CombinedSchedule
+```
+
+Two schedules combined: `a.intersect(b)` is the working time that both share, `a.union(b)` that of either, and `a.minus(b)` that of `a` outside `b`. [Combined schedules](/docs/concepts/combined-schedules/) explains how they combine. New in 0.5.
+
+It has the three methods above and these, which take the same arguments and throw the same errors as those of `Schedule` below: `add`, `sub`, `between`, `nextPeriod`, `previousPeriod`, `isWorking`, `status`, `nextChange`, `previousChange`, `periods`, `iterPeriods`, `betweenMany`, `addMany`, `subMany`, `statusMany`, `nextChangeMany`, `previousChangeMany` and `free`. It has no methods that take dates. It keeps its own copy of the schedules, so they can be freed.
+
+A search gives up after 366 days, plus seven days per holiday date and per distinct special date of every schedule in the combination. A combination can have no working time: `between` then returns 0, and `add` throws a `NoWorkingTimeError`.
+
+| Throws | When |
+|---|---|
+| `TypeError` | `other` is not a `Schedule` or a `CombinedSchedule`. |
+
+In JavaScript:
+
+```js
+import { Schedule } from "workclock";
+
+const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const service = new Schedule({ rules: [{ type: "workday", start: "00:00", end: "00:00", days }] });
+const maintenance = new Schedule({
+  rules: [{ type: "workday", start: "12:00", end: "14:00", days: ["wed"] }],
+});
+const available = service.minus(maintenance);
+
+available.between("2026-01-07T00:00:00Z", "2026-01-08T00:00:00Z"); // 79200000 ms, 22 hours
+```
+
 ## `Schedule.add`
 
 ```ts
