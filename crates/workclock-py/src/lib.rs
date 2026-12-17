@@ -11,6 +11,7 @@
 
 use std::fmt::Display;
 use std::ops::Range;
+use std::sync::Arc;
 
 use jiff::civil::{Date, Time, Weekday};
 use jiff::tz::TimeZone;
@@ -18,7 +19,7 @@ use jiff::{SignedDuration, Span, Timestamp};
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use workclock::{
-    Break, Error, HolidayRules, Holidays, Observed, RecurringHoliday, Roll,
+    Break, CombinedSchedule, Error, HolidayRules, Holidays, Observed, RecurringHoliday, Roll,
     Schedule as CoreSchedule, SpecialDay, Status, Weekdays, WorkDay,
 };
 
@@ -154,45 +155,179 @@ fn roll(name: &str) -> PyResult<Roll> {
     }
 }
 
-/// A built schedule; see `workclock.Schedule` for the public API.
-#[pyclass(frozen, module = "workclock._workclock")]
-/// The engine schedule and its default zone, which `hours_on` reads offsets
-/// from.
-struct Schedule(CoreSchedule, TimeZone);
+/// What answers a query on instants.
+enum Engine {
+    Schedule(Arc<CoreSchedule>),
+    Combined(CombinedSchedule),
+}
 
-impl Schedule {
+/// Calls the same method on either kind of schedule.
+macro_rules! on {
+    ($working_time:expr, $schedule:ident => $result:expr) => {
+        match &$working_time.0 {
+            Engine::Schedule($schedule) => $result,
+            Engine::Combined($schedule) => $result,
+        }
+    };
+}
+
+/// The operations on instants, which a combined schedule has too.
+#[pyclass(frozen, subclass, module = "workclock._workclock")]
+struct WorkingTime(Engine);
+
+impl WorkingTime {
     fn between_micros(&self, a: i64, b: i64) -> Result<i64, Error> {
-        micros(self.0.between(instant(a)?, instant(b)?))
+        let (a, b) = (instant(a)?, instant(b)?);
+        micros(on!(self, s => s.between(a, b)))
     }
 
     fn add_micros(&self, t: i64, d: i64) -> Result<i64, Error> {
-        let result = self.0.add(instant(t)?, SignedDuration::from_micros(d))?;
+        let (t, d) = (instant(t)?, SignedDuration::from_micros(d));
+        let result = on!(self, s => s.add(t, d))?;
         Ok(result.as_microsecond())
     }
 
     fn sub_micros(&self, t: i64, d: i64) -> Result<i64, Error> {
-        let result = self.0.sub(instant(t)?, SignedDuration::from_micros(d))?;
+        let (t, d) = (instant(t)?, SignedDuration::from_micros(d));
+        let result = on!(self, s => s.sub(t, d))?;
         Ok(result.as_microsecond())
     }
 
     /// Whether `t` is working time, and the next change.
     fn status_micros(&self, t: i64) -> Result<(bool, Option<i64>), Error> {
-        Ok(match self.0.status(instant(t)?) {
+        let t = instant(t)?;
+        Ok(match on!(self, s => s.status(t)) {
             Status::Open { closes_at } => (true, closes_at.map(Timestamp::as_microsecond)),
             Status::Closed { opens_at } => (false, opens_at.map(Timestamp::as_microsecond)),
         })
     }
 
     fn next_change_micros(&self, t: i64) -> Result<Option<i64>, Error> {
-        let change = self.0.next_change(instant(t)?);
+        let t = instant(t)?;
+        let change = on!(self, s => s.next_change(t));
         Ok(change.map(Timestamp::as_microsecond))
     }
 
     fn previous_change_micros(&self, t: i64) -> Result<Option<i64>, Error> {
-        let change = self.0.previous_change(instant(t)?);
+        let t = instant(t)?;
+        let change = on!(self, s => s.previous_change(t));
         Ok(change.map(Timestamp::as_microsecond))
     }
+}
 
+impl From<&WorkingTime> for CombinedSchedule {
+    fn from(working_time: &WorkingTime) -> Self {
+        match &working_time.0 {
+            Engine::Schedule(schedule) => schedule.as_ref().into(),
+            Engine::Combined(combined) => combined.into(),
+        }
+    }
+}
+
+#[pymethods]
+impl WorkingTime {
+    /// Combines two schedules by set operation.
+    fn combine(&self, operator: &str, other: &Self) -> PyResult<Self> {
+        let (left, right) = (CombinedSchedule::from(self), CombinedSchedule::from(other));
+        let combined = match operator {
+            "&" => left.intersect(right),
+            "|" => left.union(right),
+            "-" => left.minus(right),
+            _ => return Err(PyValueError::new_err("unknown operator")),
+        };
+        Ok(Self(Engine::Combined(combined)))
+    }
+
+    fn between(&self, a: i64, b: i64) -> PyResult<i64> {
+        engine(self.between_micros(a, b))
+    }
+
+    fn add(&self, t: i64, d: i64) -> PyResult<i64> {
+        engine(self.add_micros(t, d))
+    }
+
+    fn sub(&self, t: i64, d: i64) -> PyResult<i64> {
+        engine(self.sub_micros(t, d))
+    }
+
+    fn next_period(&self, t: i64) -> PyResult<(i64, i64)> {
+        engine(
+            instant(t)
+                .and_then(|t| on!(self, s => s.next_period(t)))
+                .map(period),
+        )
+    }
+
+    fn previous_period(&self, t: i64) -> PyResult<(i64, i64)> {
+        engine(
+            instant(t)
+                .and_then(|t| on!(self, s => s.previous_period(t)))
+                .map(period),
+        )
+    }
+
+    fn is_working(&self, t: i64) -> PyResult<bool> {
+        engine(instant(t).map(|t| on!(self, s => s.is_working(t))))
+    }
+
+    fn status(&self, t: i64) -> PyResult<(bool, Option<i64>)> {
+        engine(self.status_micros(t))
+    }
+
+    fn next_change(&self, t: i64) -> PyResult<Option<i64>> {
+        engine(self.next_change_micros(t))
+    }
+
+    fn previous_change(&self, t: i64) -> PyResult<Option<i64>> {
+        engine(self.previous_change_micros(t))
+    }
+
+    fn periods(&self, py: Python<'_>, a: i64, b: i64) -> PyResult<Vec<(i64, i64)>> {
+        let (a, b) = (engine(instant(a))?, engine(instant(b))?);
+        Ok(py.detach(|| on!(self, s => s.periods(a, b).map(period).collect())))
+    }
+
+    fn iter_periods(slf: Py<Self>, a: i64, b: i64) -> PyResult<PeriodIter> {
+        let (lo, end) = (engine(instant(a))?, engine(instant(b))?);
+        Ok(PeriodIter {
+            schedule: slf,
+            lo,
+            end,
+            batch: Vec::new().into_iter(),
+        })
+    }
+
+    fn between_many(&self, py: Python<'_>, a: Vec<i64>, b: Vec<i64>) -> PyResult<Vec<i64>> {
+        batch(py, a, b, |a, b| self.between_micros(a, b))
+    }
+
+    fn add_many(&self, py: Python<'_>, t: Vec<i64>, d: Vec<i64>) -> PyResult<Vec<i64>> {
+        batch(py, t, d, |t, d| self.add_micros(t, d))
+    }
+
+    fn sub_many(&self, py: Python<'_>, t: Vec<i64>, d: Vec<i64>) -> PyResult<Vec<i64>> {
+        batch(py, t, d, |t, d| self.sub_micros(t, d))
+    }
+
+    fn status_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<(bool, Option<i64>)>> {
+        each(py, t, describe, |t| self.status_micros(t))
+    }
+
+    fn next_change_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<Option<i64>>> {
+        each(py, t, describe, |t| self.next_change_micros(t))
+    }
+
+    fn previous_change_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<Option<i64>>> {
+        each(py, t, describe, |t| self.previous_change_micros(t))
+    }
+}
+
+/// A built schedule; see `workclock.Schedule` for the public API. It holds the
+/// engine schedule and its default zone, which `hours_on` reads offsets from.
+#[pyclass(frozen, extends = WorkingTime, module = "workclock._workclock")]
+struct Schedule(Arc<CoreSchedule>, TimeZone);
+
+impl Schedule {
     fn is_business_day_days(&self, d: i64) -> Result<bool, Error> {
         Ok(self.0.is_business_day(civil(d)?))
     }
@@ -216,7 +351,7 @@ impl Schedule {
         breaks: Vec<HoursTuple>,
         holidays: Vec<HolidaysTuple>,
         special_days: Vec<SpecialDayTuple>,
-    ) -> PyResult<Self> {
+    ) -> PyResult<PyClassInitializer<Self>> {
         let mut builder = CoreSchedule::builder();
         if let Some(zone) = &zone {
             builder = builder.time_zone(zone);
@@ -235,65 +370,12 @@ impl Schedule {
             let rule = SpecialDay::new(time(start)?, time(end)?, dates(special_dates)?);
             builder = builder.rule(in_zone(rule, zone, SpecialDay::time_zone));
         }
-        let schedule = engine(builder.build())?;
+        let schedule = Arc::new(engine(builder.build())?);
         // The build has already resolved this name, so the lookup succeeds.
         let tz = zone.map_or(Ok(TimeZone::UTC), |zone| TimeZone::get(&zone));
-        Ok(Self(schedule, tz.unwrap_or(TimeZone::UTC)))
-    }
-
-    fn between(&self, a: i64, b: i64) -> PyResult<i64> {
-        engine(self.between_micros(a, b))
-    }
-
-    fn add(&self, t: i64, d: i64) -> PyResult<i64> {
-        engine(self.add_micros(t, d))
-    }
-
-    fn sub(&self, t: i64, d: i64) -> PyResult<i64> {
-        engine(self.sub_micros(t, d))
-    }
-
-    fn next_period(&self, t: i64) -> PyResult<(i64, i64)> {
-        engine(instant(t).and_then(|t| self.0.next_period(t)).map(period))
-    }
-
-    fn previous_period(&self, t: i64) -> PyResult<(i64, i64)> {
-        engine(
-            instant(t)
-                .and_then(|t| self.0.previous_period(t))
-                .map(period),
-        )
-    }
-
-    fn is_working(&self, t: i64) -> PyResult<bool> {
-        engine(instant(t).map(|t| self.0.is_working(t)))
-    }
-
-    fn status(&self, t: i64) -> PyResult<(bool, Option<i64>)> {
-        engine(self.status_micros(t))
-    }
-
-    fn next_change(&self, t: i64) -> PyResult<Option<i64>> {
-        engine(self.next_change_micros(t))
-    }
-
-    fn previous_change(&self, t: i64) -> PyResult<Option<i64>> {
-        engine(self.previous_change_micros(t))
-    }
-
-    fn periods(&self, py: Python<'_>, a: i64, b: i64) -> PyResult<Vec<(i64, i64)>> {
-        let (a, b) = (engine(instant(a))?, engine(instant(b))?);
-        Ok(py.detach(|| self.0.periods(a, b).map(period).collect()))
-    }
-
-    fn iter_periods(slf: Py<Self>, a: i64, b: i64) -> PyResult<PeriodIter> {
-        let (lo, end) = (engine(instant(a))?, engine(instant(b))?);
-        Ok(PeriodIter {
-            schedule: slf,
-            lo,
-            end,
-            batch: Vec::new().into_iter(),
-        })
+        let working_time = WorkingTime(Engine::Schedule(Arc::clone(&schedule)));
+        let schedule = Self(schedule, tz.unwrap_or(TimeZone::UTC));
+        Ok(PyClassInitializer::from(working_time).add_subclass(schedule))
     }
 
     /// Each period as `(start, start offset, end, end offset)`, offsets in
@@ -333,30 +415,6 @@ impl Schedule {
         let cutoff = cutoff.map(time).transpose()?;
         let t = engine(instant(t))?;
         date_engine(self.0.business_date_of(t, cutoff).map(epoch_days))
-    }
-
-    fn between_many(&self, py: Python<'_>, a: Vec<i64>, b: Vec<i64>) -> PyResult<Vec<i64>> {
-        batch(py, a, b, |a, b| self.between_micros(a, b))
-    }
-
-    fn add_many(&self, py: Python<'_>, t: Vec<i64>, d: Vec<i64>) -> PyResult<Vec<i64>> {
-        batch(py, t, d, |t, d| self.add_micros(t, d))
-    }
-
-    fn sub_many(&self, py: Python<'_>, t: Vec<i64>, d: Vec<i64>) -> PyResult<Vec<i64>> {
-        batch(py, t, d, |t, d| self.sub_micros(t, d))
-    }
-
-    fn status_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<(bool, Option<i64>)>> {
-        each(py, t, describe, |t| self.status_micros(t))
-    }
-
-    fn next_change_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<Option<i64>>> {
-        each(py, t, describe, |t| self.next_change_micros(t))
-    }
-
-    fn previous_change_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<Option<i64>>> {
-        each(py, t, describe, |t| self.previous_change_micros(t))
     }
 
     fn is_business_day_many(&self, py: Python<'_>, dates: Vec<i64>) -> PyResult<Vec<bool>> {
@@ -521,11 +579,11 @@ fn expand_holidays(
 /// How many periods `PeriodIter` computes at a time.
 const PERIOD_BATCH: usize = 1024;
 
-/// The periods of `Schedule.iter_periods`, a batch at a time, so memory stays
+/// The periods of `iter_periods`, a batch at a time, so memory stays
 /// bounded however long the range is.
 #[pyclass(module = "workclock._workclock")]
 struct PeriodIter {
-    schedule: Py<Schedule>,
+    schedule: Py<WorkingTime>,
     /// Where the next batch starts.
     lo: Timestamp,
     end: Timestamp,
@@ -543,7 +601,8 @@ impl PeriodIter {
             return Some(next);
         }
         let (schedule, lo, end) = (self.schedule.get(), self.lo, self.end);
-        let batch: Vec<_> = py.detach(|| schedule.0.periods(lo, end).take(PERIOD_BATCH).collect());
+        let batch: Vec<_> =
+            py.detach(|| on!(schedule, s => s.periods(lo, end).take(PERIOD_BATCH).collect()));
         // Periods are maximal, so the next one starts after the last one ends.
         self.lo = match batch.last() {
             Some(last) if batch.len() == PERIOD_BATCH => last.end,
@@ -563,7 +622,9 @@ mod _workclock {
     use pyo3::prelude::*;
 
     #[pymodule_export]
-    use super::{day_bounds, expand_holidays, local_date, EngineError, PeriodIter, Schedule};
+    use super::{
+        day_bounds, expand_holidays, local_date, EngineError, PeriodIter, Schedule, WorkingTime,
+    };
 
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
