@@ -15,6 +15,8 @@ type Outcome =
   | { instant: number }
   | { period: [number, number] }
   | { working: boolean }
+  | { status: [isOpen: boolean, change: number | null] }
+  | { change: number | null }
   | { periods: [number, number][] }
   | { business_day: boolean }
   | { count: number }
@@ -29,6 +31,9 @@ interface Implementation {
   nextPeriod(t: string): [number, number];
   previousPeriod(t: string): [number, number];
   isWorking(t: string): boolean;
+  status(t: string): [isOpen: boolean, change: number | null];
+  nextChange(t: string): number | null;
+  previousChange(t: string): number | null;
   periods(a: string, b: string): [number, number][];
   hoursOn(date: string): [number, number][];
   isBusinessDay(date: string): boolean;
@@ -59,6 +64,14 @@ function expected(c: Case): Outcome {
       periods: c.expect.periods.map(([start, end]) => [Date.parse(start), Date.parse(end)]),
     };
   }
+  if ("status" in c.expect) {
+    const { is_open, change } = c.expect.status;
+    return { status: [is_open, change === null ? null : Date.parse(change)] };
+  }
+  if ("change" in c.expect) {
+    const { change } = c.expect;
+    return { change: change === null ? null : Date.parse(change) };
+  }
   return c.expect;
 }
 
@@ -80,6 +93,12 @@ function outcome(c: Case, build: (spec: ScheduleSpec) => Implementation): Outcom
         return { period: schedule.previousPeriod(c.t) };
       case "is_working":
         return { working: schedule.isWorking(c.t) };
+      case "status":
+        return { status: schedule.status(c.t) };
+      case "next_change":
+        return { change: schedule.nextChange(c.t) };
+      case "previous_change":
+        return { change: schedule.previousChange(c.t) };
       case "periods":
         return { periods: schedule.periods(c.a, c.b) };
       case "hours_on":
@@ -113,6 +132,13 @@ function engine(spec: ScheduleSpec): Implementation {
     nextPeriod: (t) => times(schedule.nextPeriod(t)),
     previousPeriod: (t) => times(schedule.previousPeriod(t)),
     isWorking: (t) => schedule.isWorking(t),
+    status: (t) => {
+      const status = schedule.status(t);
+      const change = status.isOpen ? status.closesAt : status.opensAt;
+      return [status.isOpen, change?.getTime() ?? null];
+    },
+    nextChange: (t) => schedule.nextChange(t)?.getTime() ?? null,
+    previousChange: (t) => schedule.previousChange(t)?.getTime() ?? null,
     periods: (a, b) => schedule.periods(a, b).map(times),
     hoursOn: (date) => schedule.hoursOn(date).map(times),
     isBusinessDay: (date) => schedule.isBusinessDay(date),
@@ -135,6 +161,9 @@ function oracle(spec: ScheduleSpec): Implementation {
     nextPeriod: (t) => schedule.nextPeriod(Date.parse(t)),
     previousPeriod: (t) => schedule.previousPeriod(Date.parse(t)),
     isWorking: (t) => schedule.isWorking(Date.parse(t)),
+    status: (t) => [schedule.isWorking(Date.parse(t)), schedule.nextChange(Date.parse(t))],
+    nextChange: (t) => schedule.nextChange(Date.parse(t)),
+    previousChange: (t) => schedule.previousChange(Date.parse(t)),
     periods: (a, b) => schedule.periods(Date.parse(a), Date.parse(b)),
     hoursOn: (date) => schedule.hoursOn(date),
     isBusinessDay: (date) => schedule.isBusinessDay(date),

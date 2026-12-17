@@ -98,6 +98,37 @@ describe("addMany and subMany", () => {
   });
 });
 
+describe("statusMany, nextChangeMany and previousChangeMany", () => {
+  test("arrays match the single calls", () => {
+    expect(office.statusMany(dates)).toEqual(dates.map((t) => office.status(t)));
+    expect(office.nextChangeMany(dates)).toEqual(dates.map((t) => office.nextChange(t)));
+    expect(office.previousChangeMany(dates)).toEqual(dates.map((t) => office.previousChange(t)));
+  });
+
+  test("Float64Arrays give a Float64Array of changes", () => {
+    expect(office.statusMany(instants)).toEqual(office.statusMany(dates));
+    expect(office.nextChangeMany(instants)).toEqual(
+      Float64Array.from(dates, (t) => office.nextChange(t)?.getTime() ?? NaN),
+    );
+    expect(office.previousChangeMany(instants)).toEqual(
+      Float64Array.from(dates, (t) => office.previousChange(t)?.getTime() ?? NaN),
+    );
+  });
+
+  test("a change that never comes is null, or NaN in a Float64Array", () => {
+    const now = Date.UTC(2026, 0, 5);
+    expect(always.nextChangeMany([new Date(now)])).toEqual([null]);
+    expect(always.previousChangeMany(Float64Array.of(now))).toEqual(Float64Array.of(NaN));
+  });
+
+  test("errors name the failing item", () => {
+    const bad = [new Date(0), "2026-01-05"];
+    expect(() => office.statusMany(bad)).toThrow("item 1: ");
+    expect(() => office.nextChangeMany(bad)).toThrow("item 1: ");
+    expect(() => office.previousChangeMany(bad)).toThrow("item 1: ");
+  });
+});
+
 describe("with special days", () => {
   const christmas = new Schedule({
     timeZone: "Europe/London",

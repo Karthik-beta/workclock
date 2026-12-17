@@ -197,6 +197,19 @@ describe("the engine agrees with the oracle on the new queries", () => {
     );
   });
 
+  test("nextChange and previousChange", () => {
+    fc.assert(
+      fc.property(spec, instant, (s, t) => {
+        const built = build(s);
+        if (built !== undefined) {
+          const { engine, oracle } = built;
+          expect(engine.nextChange(new Date(t))?.getTime() ?? null).toBe(oracle.nextChange(t));
+          expect(engine.previousChange(new Date(t))?.getTime() ?? null).toBe(oracle.previousChange(t));
+        }
+      }),
+    );
+  });
+
   test("periods", () => {
     fc.assert(
       fc.property(spec, instant, minutes(3 * 24 * 60), (s, a, d) => {

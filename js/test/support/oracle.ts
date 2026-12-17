@@ -165,6 +165,26 @@ export class Oracle {
     return periods;
   }
 
+  /** The first minute after `t` whose status differs from the one before. */
+  nextChange(t: number): number | null {
+    for (let x = t; x - t < this.searchLimit && x + MINUTE <= LAST; x += MINUTE) {
+      if (this.isWorking(x + MINUTE) !== this.isWorking(x)) {
+        return x + MINUTE;
+      }
+    }
+    return null;
+  }
+
+  /** The last minute up to `t` whose status differs from the one before. */
+  previousChange(t: number): number | null {
+    for (let x = t; t - x <= this.searchLimit && x - MINUTE >= FIRST; x -= MINUTE) {
+      if (this.isWorking(x - MINUTE) !== this.isWorking(x)) {
+        return x;
+      }
+    }
+    return null;
+  }
+
   nextPeriod(t: number): Block {
     let start = t;
     while (!this.isWorking(start)) {
