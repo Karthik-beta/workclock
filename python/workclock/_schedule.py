@@ -246,6 +246,14 @@ def _datetime(micros: int, tz: tzinfo | None) -> datetime:
         ) from None
 
 
+def _change(micros: int | None, tz: tzinfo | None) -> datetime | None:
+    return None if micros is None else _datetime(micros, tz)
+
+
+def _status(is_open: bool, change: datetime | None) -> Status:
+    return Status(True, closes_at=change) if is_open else Status(False, opens_at=change)
+
+
 def _offset(seconds: int) -> timezone:
     """Return the fixed-offset zone ``seconds`` east of UTC."""
     return UTC if seconds == 0 else timezone(timedelta(seconds=seconds))
@@ -445,6 +453,21 @@ Rule = WorkDay | Break | Holidays | SpecialDay
 """Any rule a `Schedule` takes: a `WorkDay`, `Break`, `Holidays` or `SpecialDay`."""
 
 
+@dataclass(frozen=True)
+class Status:
+    """Whether a schedule is open at an instant, and until when.
+
+    Returned by `Schedule.status`. While ``is_open``, ``closes_at`` is when
+    working time ends; otherwise ``opens_at`` is when it next starts. The
+    other one is ``None``, and so are both if the status does not change within
+    366 days plus seven per holiday date and per special date.
+    """
+
+    is_open: bool
+    closes_at: datetime | None = None
+    opens_at: datetime | None = None
+
+
 class Schedule:
     """Working time defined by rules, evaluated in IANA time zones.
 
@@ -634,6 +657,67 @@ class Schedule:
         t = _micros(dt)
         with _engine_errors():
             return self._schedule.is_working(t)
+
+    def status(self, dt: datetime) -> Status:
+        """Return whether ``dt`` is working time, and when that next changes.
+
+        The `Status` holds `is_working` and `next_change` of ``dt``, as
+        ``closes_at`` or ``opens_at``. Raises the same errors as `next_change`.
+
+        >>> from datetime import datetime, time, timezone
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> now = office.status(datetime(2026, 1, 5, 10, tzinfo=timezone.utc))
+        >>> now.is_open, str(now.closes_at)
+        (True, '2026-01-05 17:00:00+00:00')
+        >>> now = office.status(datetime(2026, 1, 5, 17, tzinfo=timezone.utc))
+        >>> now.is_open, str(now.opens_at)
+        (False, '2026-01-06 09:00:00+00:00')
+        """
+        t = _micros(dt)
+        with _engine_errors():
+            is_open, change = self._schedule.status(t)
+        return _status(is_open, _change(change, dt.tzinfo))
+
+    def next_change(self, dt: datetime) -> datetime | None:
+        """Return the first datetime after ``dt`` when working time starts or ends.
+
+        Periods that touch count as one, so there is no change between them.
+        The result has the same ``tzinfo`` as ``dt``. It is ``None`` if there
+        is no change within 366 days plus seven per holiday date and per
+        special date, or before the end of the supported range.
+
+        Raises the errors described on `Schedule` for ``dt``, and
+        `OutOfRangeError` if the result is outside the years 1 to 9999 of
+        ``datetime``.
+
+        >>> from datetime import datetime, time, timezone
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> print(office.next_change(datetime(2026, 1, 5, 9, tzinfo=timezone.utc)))
+        2026-01-05 17:00:00+00:00
+        """
+        t = _micros(dt)
+        with _engine_errors():
+            change = self._schedule.next_change(t)
+        return _change(change, dt.tzinfo)
+
+    def previous_change(self, dt: datetime) -> datetime | None:
+        """Return the last datetime up to ``dt`` when working time started or ended.
+
+        That is ``dt`` itself if a period starts or ends there. Otherwise
+        mirrors `next_change`, and raises the same errors.
+
+        >>> from datetime import datetime, time, timezone
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> print(office.previous_change(datetime(2026, 1, 10, tzinfo=timezone.utc)))
+        2026-01-09 17:00:00+00:00
+        """
+        t = _micros(dt)
+        with _engine_errors():
+            change = self._schedule.previous_change(t)
+        return _change(change, dt.tzinfo)
 
     def periods(self, a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
         """Return the working periods inside ``a`` to ``b``, in order.
@@ -933,6 +1017,105 @@ class Schedule:
         with _batch_errors(lambda i: dts[i].isoformat()):
             micros = shift(_each(_micros, dts), amounts)
         return _each(_datetime, micros, [t.tzinfo for t in dts])
+
+    @overload
+    def status_many(self, dts: Sequence[datetime]) -> list[Status]: ...
+    @overload
+    def status_many(
+        self, dts: NDArray[np.datetime64]
+    ) -> tuple[NDArray[np.bool_], NDArray[np.datetime64]]: ...
+    def status_many(
+        self, dts: Sequence[datetime] | NDArray[np.datetime64]
+    ) -> list[Status] | tuple[NDArray[np.bool_], NDArray[np.datetime64]]:
+        """Return `status` for each datetime in one call.
+
+        Takes a sequence of aware datetimes and returns a list. If ``dts`` is a
+        NumPy array, it is read as ``datetime64`` values in UTC, and the result
+        is two arrays of the same shape: ``bool``, true where open, and
+        ``datetime64[us]``, the next change, with NaT where there is none.
+
+        Raises the errors of `status`, with ``item {i}:`` before the message,
+        and those of `between_many` for what an array may hold.
+        """
+        if _arrays.is_array(dts):
+            shape = _arrays.shape(dts)
+            micros = _arrays.to_micros(dts, "datetime64", shape)
+            with _engine_errors():
+                results = self._schedule.status_many(micros)
+            return (
+                _arrays.from_list([is_open for is_open, _ in results], "bool", shape),
+                _arrays.from_changes([change for _, change in results], shape),
+            )
+        dts = list(dts)
+        micros = _each(_micros, dts)
+        with _engine_errors():
+            results = self._schedule.status_many(micros)
+        changes = _each(_change, [c for _, c in results], [t.tzinfo for t in dts])
+        return [
+            _status(is_open, c)
+            for (is_open, _), c in zip(results, changes, strict=True)
+        ]
+
+    @overload
+    def next_change_many(self, dts: Sequence[datetime]) -> list[datetime | None]: ...
+    @overload
+    def next_change_many(
+        self, dts: NDArray[np.datetime64]
+    ) -> NDArray[np.datetime64]: ...
+    def next_change_many(
+        self, dts: Sequence[datetime] | NDArray[np.datetime64]
+    ) -> list[datetime | None] | NDArray[np.datetime64]:
+        """Return `next_change` for each datetime in one call.
+
+        Takes a sequence of aware datetimes and returns a list. If ``dts`` is a
+        NumPy array, it is read as ``datetime64`` values in UTC, and the result
+        is a ``datetime64[us]`` array of the same shape, with NaT where there
+        is no change.
+
+        Raises the errors of `next_change`, with ``item {i}:`` before the
+        message, and those of `between_many` for what an array may hold.
+        """
+        return self._change_many(self._schedule.next_change_many, dts)
+
+    @overload
+    def previous_change_many(
+        self, dts: Sequence[datetime]
+    ) -> list[datetime | None]: ...
+    @overload
+    def previous_change_many(
+        self, dts: NDArray[np.datetime64]
+    ) -> NDArray[np.datetime64]: ...
+    def previous_change_many(
+        self, dts: Sequence[datetime] | NDArray[np.datetime64]
+    ) -> list[datetime | None] | NDArray[np.datetime64]:
+        """Return `previous_change` for each datetime in one call.
+
+        Takes a sequence of aware datetimes and returns a list. If ``dts`` is a
+        NumPy array, it is read as ``datetime64`` values in UTC, and the result
+        is a ``datetime64[us]`` array of the same shape, with NaT where there
+        is no change.
+
+        Raises the errors of `previous_change`, with ``item {i}:`` before the
+        message, and those of `between_many` for what an array may hold.
+        """
+        return self._change_many(self._schedule.previous_change_many, dts)
+
+    def _change_many(
+        self,
+        find: Callable[[list[int]], list[int | None]],
+        dts: Sequence[datetime] | NDArray[np.datetime64],
+    ) -> list[datetime | None] | NDArray[np.datetime64]:
+        if _arrays.is_array(dts):
+            shape = _arrays.shape(dts)
+            micros = _arrays.to_micros(dts, "datetime64", shape)
+            with _engine_errors():
+                changes = find(micros)
+            return _arrays.from_changes(changes, shape)
+        dts = list(dts)
+        micros = _each(_micros, dts)
+        with _engine_errors():
+            changes = find(micros)
+        return _each(_change, changes, [t.tzinfo for t in dts])
 
     @overload
     def is_business_day_many(self, dates: Sequence[date]) -> list[bool]: ...

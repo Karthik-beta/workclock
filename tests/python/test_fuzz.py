@@ -110,6 +110,9 @@ def calls(schedule: Schedule) -> st.SearchStrategy[Callable[[], Any]]:
         dt.map(lambda a: lambda: schedule.next_period(a)),
         dt.map(lambda a: lambda: schedule.previous_period(a)),
         dt.map(lambda a: lambda: schedule.is_working(a)),
+        dt.map(lambda a: lambda: schedule.status(a)),
+        dt.map(lambda a: lambda: schedule.next_change(a)),
+        dt.map(lambda a: lambda: schedule.previous_change(a)),
         st.tuples(dt, dt).map(lambda a: lambda: schedule.periods(*a)),
         st.tuples(dt, dt).map(
             lambda a: lambda: list(islice(schedule.iter_periods(*a), 50))
@@ -132,6 +135,9 @@ def calls(schedule: Schedule) -> st.SearchStrategy[Callable[[], Any]]:
         st.tuples(sequences(datetimes), sequences(st.timedeltas())).map(
             lambda a: lambda: schedule.sub_many(*a)
         ),
+        sequences(datetimes).map(lambda a: lambda: schedule.status_many(a)),
+        sequences(datetimes).map(lambda a: lambda: schedule.next_change_many(a)),
+        sequences(datetimes).map(lambda a: lambda: schedule.previous_change_many(a)),
         sequences(dates).map(lambda a: lambda: schedule.is_business_day_many(a)),
         st.tuples(sequences(dates), sequences(dates)).map(
             lambda a: lambda: schedule.business_days_many(*a)

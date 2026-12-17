@@ -18,7 +18,7 @@ use jiff::{SignedDuration, Span, Timestamp};
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use workclock::{
-    Break, Error, Holidays, Roll, Schedule as CoreSchedule, SpecialDay, Weekdays, WorkDay,
+    Break, Error, Holidays, Roll, Schedule as CoreSchedule, SpecialDay, Status, Weekdays, WorkDay,
 };
 
 pyo3::create_exception!(
@@ -171,6 +171,24 @@ impl Schedule {
         Ok(result.as_microsecond())
     }
 
+    /// Whether `t` is working time, and the next change.
+    fn status_micros(&self, t: i64) -> Result<(bool, Option<i64>), Error> {
+        Ok(match self.0.status(instant(t)?) {
+            Status::Open { closes_at } => (true, closes_at.map(Timestamp::as_microsecond)),
+            Status::Closed { opens_at } => (false, opens_at.map(Timestamp::as_microsecond)),
+        })
+    }
+
+    fn next_change_micros(&self, t: i64) -> Result<Option<i64>, Error> {
+        let change = self.0.next_change(instant(t)?);
+        Ok(change.map(Timestamp::as_microsecond))
+    }
+
+    fn previous_change_micros(&self, t: i64) -> Result<Option<i64>, Error> {
+        let change = self.0.previous_change(instant(t)?);
+        Ok(change.map(Timestamp::as_microsecond))
+    }
+
     fn is_business_day_days(&self, d: i64) -> Result<bool, Error> {
         Ok(self.0.is_business_day(civil(d)?))
     }
@@ -247,6 +265,18 @@ impl Schedule {
         engine(instant(t).map(|t| self.0.is_working(t)))
     }
 
+    fn status(&self, t: i64) -> PyResult<(bool, Option<i64>)> {
+        engine(self.status_micros(t))
+    }
+
+    fn next_change(&self, t: i64) -> PyResult<Option<i64>> {
+        engine(self.next_change_micros(t))
+    }
+
+    fn previous_change(&self, t: i64) -> PyResult<Option<i64>> {
+        engine(self.previous_change_micros(t))
+    }
+
     fn periods(&self, py: Python<'_>, a: i64, b: i64) -> PyResult<Vec<(i64, i64)>> {
         let (a, b) = (engine(instant(a))?, engine(instant(b))?);
         Ok(py.detach(|| self.0.periods(a, b).map(period).collect()))
@@ -311,6 +341,18 @@ impl Schedule {
 
     fn sub_many(&self, py: Python<'_>, t: Vec<i64>, d: Vec<i64>) -> PyResult<Vec<i64>> {
         batch(py, t, d, |t, d| self.sub_micros(t, d))
+    }
+
+    fn status_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<(bool, Option<i64>)>> {
+        each(py, t, describe, |t| self.status_micros(t))
+    }
+
+    fn next_change_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<Option<i64>>> {
+        each(py, t, describe, |t| self.next_change_micros(t))
+    }
+
+    fn previous_change_many(&self, py: Python<'_>, t: Vec<i64>) -> PyResult<Vec<Option<i64>>> {
+        each(py, t, describe, |t| self.previous_change_micros(t))
     }
 
     fn is_business_day_many(&self, py: Python<'_>, dates: Vec<i64>) -> PyResult<Vec<bool>> {

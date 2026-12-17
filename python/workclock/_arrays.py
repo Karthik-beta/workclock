@@ -87,6 +87,14 @@ def from_micros(micros: list[int], unit: str, shape: tuple[int, ...]) -> NDArray
     return array.astype(f"{unit}[us]")
 
 
+def from_changes(micros: list[int | None], shape: tuple[int, ...]) -> NDArray[Any]:
+    """Return instants as a ``datetime64[us]`` array, with NaT for ``None``."""
+    import numpy as np
+
+    nat = np.iinfo(np.int64).min
+    return from_micros([nat if m is None else m for m in micros], "datetime64", shape)
+
+
 def shape(values: object) -> tuple[int, ...]:
     """Return the shape of ``values`` as a NumPy array."""
     import numpy as np

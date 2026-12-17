@@ -129,6 +129,56 @@ def test_numpy_arguments_broadcast_together(nights: Schedule) -> None:
     ]
 
 
+def test_status_and_changes_match_single_calls(nights: Schedule) -> None:
+    kolkata = datetime(2026, 1, 6, 3, 30, tzinfo=ZoneInfo("Asia/Kolkata"))
+    dts = [utc(5, 20), utc(6, 2), kolkata]
+    assert nights.status_many(dts) == [nights.status(t) for t in dts]
+    following, preceding = (
+        nights.next_change_many(dts),
+        nights.previous_change_many(dts),
+    )
+    assert following == [nights.next_change(t) for t in dts]
+    assert preceding == [nights.previous_change(t) for t in dts]
+    assert following[2] is not None
+    assert following[2].tzinfo is kolkata.tzinfo
+
+
+def test_numpy_status_and_changes_use_nat_for_no_change(nights: Schedule) -> None:
+    grid = np.array([["2026-01-05T20:00"], ["2026-01-06T02:00"]], dtype="datetime64[m]")
+    is_open, changes = nights.status_many(grid)
+    assert is_open.dtype == np.dtype(bool)
+    assert is_open.tolist() == [[False], [True]]
+    assert changes.dtype == np.dtype("datetime64[us]")
+    assert changes.tolist() == [[datetime(2026, 1, 5, 22)], [datetime(2026, 1, 6, 6)]]
+    assert nights.next_change_many(grid).tolist() == changes.tolist()
+    assert nights.previous_change_many(grid).tolist() == [
+        [datetime(2026, 1, 3, 6)],
+        [datetime(2026, 1, 5, 22)],
+    ]
+    always = Schedule([WorkDay(time(0), time(0), days=range(7))])
+    is_open, changes = always.status_many(grid)
+    assert is_open.all()
+    assert np.isnat(changes).all()
+    assert np.isnat(always.previous_change_many(grid)).all()
+
+
+def test_status_and_change_errors_name_the_failing_item(nights: Schedule) -> None:
+    naive = datetime(2026, 1, 5)
+    for many in (
+        nights.status_many,
+        nights.next_change_many,
+        nights.previous_change_many,
+    ):
+        with pytest.raises(ValueError, match=r"item 1: .* is naive"):
+            many([utc(5, 9), naive])
+        with pytest.raises(OutOfRangeError, match="item 1: "):
+            many(np.array(["2026-01-05", "+10000-01-01"], dtype="datetime64[s]"))
+        with pytest.raises(ValueError, match=r"item 0: .*NaT"):
+            many(np.array(["NaT"], dtype="datetime64[s]"))
+    with pytest.raises(OutOfRangeError, match="item 0: result is before 0001"):
+        nights.previous_change_many([datetime(1, 1, 1, tzinfo=UTC)])
+
+
 def test_numpy_digits_below_a_microsecond_are_rejected(nights: Schedule) -> None:
     starts = np.array(
         ["2026-01-05T22:00", "2026-01-05T22:00:00.000000001"], dtype="datetime64[ns]"

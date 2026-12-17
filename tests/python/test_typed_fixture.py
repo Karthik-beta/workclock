@@ -14,12 +14,15 @@ from support.fixture import (
     BusinessDateOf,
     BusinessDays,
     Case,
+    GetStatus,
     HoursOn,
     IsBusinessDay,
     IsWorking,
+    NextChange,
     NextPeriod,
     Op,
     Periods,
+    PreviousChange,
     PreviousPeriod,
     ScheduleSpec,
     Sub,
@@ -38,6 +41,7 @@ def run(
     | datetime
     | tuple[datetime, datetime]
     | bool
+    | tuple[bool, datetime | None]
     | list[tuple[datetime, datetime]]
     | int
     | date
@@ -58,6 +62,13 @@ def run(
             return schedule.previous_period(op.t)
         if isinstance(op, IsWorking):
             return schedule.is_working(op.t)
+        if isinstance(op, GetStatus):
+            status = schedule.status(op.t)
+            return status.is_open, status.closes_at or status.opens_at
+        if isinstance(op, NextChange):
+            return schedule.next_change(op.t)
+        if isinstance(op, PreviousChange):
+            return schedule.previous_change(op.t)
         if isinstance(op, Periods):
             return schedule.periods(op.a, op.b)
         if isinstance(op, HoursOn):

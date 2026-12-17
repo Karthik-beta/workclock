@@ -103,6 +103,21 @@ class IsWorking:
 
 
 @dataclass(frozen=True)
+class GetStatus:
+    t: datetime
+
+
+@dataclass(frozen=True)
+class NextChange:
+    t: datetime
+
+
+@dataclass(frozen=True)
+class PreviousChange:
+    t: datetime
+
+
+@dataclass(frozen=True)
 class Periods:
     a: datetime
     b: datetime
@@ -149,6 +164,9 @@ Op = (
     | NextPeriod
     | PreviousPeriod
     | IsWorking
+    | GetStatus
+    | NextChange
+    | PreviousChange
     | Periods
     | HoursOn
     | IsBusinessDay
@@ -158,13 +176,16 @@ Op = (
     | Build
 )
 # A `between` result, an `add`/`sub` result, a period, an `is_working` or
-# `is_business_day` result, a list of periods, a count of business days, a
-# date, or the kind of error.
+# `is_business_day` result, a status as whether it is open and the next change,
+# a change or None, a list of periods, a count of business days, a date, or the
+# kind of error.
 Expect = (
     timedelta
     | datetime
     | tuple[datetime, datetime]
     | bool
+    | tuple[bool, datetime | None]
+    | None
     | list[tuple[datetime, datetime]]
     | int
     | date
@@ -203,6 +224,12 @@ def _op(case: dict[str, Any]) -> Op:
         return PreviousPeriod(instant(case["t"]))
     if case["op"] == "is_working":
         return IsWorking(instant(case["t"]))
+    if case["op"] == "status":
+        return GetStatus(instant(case["t"]))
+    if case["op"] == "next_change":
+        return NextChange(instant(case["t"]))
+    if case["op"] == "previous_change":
+        return PreviousChange(instant(case["t"]))
     if case["op"] == "periods":
         return Periods(instant(case["a"]), instant(case["b"]))
     if case["op"] == "hours_on":
@@ -228,6 +255,10 @@ def _op(case: dict[str, Any]) -> Op:
     return Build()
 
 
+def _change(expect: dict[str, Any]) -> datetime | None:
+    return None if expect["change"] is None else instant(expect["change"])
+
+
 def _expect(expect: dict[str, Any]) -> Expect:
     if "seconds" in expect:
         return timedelta(seconds=expect["seconds"])
@@ -238,6 +269,10 @@ def _expect(expect: dict[str, Any]) -> Expect:
         return instant(start), instant(end)
     if "working" in expect:
         return bool(expect["working"])
+    if "status" in expect:
+        return bool(expect["status"]["is_open"]), _change(expect["status"])
+    if "change" in expect:
+        return _change(expect)
     if "periods" in expect:
         return [(instant(start), instant(end)) for start, end in expect["periods"]]
     if "business_day" in expect:
