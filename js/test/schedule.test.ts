@@ -697,6 +697,56 @@ describe("malformed input", () => {
   });
 });
 
+describe("status, nextChange and previousChange", () => {
+  const always = new Schedule({
+    rules: [
+      {
+        type: "workday",
+        start: "00:00",
+        end: "00:00",
+        days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      },
+    ],
+  });
+
+  test("say whether it is open, and until when", () => {
+    // In London's winter time, with a break from 12:00 to 13:00
+    expect(office.status("2026-01-05T10:00:00Z")).toEqual({
+      isOpen: true,
+      closesAt: new Date("2026-01-05T12:00:00Z"),
+    });
+    expect(office.status("2026-01-05T12:00:00Z")).toEqual({
+      isOpen: false,
+      opensAt: new Date("2026-01-05T13:00:00Z"),
+    });
+    expect(office.nextChange("2026-01-05T09:00:00Z")).toEqual(new Date("2026-01-05T12:00:00Z"));
+    expect(office.previousChange("2026-01-05T09:00:00Z")).toEqual(new Date("2026-01-05T09:00:00Z"));
+  });
+
+  test("give null for a change that never comes", () => {
+    const now = "2026-01-05T10:00:00Z";
+    expect(always.status(now)).toEqual({ isOpen: true, closesAt: null });
+    expect(always.nextChange(now)).toBeNull();
+    expect(always.previousChange(now)).toBeNull();
+  });
+
+  test("do not count the ends of the supported range as changes", () => {
+    const [first, last] = ["-009999-01-02T01:59:59Z", "9999-12-30T22:00:00Z"];
+    expect(always.status(last)).toEqual({ isOpen: true, closesAt: null });
+    expect(always.previousChange(first)).toBeNull();
+    expect(office.previousChange(first)).toBeNull();
+  });
+
+  test("check their instant like other methods", () => {
+    for (const method of ["status", "nextChange", "previousChange"] as const) {
+      // @ts-expect-error instants are Dates, strings or Temporal instants
+      expect(() => office[method](0)).toThrow(TypeError);
+      expect(() => office[method]("2026-01-05T09:00:00")).toThrow(RangeError);
+      expect(() => office[method]("9999-12-31T23:00:00Z")).toThrow(OutOfRangeError);
+    }
+  });
+});
+
 describe("isWorking", () => {
   test("is true from a period's start up to its end", () => {
     // W2, W3, W5, in London's winter time

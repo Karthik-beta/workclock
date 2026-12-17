@@ -163,6 +163,23 @@ describe("relations between the operations", () => {
     });
   });
 
+  test("changes are the edges of periods", () => {
+    check(nothing, (schedule, { a, b, c }) => {
+      // Periods are clipped to the range, so its own ends are not edges.
+      const edges = periods(schedule, a, c).flat().filter((x) => a < x && x < c);
+      const within = (x: Date | null) =>
+        x !== null && a < x.getTime() && x.getTime() < c ? x.getTime() : undefined;
+      const next = schedule.nextChange(new Date(b));
+      expect(within(next)).toBe(edges.find((x) => x > b));
+      expect(within(schedule.previousChange(new Date(b)))).toBe(edges.filter((x) => x <= b).at(-1));
+      expect(schedule.status(new Date(b))).toEqual(
+        schedule.isWorking(new Date(b))
+          ? { isOpen: true, closesAt: next }
+          : { isOpen: false, opensAt: next },
+      );
+    });
+  });
+
   test("a holiday never adds working time", () => {
     check(nothing, (schedule, { spec, a, b, c }) => {
       const holidays = [...(spec.holidays ?? []), { dates: [isoDate(b)] }];

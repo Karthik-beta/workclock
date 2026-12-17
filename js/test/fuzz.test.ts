@@ -140,6 +140,9 @@ const calls: fc.Arbitrary<Call> = fc.oneof(
   instants.map((t): Call => (s) => s.nextPeriod(t)),
   instants.map((t): Call => (s) => s.previousPeriod(t)),
   instants.map((t): Call => (s) => s.isWorking(t)),
+  instants.map((t): Call => (s) => s.status(t)),
+  instants.map((t): Call => (s) => s.nextChange(t)),
+  instants.map((t): Call => (s) => s.previousChange(t)),
   fc.tuple(instants, instants).map(([a, b]): Call => (s) => s.periods(a, b)),
   fc.tuple(instants, instants).map(([a, b]): Call => (s) => {
     const iterator = s.iterPeriods(a, b);
@@ -153,6 +156,9 @@ const calls: fc.Arbitrary<Call> = fc.oneof(
   fc.tuple(instantLists, instantLists).map(([a, b]): Call => (s) => s.betweenMany(a, b)),
   fc.tuple(instantLists, durationLists).map(([t, d]): Call => (s) => s.addMany(t, d)),
   fc.tuple(instantLists, durationLists).map(([t, d]): Call => (s) => s.subMany(t, d)),
+  instantLists.map((t): Call => (s) => s.statusMany(t)),
+  instantLists.map((t): Call => (s) => s.nextChangeMany(t)),
+  instantLists.map((t): Call => (s) => s.previousChangeMany(t)),
   dateArrays.map((d): Call => (s) => s.isBusinessDayMany(d)),
   fc.tuple(dateArrays, dateArrays).map(([a, b]): Call => (s) => s.businessDaysMany(a, b)),
   fc

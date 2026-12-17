@@ -41,6 +41,7 @@ export type Op =
   | { op: "between"; a: string; b: string }
   | { op: "add" | "sub"; t: string; seconds: number }
   | { op: "next_period" | "previous_period" | "is_working"; t: string }
+  | { op: "status" | "next_change" | "previous_change"; t: string }
   | { op: "periods"; a: string; b: string }
   | { op: "hours_on" | "is_business_day"; date: string }
   | { op: "business_days"; a: string; b: string }
@@ -55,6 +56,8 @@ export type Expect =
   | { instant: string }
   | { period: [start: string, end: string] }
   | { working: boolean }
+  | { status: { is_open: boolean; change: string | null } }
+  | { change: string | null }
   | { periods: [start: string, end: string][] }
   | { business_day: boolean }
   | { count: number }

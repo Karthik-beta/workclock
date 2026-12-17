@@ -46,15 +46,18 @@ support.add("2026-12-24T16:30:00Z", 8 * 3_600_000); // Date 2026-12-30T09:30:00.
 support.between("2026-12-24T16:30:00Z", new Date("2026-12-29T11:00:00Z")); // 9000000 ms
 support.nextPeriod("2026-12-29T11:00:00Z").end; // Date 2026-12-29T12:00:00.000Z
 support.isWorking("2026-12-29T12:30:00Z"); // false, the lunch break
+support.status("2026-12-29T12:30:00Z"); // { isOpen: false, opensAt: Date 2026-12-29T13:00:00.000Z }
 support.periods("2026-12-29T00:00:00Z", "2026-12-30T00:00:00Z").length; // 2
 support.addBusinessDays("2026-12-24", 1); // "2026-12-29"
 support.businessDateOf("2026-12-24T16:00:00Z", "15:00"); // "2026-12-29"
 ```
 
 `sub` counts back, `previousPeriod` finds the period of working time at or
-before an instant, `isWorking` tells whether an instant is working time, and
-`periods` lists the periods in a range. Rules are `"workday"`, `"break"`, `"holidays"` or
-`"specialday"`; times are `HH:MM[:SS[.fff]]`, `days` defaults to Monday to
+before an instant, and `periods` lists the periods in a range. `isWorking`
+tells whether an instant is working time, and `status` also says when that next
+changes; `nextChange` and `previousChange` return just the next or last change.
+
+Rules are `"workday"`, `"break"`, `"holidays"` or `"specialday"`; times are `HH:MM[:SS[.fff]]`, `days` defaults to Monday to
 Friday, and each rule can set its own `timeZone`. A `"specialday"` replaces the
 workday hours that start on its `dates`; breaks and holidays still apply.
 
@@ -72,7 +75,8 @@ workday hours that start on its `dates`; breaks and holidays still apply.
 
 `betweenMany`, `addMany` and `subMany` take arrays of instants, or a
 `Float64Array` of epoch milliseconds for the fastest path, and process them in
-one call.
+one call. `statusMany`, `nextChangeMany` and `previousChangeMany` take the same
+instants.
 
 ## Business days
 

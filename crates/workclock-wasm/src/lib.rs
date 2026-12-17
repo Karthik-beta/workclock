@@ -23,7 +23,8 @@ use jiff::{SignedDuration, Timestamp};
 use js_sys::{Array, Float64Array, Object, Reflect};
 use wasm_bindgen::prelude::*;
 use workclock::{
-    Break, Error, Holidays, Roll, Rule, Schedule as CoreSchedule, SpecialDay, Weekdays, WorkDay,
+    Break, Error, Holidays, Roll, Rule, Schedule as CoreSchedule, SpecialDay, Status, Weekdays,
+    WorkDay,
 };
 
 /// The repository README's Rust example. It runs here because the README is
@@ -188,6 +189,13 @@ export interface Period {
 }
 
 /**
+ * Whether a schedule is open at an instant, and when that next changes.
+ * `closesAt` or `opensAt` is `null` if it does not change within 366 days,
+ * plus seven days per holiday date and per special date.
+ */
+export type Status = { isOpen: true; closesAt: Date | null } | { isOpen: false; opensAt: Date | null };
+
+/**
  * Batch methods. Instants come as an array of `Instant`s, returning numbers or
  * `Date`s, or as a `Float64Array` of milliseconds since the epoch, returning a
  * `Float64Array`. Dates come as an array of `PlainDate`s. Durations and day
@@ -210,6 +218,16 @@ export interface Schedule {
   subMany(t: Float64Array, ms: Duration | readonly Duration[] | Float64Array): Float64Array;
   subMany(t: readonly Instant[], ms: Duration | readonly Duration[] | Float64Array): Date[];
   subMany(t: Float64Array | readonly Instant[], ms: Duration | readonly Duration[] | Float64Array): Float64Array | Date[];
+  /** `status` for each instant. A `Float64Array` returns `Status` objects too. */
+  statusMany(t: Float64Array | readonly Instant[]): Status[];
+  /** `nextChange` for each instant; `NaN` in a `Float64Array` where it is `null`. */
+  nextChangeMany(t: Float64Array): Float64Array;
+  nextChangeMany(t: readonly Instant[]): (Date | null)[];
+  nextChangeMany(t: Float64Array | readonly Instant[]): Float64Array | (Date | null)[];
+  /** `previousChange` for each instant; `NaN` in a `Float64Array` where it is `null`. */
+  previousChangeMany(t: Float64Array): Float64Array;
+  previousChangeMany(t: readonly Instant[]): (Date | null)[];
+  previousChangeMany(t: Float64Array | readonly Instant[]): Float64Array | (Date | null)[];
   /** `isBusinessDay` for each date. */
   isBusinessDayMany(dates: readonly PlainDate[]): boolean[];
   /**
@@ -438,6 +456,72 @@ impl Schedule {
         Ok(self.0.is_working(instant(t)?))
     }
 
+    /// Tells whether an instant is working time, and when that next changes.
+    ///
+    /// @param t The instant, such as `new Date()` for now.
+    /// @returns `{ isOpen: true, closesAt }` in working time, and otherwise
+    /// `{ isOpen: false, opensAt }`, with the instant `nextChange` returns.
+    /// @throws {OutOfRangeError} If `t` is outside the supported range.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant.
+    /// @throws {RangeError} If `t` is malformed.
+    /// @example
+    /// ```js
+    /// support.status("2026-01-05T10:00:00Z"); // { isOpen: true, closesAt: 12:00 as a Date }
+    /// support.status("2026-01-05T12:30:00Z"); // { isOpen: false, opensAt: 13:00 as a Date }
+    /// ```
+    #[wasm_bindgen(unchecked_return_type = "Status")]
+    pub fn status(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+    ) -> Result<JsValue, JsValue> {
+        status_object(self.0.status(instant(t)?))
+    }
+
+    /// Finds when working time next starts or ends.
+    ///
+    /// @param t The instant to search from.
+    /// @returns The first start or end of a period after `t`, or `null` if
+    /// there is none within 366 days, plus seven days per holiday date and per
+    /// special date, or before the end of the supported range.
+    /// @throws {OutOfRangeError} If `t` is outside the supported range.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant.
+    /// @throws {RangeError} If `t` is malformed.
+    /// @example
+    /// ```js
+    /// support.nextChange("2026-01-05T09:00:00Z"); // 12:00, as a Date
+    /// ```
+    #[wasm_bindgen(js_name = nextChange, unchecked_return_type = "Date | null")]
+    pub fn next_change(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+    ) -> Result<JsValue, JsValue> {
+        Ok(date_or_null(self.0.next_change(instant(t)?)))
+    }
+
+    /// Finds when working time last started or ended.
+    ///
+    /// @param t The instant to search back from.
+    /// @returns The last start or end of a period at or before `t`, or `null`
+    /// if there is none within 366 days, plus seven days per holiday date and
+    /// per special date, or after the start of the supported range.
+    /// @throws {OutOfRangeError} If `t` is outside the supported range.
+    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+    /// instant.
+    /// @throws {RangeError} If `t` is malformed.
+    /// @example
+    /// ```js
+    /// support.previousChange("2026-01-05T10:00:00Z"); // 09:00, as a Date
+    /// ```
+    #[wasm_bindgen(js_name = previousChange, unchecked_return_type = "Date | null")]
+    pub fn previous_change(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+    ) -> Result<JsValue, JsValue> {
+        Ok(date_or_null(self.0.previous_change(instant(t)?)))
+    }
+
     /// Lists the periods of working time between two instants.
     ///
     /// @param a The start of the range.
@@ -559,6 +643,37 @@ impl Schedule {
     #[wasm_bindgen(js_name = subMany, skip_typescript)]
     pub fn sub_many(&self, t: &JsValue, ms: &JsValue) -> Result<JsValue, JsValue> {
         shift_many(t, ms, |t, d| self.0.sub(t, d))
+    }
+
+    /// Returns `status` for each instant in `t`.
+    ///
+    /// @throws What `status` throws, with the failing item's index in the
+    /// message.
+    #[wasm_bindgen(js_name = statusMany, skip_typescript)]
+    pub fn status_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
+        let (t, _) = instants(t)?;
+        t.into_iter()
+            .map(|t| status_object(self.0.status(t)))
+            .collect::<Result<Array, JsValue>>()
+            .map(Into::into)
+    }
+
+    /// Returns `nextChange` for each instant in `t`.
+    ///
+    /// @throws What `nextChange` throws, with the failing item's index in the
+    /// message.
+    #[wasm_bindgen(js_name = nextChangeMany, skip_typescript)]
+    pub fn next_change_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
+        change_many(t, |t| self.0.next_change(t))
+    }
+
+    /// Returns `previousChange` for each instant in `t`.
+    ///
+    /// @throws What `previousChange` throws, with the failing item's index in
+    /// the message.
+    #[wasm_bindgen(js_name = previousChangeMany, skip_typescript)]
+    pub fn previous_change_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
+        change_many(t, |t| self.0.previous_change(t))
     }
 
     /// Lists the working time of the shifts whose date is `date`.
@@ -784,6 +899,22 @@ fn shift_many(
         Float64Array::from(&ms[..]).into()
     } else {
         results.into_iter().map(date).collect::<Array>().into()
+    })
+}
+
+fn change_many(
+    t: &JsValue,
+    find: impl Fn(Timestamp) -> Option<Timestamp>,
+) -> Result<JsValue, JsValue> {
+    let (t, typed) = instants(t)?;
+    let changes = t.into_iter().map(find);
+    Ok(if typed {
+        let ms: Vec<f64> = changes
+            .map(|change| change.map_or(f64::NAN, |t| millis(t.as_millisecond())))
+            .collect();
+        Float64Array::from(&ms[..]).into()
+    } else {
+        changes.map(date_or_null).collect::<Array>().into()
     })
 }
 
@@ -1426,6 +1557,21 @@ impl PeriodIterator {
         }
         Ok(result.into())
     }
+}
+
+fn date_or_null(t: Option<Timestamp>) -> JsValue {
+    t.map_or(JsValue::NULL, |t| date(t).into())
+}
+
+fn status_object(status: Status) -> Result<JsValue, JsValue> {
+    let (is_open, key, change) = match status {
+        Status::Open { closes_at } => (true, "closesAt", closes_at),
+        Status::Closed { opens_at } => (false, "opensAt", opens_at),
+    };
+    let object = Object::new();
+    Reflect::set(&object, &"isOpen".into(), &is_open.into())?;
+    Reflect::set(&object, &key.into(), &date_or_null(change))?;
+    Ok(object.into())
 }
 
 fn period_object(start: Timestamp, end: Timestamp) -> Result<JsValue, JsValue> {
