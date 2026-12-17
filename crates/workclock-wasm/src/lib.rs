@@ -20,11 +20,12 @@
 use jiff::civil::{Date, Time, Weekday};
 use jiff::fmt::temporal::{Pieces, PiecesOffset};
 use jiff::{SignedDuration, Timestamp};
-use js_sys::{Array, Float64Array, Object, Reflect};
+use js_sys::{Array, Float64Array, Function, Object, Reflect};
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 use workclock::{
-    Break, Error, Holidays, Roll, Rule, Schedule as CoreSchedule, SpecialDay, Status, Weekdays,
-    WorkDay,
+    Break, CombinedSchedule as CoreCombined, Error, Holidays, Roll, Rule, Schedule as CoreSchedule,
+    SpecialDay, Status, Weekdays, WorkDay,
 };
 
 mod holiday_rules;
@@ -241,13 +242,13 @@ export interface Period {
 export type Status = { isOpen: true; closesAt: Date | null } | { isOpen: false; opensAt: Date | null };
 
 /**
- * Batch methods. Instants come as an array of `Instant`s, returning numbers or
+ * Batch methods of `Schedule` and `CombinedSchedule`. Instants come as an
+ * array of `Instant`s, returning numbers or
  * `Date`s, or as a `Float64Array` of milliseconds since the epoch, returning a
- * `Float64Array`. Dates come as an array of `PlainDate`s. Durations and day
- * counts come as one number for every item, or one per item. A failing item
- * throws, naming its index.
+ * `Float64Array`. Durations come as one number for every item, or one per
+ * item. A failing item throws, naming its index.
  */
-export interface Schedule {
+export interface TimeBatchMethods {
   /**
    * `between` for each pair.
    * @throws {RangeError} If `a` and `b` differ in length.
@@ -273,6 +274,16 @@ export interface Schedule {
   previousChangeMany(t: Float64Array): Float64Array;
   previousChangeMany(t: readonly Instant[]): (Date | null)[];
   previousChangeMany(t: Float64Array | readonly Instant[]): Float64Array | (Date | null)[];
+}
+
+export interface CombinedSchedule extends TimeBatchMethods {}
+
+/**
+ * Batch methods on dates, which come as an array of `PlainDate`s. Day counts
+ * come as one number for every item, or one per item. A failing item throws,
+ * naming its index.
+ */
+export interface Schedule extends TimeBatchMethods {
   /** `isBusinessDay` for each date. */
   isBusinessDayMany(dates: readonly PlainDate[]): boolean[];
   /**
@@ -353,372 +364,6 @@ impl Schedule {
             builder = builder.rule(rule(&value).map_err(|e| prefixed(&format!("rules[{i}]"), e))?);
         }
         builder.build().map(Schedule).map_err(|e| build_error(&e))
-    }
-
-    /// Measures the working time between two instants.
-    ///
-    /// @param a The start.
-    /// @param b The end.
-    /// @returns The working time in milliseconds; negative when `b` is before
-    /// `a`.
-    /// @throws {OutOfRangeError} If an instant is outside the supported range.
-    /// @throws {TypeError} If an instant is not a `Date`, a string or a Temporal
-    /// instant.
-    /// @throws {RangeError} If an instant is an invalid `Date` or a string
-    /// without a UTC offset.
-    /// @example
-    /// ```js
-    /// support.between("2026-01-05T09:00:00Z", "2026-01-06T09:00:00Z"); // 25200000, 7 hours
-    /// ```
-    pub fn between(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] a: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] b: &JsValue,
-    ) -> Result<f64, JsValue> {
-        let duration = self.0.between(instant(a)?, instant(b)?);
-        Ok(millis(duration_millis(duration)?))
-    }
-
-    /// Finds the instant a given amount of working time after another.
-    ///
-    /// @param t The instant to count from.
-    /// @param ms Working time in milliseconds; a negative amount counts back.
-    /// @returns The earliest instant with `ms` of working time after `t`, or
-    /// `t` itself when `ms` is zero. A negative `ms` returns `sub(t, -ms)`.
-    /// @throws {NoWorkingTimeError} If no working time is found within 366
-    /// days, plus seven days per holiday date and per special date.
-    /// @throws {OutOfRangeError} If `t` or the result is outside the supported
-    /// range.
-    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
-    /// instant, or `ms` is not a number or a `Temporal.Duration`.
-    /// @throws {RangeError} If `t` is malformed, or `ms` is not a whole number
-    /// of milliseconds within ±`Number.MAX_SAFE_INTEGER`, or is a
-    /// `Temporal.Duration` with years, months, weeks or days.
-    /// @example
-    /// ```js
-    /// const due = support.add("2026-12-24T16:30:00Z", 8 * 3_600_000);
-    /// due.toISOString(); // "2026-12-30T09:30:00.000Z"
-    /// ```
-    pub fn add(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "Duration")] ms: &JsValue,
-    ) -> Result<js_sys::Date, JsValue> {
-        let t = instant(t)?;
-        let result = self.0.add(t, duration_value(ms)?);
-        result.map(date).map_err(|e| search_error(&e, t))
-    }
-
-    /// Finds the instant a given amount of working time before another.
-    ///
-    /// @param t The instant to count back from.
-    /// @param ms Working time in milliseconds; a negative amount counts
-    /// forward.
-    /// @returns The latest instant with `ms` of working time before `t`, or
-    /// `t` itself when `ms` is zero. A negative `ms` returns `add(t, -ms)`.
-    /// @throws {NoWorkingTimeError} If no working time is found within 366
-    /// days, plus seven days per holiday date and per special date.
-    /// @throws {OutOfRangeError} If `t` or the result is outside the supported
-    /// range.
-    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
-    /// instant, or `ms` is not a number or a `Temporal.Duration`.
-    /// @throws {RangeError} If `t` is malformed, or `ms` is not a whole number
-    /// of milliseconds within ±`Number.MAX_SAFE_INTEGER`, or is a
-    /// `Temporal.Duration` with years, months, weeks or days.
-    pub fn sub(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "Duration")] ms: &JsValue,
-    ) -> Result<js_sys::Date, JsValue> {
-        let t = instant(t)?;
-        let result = self.0.sub(t, duration_value(ms)?);
-        result.map(date).map_err(|e| search_error(&e, t))
-    }
-
-    /// Finds the period of working time at or after an instant.
-    ///
-    /// @param t The instant to search from.
-    /// @returns The period that contains `t`, starting at `t`, or else the
-    /// first one after it.
-    /// @throws {NoWorkingTimeError} If no working time is found within 366
-    /// days, plus seven days per holiday date and per special date.
-    /// @throws {OutOfRangeError} If `t` is outside the supported range, or the
-    /// search reaches its end.
-    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
-    /// instant.
-    /// @throws {RangeError} If `t` is malformed.
-    #[wasm_bindgen(js_name = nextPeriod, unchecked_return_type = "Period")]
-    pub fn next_period(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-    ) -> Result<JsValue, JsValue> {
-        let t = instant(t)?;
-        let period = self.0.next_period(t).map_err(|e| search_error(&e, t))?;
-        period_object(period.start, period.end)
-    }
-
-    /// Finds the period of working time at or before an instant.
-    ///
-    /// @param t The instant to search back from.
-    /// @returns The period that contains `t`, ending at `t`, or else the last
-    /// one before it.
-    /// @throws {NoWorkingTimeError} If no working time is found within 366
-    /// days, plus seven days per holiday date and per special date.
-    /// @throws {OutOfRangeError} If `t` is outside the supported range, or the
-    /// search reaches its start.
-    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
-    /// instant.
-    /// @throws {RangeError} If `t` is malformed.
-    #[wasm_bindgen(js_name = previousPeriod, unchecked_return_type = "Period")]
-    pub fn previous_period(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-    ) -> Result<JsValue, JsValue> {
-        let t = instant(t)?;
-        let period = self.0.previous_period(t).map_err(|e| search_error(&e, t))?;
-        period_object(period.start, period.end)
-    }
-
-    /// Tells whether an instant is working time.
-    ///
-    /// @param t The instant.
-    /// @returns Whether `t` is working time. A period's start is working time
-    /// and its end is not.
-    /// @throws {OutOfRangeError} If `t` is outside the supported range.
-    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
-    /// instant.
-    /// @throws {RangeError} If `t` is malformed.
-    /// @example
-    /// ```js
-    /// support.isWorking("2026-01-05T09:00:00Z"); // true
-    /// support.isWorking("2026-01-05T17:00:00Z"); // false
-    /// ```
-    #[wasm_bindgen(js_name = isWorking)]
-    pub fn is_working(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-    ) -> Result<bool, JsValue> {
-        Ok(self.0.is_working(instant(t)?))
-    }
-
-    /// Tells whether an instant is working time, and when that next changes.
-    ///
-    /// @param t The instant, such as `new Date()` for now.
-    /// @returns `{ isOpen: true, closesAt }` in working time, and otherwise
-    /// `{ isOpen: false, opensAt }`, with the instant `nextChange` returns.
-    /// @throws {OutOfRangeError} If `t` is outside the supported range.
-    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
-    /// instant.
-    /// @throws {RangeError} If `t` is malformed.
-    /// @example
-    /// ```js
-    /// support.status("2026-01-05T10:00:00Z"); // { isOpen: true, closesAt: 12:00 as a Date }
-    /// support.status("2026-01-05T12:30:00Z"); // { isOpen: false, opensAt: 13:00 as a Date }
-    /// ```
-    #[wasm_bindgen(unchecked_return_type = "Status")]
-    pub fn status(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-    ) -> Result<JsValue, JsValue> {
-        status_object(self.0.status(instant(t)?))
-    }
-
-    /// Finds when working time next starts or ends.
-    ///
-    /// @param t The instant to search from.
-    /// @returns The first start or end of a period after `t`, or `null` if
-    /// there is none within 366 days, plus seven days per holiday date and per
-    /// special date, or before the end of the supported range.
-    /// @throws {OutOfRangeError} If `t` is outside the supported range.
-    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
-    /// instant.
-    /// @throws {RangeError} If `t` is malformed.
-    /// @example
-    /// ```js
-    /// support.nextChange("2026-01-05T09:00:00Z"); // 12:00, as a Date
-    /// ```
-    #[wasm_bindgen(js_name = nextChange, unchecked_return_type = "Date | null")]
-    pub fn next_change(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-    ) -> Result<JsValue, JsValue> {
-        Ok(date_or_null(self.0.next_change(instant(t)?)))
-    }
-
-    /// Finds when working time last started or ended.
-    ///
-    /// @param t The instant to search back from.
-    /// @returns The last start or end of a period at or before `t`, or `null`
-    /// if there is none within 366 days, plus seven days per holiday date and
-    /// per special date, or after the start of the supported range.
-    /// @throws {OutOfRangeError} If `t` is outside the supported range.
-    /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
-    /// instant.
-    /// @throws {RangeError} If `t` is malformed.
-    /// @example
-    /// ```js
-    /// support.previousChange("2026-01-05T10:00:00Z"); // 09:00, as a Date
-    /// ```
-    #[wasm_bindgen(js_name = previousChange, unchecked_return_type = "Date | null")]
-    pub fn previous_change(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
-    ) -> Result<JsValue, JsValue> {
-        Ok(date_or_null(self.0.previous_change(instant(t)?)))
-    }
-
-    /// Lists the periods of working time between two instants.
-    ///
-    /// @param a The start of the range.
-    /// @param b The end of the range.
-    /// @returns The periods inside the range, in order, each clipped to it: a
-    /// period that contains `a` starts at `a`, and one that runs past `b` ends
-    /// at `b`. Empty if `b` is at or before `a`, or if the range has no
-    /// working time; unlike `nextPeriod`, this never searches past the range.
-    /// @throws {OutOfRangeError} If an instant is outside the supported range.
-    /// @throws {TypeError} If an instant is not a `Date`, a string or a
-    /// Temporal instant.
-    /// @throws {RangeError} If an instant is malformed.
-    /// @example
-    /// ```js
-    /// support.periods("2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z");
-    /// // [{ start: 09:00, end: 12:00 }, { start: 13:00, end: 17:00 }], as Dates
-    /// ```
-    #[wasm_bindgen(unchecked_return_type = "Period[]")]
-    pub fn periods(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] a: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] b: &JsValue,
-    ) -> Result<JsValue, JsValue> {
-        let (a, b) = (instant(a)?, instant(b)?);
-        let periods = Array::new();
-        for period in self.0.periods(a, b) {
-            periods.push(&period_object(period.start, period.end)?);
-        }
-        Ok(periods.into())
-    }
-
-    /// Iterates over the periods of working time between two instants.
-    ///
-    /// @param a The start of the range.
-    /// @param b The end of the range.
-    /// @returns The same periods as `periods`, computed as they are read, so
-    /// memory stays bounded however long the range. The instants are checked
-    /// here, not when the first period is read.
-    /// @throws {OutOfRangeError} If an instant is outside the supported range.
-    /// @throws {TypeError} If an instant is not a `Date`, a string or a
-    /// Temporal instant.
-    /// @throws {RangeError} If an instant is malformed.
-    /// @example
-    /// ```js
-    /// const deadline = new Date("2027-01-01T00:00:00Z");
-    /// for (const { start } of support.iterPeriods("2026-12-24T10:00:00Z", "9999-01-01T00:00:00Z")) {
-    ///   if (start >= deadline) break;
-    /// }
-    /// ```
-    #[wasm_bindgen(js_name = iterPeriods, unchecked_return_type = "PeriodIterator")]
-    pub fn iter_periods(
-        &self,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] a: &JsValue,
-        #[wasm_bindgen(unchecked_param_type = "Instant")] b: &JsValue,
-    ) -> Result<JsValue, JsValue> {
-        let (lo, end) = (instant(a)?, instant(b)?);
-        let iterator: JsValue = PeriodIterator {
-            schedule: self.0.clone(),
-            lo,
-            end,
-            batch: Vec::new().into_iter(),
-        }
-        .into();
-        // Inherit `[Symbol.iterator]`, and the iterator helpers where they exist.
-        let class = Object::get_prototype_of(&iterator);
-        let iterator_prototype = Object::get_prototype_of(&Array::new().values());
-        let iterator_prototype = Object::get_prototype_of(&iterator_prototype);
-        if !Object::is(&Object::get_prototype_of(&class), &iterator_prototype) {
-            Object::set_prototype_of(&class, &iterator_prototype);
-        }
-        Ok(iterator)
-    }
-
-    /// Returns `between` for each pair of `a` and `b`.
-    ///
-    /// @throws {RangeError} If `a` and `b` differ in length.
-    /// @throws What `between` throws, with the failing item's index in the
-    /// message.
-    #[wasm_bindgen(js_name = betweenMany, skip_typescript)]
-    pub fn between_many(&self, a: &JsValue, b: &JsValue) -> Result<JsValue, JsValue> {
-        let (a, typed) = instants(a)?;
-        let (b, _) = instants(b)?;
-        same_length(a.len(), b.len())?;
-        let ms = a
-            .into_iter()
-            .zip(b)
-            .enumerate()
-            .map(|(i, (a, b))| {
-                duration_millis(self.0.between(a, b))
-                    .map(millis)
-                    .map_err(|e| at(i, e))
-            })
-            .collect::<Result<Vec<f64>, JsValue>>()?;
-        Ok(if typed {
-            Float64Array::from(&ms[..]).into()
-        } else {
-            ms.into_iter()
-                .map(JsValue::from_f64)
-                .collect::<Array>()
-                .into()
-        })
-    }
-
-    /// Returns `add` for each instant in `t`.
-    ///
-    /// @throws {RangeError} If `t` and `ms` differ in length.
-    /// @throws What `add` throws, with the failing item's index in the
-    /// message.
-    #[wasm_bindgen(js_name = addMany, skip_typescript)]
-    pub fn add_many(&self, t: &JsValue, ms: &JsValue) -> Result<JsValue, JsValue> {
-        shift_many(t, ms, |t, d| self.0.add(t, d))
-    }
-
-    /// Returns `sub` for each instant in `t`.
-    ///
-    /// @throws {RangeError} If `t` and `ms` differ in length.
-    /// @throws What `sub` throws, with the failing item's index in the
-    /// message.
-    #[wasm_bindgen(js_name = subMany, skip_typescript)]
-    pub fn sub_many(&self, t: &JsValue, ms: &JsValue) -> Result<JsValue, JsValue> {
-        shift_many(t, ms, |t, d| self.0.sub(t, d))
-    }
-
-    /// Returns `status` for each instant in `t`.
-    ///
-    /// @throws What `status` throws, with the failing item's index in the
-    /// message.
-    #[wasm_bindgen(js_name = statusMany, skip_typescript)]
-    pub fn status_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
-        let (t, _) = instants(t)?;
-        t.into_iter()
-            .map(|t| status_object(self.0.status(t)))
-            .collect::<Result<Array, JsValue>>()
-            .map(Into::into)
-    }
-
-    /// Returns `nextChange` for each instant in `t`.
-    ///
-    /// @throws What `nextChange` throws, with the failing item's index in the
-    /// message.
-    #[wasm_bindgen(js_name = nextChangeMany, skip_typescript)]
-    pub fn next_change_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
-        change_many(t, |t| self.0.next_change(t))
-    }
-
-    /// Returns `previousChange` for each instant in `t`.
-    ///
-    /// @throws What `previousChange` throws, with the failing item's index in
-    /// the message.
-    #[wasm_bindgen(js_name = previousChangeMany, skip_typescript)]
-    pub fn previous_change_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
-        change_many(t, |t| self.0.previous_change(t))
     }
 
     /// Lists the working time of the shifts whose date is `date`.
@@ -924,6 +569,471 @@ impl Schedule {
             .collect::<Result<Array, JsValue>>()
             .map(Into::into)
     }
+}
+
+/// Two schedules combined with `intersect`, `union` or `minus`.
+///
+/// It has the methods of `Schedule` that take instants, and can be combined
+/// again. It has none that take dates, because no single schedule's shifts
+/// decide its dates. The search bound is 366 days, plus seven days per holiday
+/// date and per special date of every schedule in it. It can have no working
+/// time, which is not an error: `between` is then 0, and `add` throws a
+/// `NoWorkingTimeError`.
+#[wasm_bindgen]
+pub struct CombinedSchedule(CoreCombined);
+
+/// The operations on instants, which `Schedule` and `CombinedSchedule` share.
+/// wasm-bindgen has no inheritance between exported classes.
+macro_rules! time_operations {
+    ($class:ident) => {
+        #[wasm_bindgen]
+        impl $class {
+            /// Combines the schedule with another by the working time they share.
+            ///
+            /// Schedules are combined as instants, so each keeps its own time zones.
+            ///
+            /// @param other The other schedule.
+            /// @returns A schedule that is open when both are.
+            /// @throws {TypeError} If `other` is not a schedule.
+            /// @example
+            /// ```js
+            /// const office = (timeZone) =>
+            ///   new Schedule({ timeZone, rules: [{ type: "workday", start: "09:00", end: "17:00" }] });
+            /// const both = office("Europe/London").intersect(office("America/New_York"));
+            /// both.between("2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z"); // 10_800_000, 3 hours
+            /// ```
+            #[wasm_bindgen(unchecked_return_type = "CombinedSchedule")]
+            pub fn intersect(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Schedule | CombinedSchedule")]
+                other: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                combine((&self.0).into(), "intersect", other)
+            }
+
+            /// Combines the schedule with another by the working time of either.
+            ///
+            /// @param other The other schedule.
+            /// @returns A schedule that is open when at least one is.
+            /// @throws {TypeError} If `other` is not a schedule.
+            #[wasm_bindgen(unchecked_return_type = "CombinedSchedule")]
+            pub fn union(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Schedule | CombinedSchedule")]
+                other: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                combine((&self.0).into(), "union", other)
+            }
+
+            /// Takes the working time of another schedule out of this one's.
+            ///
+            /// @param other The other schedule.
+            /// @returns A schedule that is open when this one is and `other` is not.
+            /// @throws {TypeError} If `other` is not a schedule.
+            #[wasm_bindgen(unchecked_return_type = "CombinedSchedule")]
+            pub fn minus(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Schedule | CombinedSchedule")]
+                other: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                combine((&self.0).into(), "minus", other)
+            }
+
+            /// The right-hand side of `combine`.
+            #[wasm_bindgen(js_name = _combineAfter, skip_typescript)]
+            #[must_use]
+            pub fn combine_after(
+                &self,
+                left: CombinedSchedule,
+                operator: &str,
+            ) -> CombinedSchedule {
+                CombinedSchedule(match operator {
+                    "intersect" => left.0.intersect(&self.0),
+                    "union" => left.0.union(&self.0),
+                    _ => left.0.minus(&self.0),
+                })
+            }
+
+            /// Measures the working time between two instants.
+            ///
+            /// @param a The start.
+            /// @param b The end.
+            /// @returns The working time in milliseconds; negative when `b` is before
+            /// `a`.
+            /// @throws {OutOfRangeError} If an instant is outside the supported range.
+            /// @throws {TypeError} If an instant is not a `Date`, a string or a Temporal
+            /// instant.
+            /// @throws {RangeError} If an instant is an invalid `Date` or a string
+            /// without a UTC offset.
+            /// @example
+            /// ```js
+            /// support.between("2026-01-05T09:00:00Z", "2026-01-06T09:00:00Z"); // 25200000, 7 hours
+            /// ```
+            pub fn between(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] a: &JsValue,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] b: &JsValue,
+            ) -> Result<f64, JsValue> {
+                let duration = self.0.between(instant(a)?, instant(b)?);
+                Ok(millis(duration_millis(duration)?))
+            }
+
+            /// Finds the instant a given amount of working time after another.
+            ///
+            /// @param t The instant to count from.
+            /// @param ms Working time in milliseconds; a negative amount counts back.
+            /// @returns The earliest instant with `ms` of working time after `t`, or
+            /// `t` itself when `ms` is zero. A negative `ms` returns `sub(t, -ms)`.
+            /// @throws {NoWorkingTimeError} If no working time is found within 366
+            /// days, plus seven days per holiday date and per special date.
+            /// @throws {OutOfRangeError} If `t` or the result is outside the supported
+            /// range.
+            /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+            /// instant, or `ms` is not a number or a `Temporal.Duration`.
+            /// @throws {RangeError} If `t` is malformed, or `ms` is not a whole number
+            /// of milliseconds within ±`Number.MAX_SAFE_INTEGER`, or is a
+            /// `Temporal.Duration` with years, months, weeks or days.
+            /// @example
+            /// ```js
+            /// const due = support.add("2026-12-24T16:30:00Z", 8 * 3_600_000);
+            /// due.toISOString(); // "2026-12-30T09:30:00.000Z"
+            /// ```
+            pub fn add(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+                #[wasm_bindgen(unchecked_param_type = "Duration")] ms: &JsValue,
+            ) -> Result<js_sys::Date, JsValue> {
+                let t = instant(t)?;
+                let result = self.0.add(t, duration_value(ms)?);
+                result.map(date).map_err(|e| search_error(&e, t))
+            }
+
+            /// Finds the instant a given amount of working time before another.
+            ///
+            /// @param t The instant to count back from.
+            /// @param ms Working time in milliseconds; a negative amount counts
+            /// forward.
+            /// @returns The latest instant with `ms` of working time before `t`, or
+            /// `t` itself when `ms` is zero. A negative `ms` returns `add(t, -ms)`.
+            /// @throws {NoWorkingTimeError} If no working time is found within 366
+            /// days, plus seven days per holiday date and per special date.
+            /// @throws {OutOfRangeError} If `t` or the result is outside the supported
+            /// range.
+            /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+            /// instant, or `ms` is not a number or a `Temporal.Duration`.
+            /// @throws {RangeError} If `t` is malformed, or `ms` is not a whole number
+            /// of milliseconds within ±`Number.MAX_SAFE_INTEGER`, or is a
+            /// `Temporal.Duration` with years, months, weeks or days.
+            pub fn sub(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+                #[wasm_bindgen(unchecked_param_type = "Duration")] ms: &JsValue,
+            ) -> Result<js_sys::Date, JsValue> {
+                let t = instant(t)?;
+                let result = self.0.sub(t, duration_value(ms)?);
+                result.map(date).map_err(|e| search_error(&e, t))
+            }
+
+            /// Finds the period of working time at or after an instant.
+            ///
+            /// @param t The instant to search from.
+            /// @returns The period that contains `t`, starting at `t`, or else the
+            /// first one after it.
+            /// @throws {NoWorkingTimeError} If no working time is found within 366
+            /// days, plus seven days per holiday date and per special date.
+            /// @throws {OutOfRangeError} If `t` is outside the supported range, or the
+            /// search reaches its end.
+            /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+            /// instant.
+            /// @throws {RangeError} If `t` is malformed.
+            #[wasm_bindgen(js_name = nextPeriod, unchecked_return_type = "Period")]
+            pub fn next_period(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                let t = instant(t)?;
+                let period = self.0.next_period(t).map_err(|e| search_error(&e, t))?;
+                period_object(period.start, period.end)
+            }
+
+            /// Finds the period of working time at or before an instant.
+            ///
+            /// @param t The instant to search back from.
+            /// @returns The period that contains `t`, ending at `t`, or else the last
+            /// one before it.
+            /// @throws {NoWorkingTimeError} If no working time is found within 366
+            /// days, plus seven days per holiday date and per special date.
+            /// @throws {OutOfRangeError} If `t` is outside the supported range, or the
+            /// search reaches its start.
+            /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+            /// instant.
+            /// @throws {RangeError} If `t` is malformed.
+            #[wasm_bindgen(js_name = previousPeriod, unchecked_return_type = "Period")]
+            pub fn previous_period(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                let t = instant(t)?;
+                let period = self.0.previous_period(t).map_err(|e| search_error(&e, t))?;
+                period_object(period.start, period.end)
+            }
+
+            /// Tells whether an instant is working time.
+            ///
+            /// @param t The instant.
+            /// @returns Whether `t` is working time. A period's start is working time
+            /// and its end is not.
+            /// @throws {OutOfRangeError} If `t` is outside the supported range.
+            /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+            /// instant.
+            /// @throws {RangeError} If `t` is malformed.
+            /// @example
+            /// ```js
+            /// support.isWorking("2026-01-05T09:00:00Z"); // true
+            /// support.isWorking("2026-01-05T17:00:00Z"); // false
+            /// ```
+            #[wasm_bindgen(js_name = isWorking)]
+            pub fn is_working(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+            ) -> Result<bool, JsValue> {
+                Ok(self.0.is_working(instant(t)?))
+            }
+
+            /// Tells whether an instant is working time, and when that next changes.
+            ///
+            /// @param t The instant, such as `new Date()` for now.
+            /// @returns `{ isOpen: true, closesAt }` in working time, and otherwise
+            /// `{ isOpen: false, opensAt }`, with the instant `nextChange` returns.
+            /// @throws {OutOfRangeError} If `t` is outside the supported range.
+            /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+            /// instant.
+            /// @throws {RangeError} If `t` is malformed.
+            /// @example
+            /// ```js
+            /// support.status("2026-01-05T10:00:00Z"); // { isOpen: true, closesAt: 12:00 as a Date }
+            /// support.status("2026-01-05T12:30:00Z"); // { isOpen: false, opensAt: 13:00 as a Date }
+            /// ```
+            #[wasm_bindgen(unchecked_return_type = "Status")]
+            pub fn status(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                status_object(self.0.status(instant(t)?))
+            }
+
+            /// Finds when working time next starts or ends.
+            ///
+            /// @param t The instant to search from.
+            /// @returns The first start or end of a period after `t`, or `null` if
+            /// there is none within 366 days, plus seven days per holiday date and per
+            /// special date, or before the end of the supported range.
+            /// @throws {OutOfRangeError} If `t` is outside the supported range.
+            /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+            /// instant.
+            /// @throws {RangeError} If `t` is malformed.
+            /// @example
+            /// ```js
+            /// support.nextChange("2026-01-05T09:00:00Z"); // 12:00, as a Date
+            /// ```
+            #[wasm_bindgen(js_name = nextChange, unchecked_return_type = "Date | null")]
+            pub fn next_change(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                Ok(date_or_null(self.0.next_change(instant(t)?)))
+            }
+
+            /// Finds when working time last started or ended.
+            ///
+            /// @param t The instant to search back from.
+            /// @returns The last start or end of a period at or before `t`, or `null`
+            /// if there is none within 366 days, plus seven days per holiday date and
+            /// per special date, or after the start of the supported range.
+            /// @throws {OutOfRangeError} If `t` is outside the supported range.
+            /// @throws {TypeError} If `t` is not a `Date`, a string or a Temporal
+            /// instant.
+            /// @throws {RangeError} If `t` is malformed.
+            /// @example
+            /// ```js
+            /// support.previousChange("2026-01-05T10:00:00Z"); // 09:00, as a Date
+            /// ```
+            #[wasm_bindgen(js_name = previousChange, unchecked_return_type = "Date | null")]
+            pub fn previous_change(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] t: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                Ok(date_or_null(self.0.previous_change(instant(t)?)))
+            }
+
+            /// Lists the periods of working time between two instants.
+            ///
+            /// @param a The start of the range.
+            /// @param b The end of the range.
+            /// @returns The periods inside the range, in order, each clipped to it: a
+            /// period that contains `a` starts at `a`, and one that runs past `b` ends
+            /// at `b`. Empty if `b` is at or before `a`, or if the range has no
+            /// working time; unlike `nextPeriod`, this never searches past the range.
+            /// @throws {OutOfRangeError} If an instant is outside the supported range.
+            /// @throws {TypeError} If an instant is not a `Date`, a string or a
+            /// Temporal instant.
+            /// @throws {RangeError} If an instant is malformed.
+            /// @example
+            /// ```js
+            /// support.periods("2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z");
+            /// // [{ start: 09:00, end: 12:00 }, { start: 13:00, end: 17:00 }], as Dates
+            /// ```
+            #[wasm_bindgen(unchecked_return_type = "Period[]")]
+            pub fn periods(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] a: &JsValue,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] b: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                let (a, b) = (instant(a)?, instant(b)?);
+                let periods = Array::new();
+                for period in self.0.periods(a, b) {
+                    periods.push(&period_object(period.start, period.end)?);
+                }
+                Ok(periods.into())
+            }
+
+            /// Iterates over the periods of working time between two instants.
+            ///
+            /// @param a The start of the range.
+            /// @param b The end of the range.
+            /// @returns The same periods as `periods`, computed as they are read, so
+            /// memory stays bounded however long the range. The instants are checked
+            /// here, not when the first period is read.
+            /// @throws {OutOfRangeError} If an instant is outside the supported range.
+            /// @throws {TypeError} If an instant is not a `Date`, a string or a
+            /// Temporal instant.
+            /// @throws {RangeError} If an instant is malformed.
+            /// @example
+            /// ```js
+            /// const deadline = new Date("2027-01-01T00:00:00Z");
+            /// for (const { start } of support.iterPeriods("2026-12-24T10:00:00Z", "9999-01-01T00:00:00Z")) {
+            ///   if (start >= deadline) break;
+            /// }
+            /// ```
+            #[wasm_bindgen(js_name = iterPeriods, unchecked_return_type = "PeriodIterator")]
+            pub fn iter_periods(
+                &self,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] a: &JsValue,
+                #[wasm_bindgen(unchecked_param_type = "Instant")] b: &JsValue,
+            ) -> Result<JsValue, JsValue> {
+                let (lo, end) = (instant(a)?, instant(b)?);
+                let iterator: JsValue = PeriodIterator {
+                    schedule: (&self.0).into(),
+                    lo,
+                    end,
+                    batch: Vec::new().into_iter(),
+                }
+                .into();
+                // Inherit `[Symbol.iterator]`, and the iterator helpers where they exist.
+                let class = Object::get_prototype_of(&iterator);
+                let iterator_prototype = Object::get_prototype_of(&Array::new().values());
+                let iterator_prototype = Object::get_prototype_of(&iterator_prototype);
+                if !Object::is(&Object::get_prototype_of(&class), &iterator_prototype) {
+                    Object::set_prototype_of(&class, &iterator_prototype);
+                }
+                Ok(iterator)
+            }
+
+            /// Returns `between` for each pair of `a` and `b`.
+            ///
+            /// @throws {RangeError} If `a` and `b` differ in length.
+            /// @throws What `between` throws, with the failing item's index in the
+            /// message.
+            #[wasm_bindgen(js_name = betweenMany, skip_typescript)]
+            pub fn between_many(&self, a: &JsValue, b: &JsValue) -> Result<JsValue, JsValue> {
+                let (a, typed) = instants(a)?;
+                let (b, _) = instants(b)?;
+                same_length(a.len(), b.len())?;
+                let ms = a
+                    .into_iter()
+                    .zip(b)
+                    .enumerate()
+                    .map(|(i, (a, b))| {
+                        duration_millis(self.0.between(a, b))
+                            .map(millis)
+                            .map_err(|e| at(i, e))
+                    })
+                    .collect::<Result<Vec<f64>, JsValue>>()?;
+                Ok(if typed {
+                    Float64Array::from(&ms[..]).into()
+                } else {
+                    ms.into_iter()
+                        .map(JsValue::from_f64)
+                        .collect::<Array>()
+                        .into()
+                })
+            }
+
+            /// Returns `add` for each instant in `t`.
+            ///
+            /// @throws {RangeError} If `t` and `ms` differ in length.
+            /// @throws What `add` throws, with the failing item's index in the
+            /// message.
+            #[wasm_bindgen(js_name = addMany, skip_typescript)]
+            pub fn add_many(&self, t: &JsValue, ms: &JsValue) -> Result<JsValue, JsValue> {
+                shift_many(t, ms, |t, d| self.0.add(t, d))
+            }
+
+            /// Returns `sub` for each instant in `t`.
+            ///
+            /// @throws {RangeError} If `t` and `ms` differ in length.
+            /// @throws What `sub` throws, with the failing item's index in the
+            /// message.
+            #[wasm_bindgen(js_name = subMany, skip_typescript)]
+            pub fn sub_many(&self, t: &JsValue, ms: &JsValue) -> Result<JsValue, JsValue> {
+                shift_many(t, ms, |t, d| self.0.sub(t, d))
+            }
+
+            /// Returns `status` for each instant in `t`.
+            ///
+            /// @throws What `status` throws, with the failing item's index in the
+            /// message.
+            #[wasm_bindgen(js_name = statusMany, skip_typescript)]
+            pub fn status_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
+                let (t, _) = instants(t)?;
+                t.into_iter()
+                    .map(|t| status_object(self.0.status(t)))
+                    .collect::<Result<Array, JsValue>>()
+                    .map(Into::into)
+            }
+
+            /// Returns `nextChange` for each instant in `t`.
+            ///
+            /// @throws What `nextChange` throws, with the failing item's index in the
+            /// message.
+            #[wasm_bindgen(js_name = nextChangeMany, skip_typescript)]
+            pub fn next_change_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
+                change_many(t, |t| self.0.next_change(t))
+            }
+
+            /// Returns `previousChange` for each instant in `t`.
+            ///
+            /// @throws What `previousChange` throws, with the failing item's index in
+            /// the message.
+            #[wasm_bindgen(js_name = previousChangeMany, skip_typescript)]
+            pub fn previous_change_many(&self, t: &JsValue) -> Result<JsValue, JsValue> {
+                change_many(t, |t| self.0.previous_change(t))
+            }
+        }
+    };
+}
+
+time_operations!(Schedule);
+time_operations!(CombinedSchedule);
+
+/// Combines `left` with `other`, a `Schedule` or `CombinedSchedule` object.
+/// Rust cannot borrow an exported class from a `JsValue` of unknown type, so
+/// this calls a method that both classes have.
+fn combine(left: CoreCombined, operator: &str, other: &JsValue) -> Result<JsValue, JsValue> {
+    Reflect::get(other, &"_combineAfter".into())
+        .and_then(JsCast::dyn_into::<Function>)
+        .and_then(|method| method.call2(other, &CombinedSchedule(left).into(), &operator.into()))
+        .map_err(|_| type_error("other must be a Schedule or a CombinedSchedule"))
 }
 
 fn shift_many(
@@ -1566,10 +1676,10 @@ fn date(t: Timestamp) -> js_sys::Date {
 /// How many periods `PeriodIterator` computes at a time.
 const PERIOD_BATCH: usize = 1024;
 
-/// The periods of `Schedule.iterPeriods`, computed a batch at a time.
+/// The periods of `iterPeriods`, computed a batch at a time.
 #[wasm_bindgen]
 pub struct PeriodIterator {
-    schedule: CoreSchedule,
+    schedule: CoreCombined,
     /// Where the next batch starts.
     lo: Timestamp,
     end: Timestamp,
