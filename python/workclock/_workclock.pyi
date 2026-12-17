@@ -9,6 +9,7 @@ __all__ = [
     "Schedule",
     "__version__",
     "day_bounds",
+    "expand_holidays",
     "local_date",
 ]
 
@@ -19,10 +20,18 @@ _Hours = tuple[_Time, _Time, list[int], str | None]
 _Holidays = tuple[list[tuple[int, int, int]], str | None]
 _SpecialDay = tuple[_Time, _Time, list[tuple[int, int, int]], str | None]
 
+_RecurringHoliday = tuple[str, list[int], int | None, int | None]
+
 class EngineError(Exception): ...
 
 def local_date(zone_name: str, t: int) -> tuple[int, int, int]: ...
 def day_bounds(zone_name: str, date: tuple[int, int, int]) -> tuple[int, int]: ...
+def expand_holidays(
+    holidays: list[_RecurringHoliday],
+    observed: str,
+    weekend: list[int],
+    years: list[int],
+) -> list[tuple[int, int, int]]: ...
 
 @final
 class Schedule:

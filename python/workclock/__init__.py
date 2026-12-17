@@ -9,6 +9,7 @@ from workclock._errors import (
     UnknownZoneError,
     WorkclockError,
 )
+from workclock._recurring import HolidayRules, Observed, RecurringHoliday
 from workclock._schedule import (
     Break,
     Holidays,
@@ -23,9 +24,12 @@ from workclock._workclock import __version__
 
 __all__ = [
     "Break",
+    "HolidayRules",
     "Holidays",
     "NoWorkingTimeError",
+    "Observed",
     "OutOfRangeError",
+    "RecurringHoliday",
     "Roll",
     "Rule",
     "Schedule",

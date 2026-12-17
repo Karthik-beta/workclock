@@ -18,7 +18,8 @@ use jiff::{SignedDuration, Span, Timestamp};
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use workclock::{
-    Break, Error, Holidays, Roll, Schedule as CoreSchedule, SpecialDay, Status, Weekdays, WorkDay,
+    Break, Error, HolidayRules, Holidays, Observed, RecurringHoliday, Roll,
+    Schedule as CoreSchedule, SpecialDay, Status, Weekdays, WorkDay,
 };
 
 pyo3::create_exception!(
@@ -38,6 +39,9 @@ type HoursTuple = (TimeTuple, TimeTuple, Vec<i8>, Option<String>);
 type HolidaysTuple = (Vec<DateTuple>, Option<String>);
 /// `(start, end, dates, zone)` of a special-day rule.
 type SpecialDayTuple = (TimeTuple, TimeTuple, Vec<DateTuple>, Option<String>);
+
+/// `(kind, numbers, first_year, last_year)` of a recurring holiday.
+type RecurringTuple = (String, Vec<i16>, Option<i16>, Option<i16>);
 
 /// The `(kind, message)` arguments of an `EngineError`.
 fn describe(error: &Error) -> (&'static str, String) {
@@ -88,9 +92,9 @@ fn dates(tuples: Vec<DateTuple>) -> PyResult<Vec<Date>> {
     tuples.into_iter().map(date).collect()
 }
 
-fn weekdays(days: &[i8]) -> PyResult<Weekdays> {
-    days.iter()
-        .map(|&day| Weekday::from_monday_zero_offset(day).map_err(value_error))
+fn weekdays(days: Vec<i8>) -> PyResult<Weekdays> {
+    days.into_iter()
+        .map(|day| Weekday::from_monday_zero_offset(day).map_err(value_error))
         .collect()
 }
 
@@ -108,7 +112,7 @@ fn hours<R>(
     new: impl FnOnce(Time, Time, Weekdays) -> R,
     time_zone: impl FnOnce(R, String) -> R,
 ) -> PyResult<R> {
-    let rule = new(time(start)?, time(end)?, weekdays(&days)?);
+    let rule = new(time(start)?, time(end)?, weekdays(days)?);
     Ok(in_zone(rule, zone, time_zone))
 }
 
@@ -454,6 +458,66 @@ fn day_bounds(zone_name: &str, date: DateTuple) -> PyResult<(i64, i64)> {
     engine(next.and_then(|next| Ok((midnight(date)?, midnight(next)?))))
 }
 
+/// A month, day or count, or one that no rule accepts if it is too large.
+fn small(number: i16) -> i8 {
+    i8::try_from(number).unwrap_or(i8::MAX)
+}
+
+fn recurring((kind, numbers, first, last): RecurringTuple) -> PyResult<RecurringHoliday> {
+    let weekday = |day| Weekday::from_monday_zero_offset(small(day)).map_err(value_error);
+    let holiday = match (kind.as_str(), numbers.as_slice()) {
+        ("fixed", &[month, day]) => RecurringHoliday::fixed(small(month), small(day)),
+        ("nth_weekday", &[month, n, day]) => {
+            RecurringHoliday::nth_weekday(small(month), small(n), weekday(day)?)
+        }
+        ("last_weekday", &[month, day]) => {
+            RecurringHoliday::last_weekday(small(month), weekday(day)?)
+        }
+        ("weekday_before", &[month, date, day]) => {
+            RecurringHoliday::weekday_before(small(month), small(date), weekday(day)?)
+        }
+        ("weekday_after", &[month, date, day]) => {
+            RecurringHoliday::weekday_after(small(month), small(date), weekday(day)?)
+        }
+        ("easter", &[offset]) => RecurringHoliday::easter(offset),
+        ("orthodox_easter", &[offset]) => RecurringHoliday::orthodox_easter(offset),
+        _ => return Err(PyValueError::new_err("unknown recurring holiday")),
+    };
+    let holiday = holiday.map_err(value_error)?;
+    let holiday = first.map_or(holiday, |year| holiday.first_year(year));
+    Ok(last.map_or(holiday, |year| holiday.last_year(year)))
+}
+
+/// The dates of recurring holidays in some years.
+#[pyfunction]
+fn expand_holidays(
+    holidays: Vec<RecurringTuple>,
+    observed: &str,
+    weekend: Vec<i8>,
+    years: Vec<i16>,
+) -> PyResult<Vec<DateTuple>> {
+    let observed = match observed {
+        "none" => Observed::None,
+        "nearest" => Observed::Nearest,
+        "next" => Observed::Next,
+        "previous" => Observed::Previous,
+        _ => return Err(PyValueError::new_err("unknown observed policy")),
+    };
+    let holidays = holidays
+        .into_iter()
+        .map(recurring)
+        .collect::<PyResult<Vec<_>>>()?;
+    let rules = HolidayRules::new(holidays)
+        .observed(observed)
+        .weekend(weekdays(weekend)?)
+        .map_err(value_error)?;
+    let dates = rules.expand(years);
+    Ok(dates
+        .dates()
+        .map(|date| (date.year(), date.month(), date.day()))
+        .collect())
+}
+
 /// How many periods `PeriodIter` computes at a time.
 const PERIOD_BATCH: usize = 1024;
 
@@ -499,7 +563,7 @@ mod _workclock {
     use pyo3::prelude::*;
 
     #[pymodule_export]
-    use super::{day_bounds, local_date, EngineError, PeriodIter, Schedule};
+    use super::{day_bounds, expand_holidays, local_date, EngineError, PeriodIter, Schedule};
 
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
