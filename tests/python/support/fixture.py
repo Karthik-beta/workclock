@@ -205,6 +205,8 @@ class Case:
 class Fixture:
     schedules: dict[str, ScheduleSpec]
     cases: list[Case]
+    combined_schedules: dict[str, tuple[str, str, str]]
+    combinations: list[Case]
 
 
 def instant(text: str) -> datetime:
@@ -284,14 +286,17 @@ def _expect(expect: dict[str, Any]) -> Expect:
     return str(expect["error"])
 
 
+def _cases(cases: list[dict[str, Any]]) -> list[Case]:
+    return [Case(c["id"], c["schedule"], _op(c), _expect(c["expect"])) for c in cases]
+
+
 def load() -> Fixture:
     data = json.loads(PATH.read_text(encoding="utf-8"))
     return Fixture(
         schedules={
             name: ScheduleSpec.from_json(s) for name, s in data["schedules"].items()
         },
-        cases=[
-            Case(c["id"], c["schedule"], _op(c), _expect(c["expect"]))
-            for c in data["cases"]
-        ],
+        cases=_cases(data["cases"]),
+        combined_schedules=data["combined_schedules"],
+        combinations=_cases(data["combinations"]),
     )

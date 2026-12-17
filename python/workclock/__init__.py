@@ -12,6 +12,7 @@ from workclock._errors import (
 from workclock._recurring import HolidayRules, Observed, RecurringHoliday
 from workclock._schedule import (
     Break,
+    CombinedSchedule,
     Holidays,
     Roll,
     Rule,
@@ -24,6 +25,7 @@ from workclock._workclock import __version__
 
 __all__ = [
     "Break",
+    "CombinedSchedule",
     "HolidayRules",
     "Holidays",
     "NoWorkingTimeError",

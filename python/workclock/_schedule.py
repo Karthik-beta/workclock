@@ -57,6 +57,8 @@ _ERRORS: dict[str, type[WorkclockError]] = {
 }
 
 
+_Operator = Literal["&", "|", "-"]
+
 _EPOCH_DAY = date(1970, 1, 1).toordinal()
 
 Roll = Literal["following", "preceding", "modified_following", "modified_preceding"]
@@ -468,84 +470,28 @@ class Status:
     opens_at: datetime | None = None
 
 
-class Schedule:
-    """Working time defined by rules, evaluated in IANA time zones.
+class _WorkingTime:
+    """The operations on datetimes, shared by `Schedule` and `CombinedSchedule`."""
 
-    Working time is the union of every `WorkDay` and `SpecialDay` minus every
-    `Break` and `Holidays` date, so the order of rules never matters. A
-    special day replaces the `WorkDay` shifts that start on its dates.
-    ``time_zone`` is the default for rules that do not set their own, and is
-    UTC if omitted. A schedule pickles and deep-copies as its rules and zone,
-    and is built again from them.
+    _schedule: _workclock.WorkingTime
 
-    Raises `TypeError` for a rule that is not a `WorkDay`, `Break`,
-    `Holidays` or `SpecialDay`, or a ``time_zone`` with no IANA name,
-    `UnknownZoneError` for a zone that is not in the IANA database, and
-    `NoWorkingTimeError` if the working hours minus the breaks are empty.
+    def __and__(self, other: Schedule | CombinedSchedule) -> CombinedSchedule:
+        """Return the working time that both schedules share."""
+        if not isinstance(other, _WorkingTime):
+            return NotImplemented
+        return CombinedSchedule._of(self, "&", other)
 
-    Every method that takes datetimes raises `TypeError` for a value that is
-    not a ``datetime``, `ValueError` for a naive one, and `OutOfRangeError`
-    for one outside the supported range, -009999-01-02T01:59:59Z to
-    9999-12-30T22:00:00Z. Every method that takes dates raises `TypeError`
-    for a value that is not a ``datetime.date``, including a ``datetime``,
-    whose date depends on a time zone.
+    def __or__(self, other: Schedule | CombinedSchedule) -> CombinedSchedule:
+        """Return the working time of either schedule."""
+        if not isinstance(other, _WorkingTime):
+            return NotImplemented
+        return CombinedSchedule._of(self, "|", other)
 
-    A business day is a date with a shift of its own that keeps working time
-    after breaks and holidays: a `WorkDay` shift that starts on that date in
-    its rule's zone, or a `SpecialDay` on that date. A night shift therefore
-    belongs to the date it starts on.
-
-    >>> from datetime import datetime, time, timezone
-    >>> from workclock import Break, Schedule, WorkDay
-    >>> office = Schedule([WorkDay(time(9), time(17)), Break(time(12), time(13))])
-    >>> monday = datetime(2026, 1, 5, 9, tzinfo=timezone.utc)
-    >>> print(office.add(monday, hours=4))
-    2026-01-05 14:00:00+00:00
-    >>> print(office.between(monday, datetime(2026, 1, 6, 9, tzinfo=timezone.utc)))
-    7:00:00
-    """
-
-    def __init__(
-        self, rules: Iterable[Rule], *, time_zone: str | tzinfo | None = None
-    ) -> None:
-        self._rules = tuple(rules)
-        self._time_zone = _optional_zone(time_zone)
-        workdays, breaks, holidays, special_days = [], [], [], []
-        for rule in self._rules:
-            if isinstance(rule, WorkDay):
-                workdays.append(rule._spec())
-            elif isinstance(rule, Break):
-                breaks.append(rule._spec())
-            elif isinstance(rule, Holidays):
-                holidays.append(rule._spec())
-            elif isinstance(rule, SpecialDay):
-                special_days.append(rule._spec())
-            else:
-                raise TypeError(
-                    f"expected WorkDay, Break, Holidays or SpecialDay, got {rule!r}"
-                )
-        with _engine_errors():
-            self._schedule = _workclock.Schedule(
-                self._time_zone, workdays, breaks, holidays, special_days
-            )
-
-    def __repr__(self) -> str:
-        """Return the rules and zone the schedule was built from."""
-        return f"Schedule({list(self._rules)!r}, time_zone={self._time_zone!r})"
-
-    def __reduce__(self) -> tuple[Callable[..., Schedule], tuple[Any, ...]]:
-        """Pickle the schedule as its rules and zone, to be built again."""
-        return _rebuild, (type(self), self._rules, self._time_zone)
-
-    @property
-    def rules(self) -> tuple[Rule, ...]:
-        """The rules the schedule was built from."""
-        return self._rules
-
-    @property
-    def time_zone(self) -> str | None:
-        """The default time zone of the rules."""
-        return self._time_zone
+    def __sub__(self, other: Schedule | CombinedSchedule) -> CombinedSchedule:
+        """Return the working time of this schedule outside that of ``other``."""
+        if not isinstance(other, _WorkingTime):
+            return NotImplemented
+        return CombinedSchedule._of(self, "-", other)
 
     def between(self, a: datetime, b: datetime) -> timedelta:
         """Return the working time between ``a`` and ``b``.
@@ -776,129 +722,6 @@ class Schedule:
         tz = a.tzinfo
         return ((_datetime(start, tz), _datetime(end, tz)) for start, end in periods)
 
-    def hours_on(self, d: date) -> list[tuple[datetime, datetime]]:
-        """Return the working time of the shifts whose date is ``d``, in order.
-
-        These are the `WorkDay` shifts that start on ``d`` and the
-        `SpecialDay` blocks on ``d``, minus breaks and holidays. The periods
-        are not clipped to ``d``, so a night shift runs into the next date,
-        and time worked by shifts of two dates belongs to both. The list is
-        empty if ``d`` is not a business day.
-
-        Periods are ``(start, end)`` in local time of the schedule's
-        ``time_zone`` (UTC without one), each with a fixed-offset
-        ``datetime.timezone`` of its UTC offset at that instant.
-
-        Raises `TypeError` if ``d`` is not a ``datetime.date``.
-
-        >>> from datetime import date, time
-        >>> from workclock import Schedule, WorkDay
-        >>> nights = Schedule([WorkDay(time(22), time(6))])
-        >>> for start, end in nights.hours_on(date(2026, 1, 9)):
-        ...     print(start, end)
-        2026-01-09 22:00:00+00:00 2026-01-10 06:00:00+00:00
-        >>> nights.hours_on(date(2026, 1, 10))
-        []
-        """
-        return [
-            (
-                _datetime(start, _offset(start_offset)),
-                _datetime(end, _offset(end_offset)),
-            )
-            for start, start_offset, end, end_offset in self._schedule.hours_on(
-                _days(d)
-            )
-        ]
-
-    def is_business_day(self, d: date) -> bool:
-        """Return whether ``d`` is a business day: whether `hours_on` is not empty.
-
-        Raises `TypeError` if ``d`` is not a ``datetime.date``.
-
-        >>> from datetime import date, time
-        >>> from workclock import Holidays, Schedule, WorkDay
-        >>> new_year = Holidays([date(2026, 1, 1)])
-        >>> office = Schedule([WorkDay(time(9), time(17)), new_year])
-        >>> office.is_business_day(date(2026, 1, 2))
-        True
-        >>> office.is_business_day(date(2026, 1, 1))
-        False
-        """
-        return self._schedule.is_business_day(_days(d))
-
-    def business_days(self, a: date, b: date) -> int:
-        """Return the number of business days from ``a`` up to but not including ``b``.
-
-        The count is negative when ``b`` is before ``a``, so counts over
-        consecutive ranges add up. Raises `TypeError` if ``a`` or ``b`` is not
-        a ``datetime.date``.
-
-        >>> from datetime import date, time
-        >>> from workclock import Schedule, WorkDay
-        >>> office = Schedule([WorkDay(time(9), time(17))])
-        >>> office.business_days(date(2026, 1, 8), date(2026, 1, 11))
-        2
-        >>> office.business_days(date(2026, 1, 11), date(2026, 1, 8))
-        -2
-        """
-        return self._schedule.business_days(_days(a), _days(b))
-
-    def add_business_days(self, d: date, n: int, *, roll: Roll = "following") -> date:
-        """Return the ``n``th business day after ``d``; before it if ``n`` < 0.
-
-        ``d`` itself is never counted, so starting on a weekend gives the same
-        result as starting on the Friday before it. With ``n == 0``, returns
-        ``d`` moved by ``roll`` (see `Roll`) if it is not a business day;
-        ``roll`` applies only then. For a business day ``a``,
-        ``business_days(a, add_business_days(a, n)) == n``.
-
-        Raises `TypeError` if ``d`` is not a ``datetime.date`` or ``n`` is not
-        an integer, `ValueError` for an unknown ``roll``,
-        `NoWorkingTimeError` if the search crosses 366 days plus seven per
-        holiday date and per special date without finding a business day,
-        and `OutOfRangeError` if ``n`` does not fit in 64 bits or the result
-        is outside the years 1 to 9999 of ``datetime.date``.
-
-        >>> from datetime import date, time
-        >>> from workclock import Schedule, WorkDay
-        >>> office = Schedule([WorkDay(time(9), time(17))])
-        >>> office.add_business_days(date(2026, 1, 9), 1)
-        datetime.date(2026, 1, 12)
-        >>> office.add_business_days(date(2026, 1, 31), 0, roll="modified_following")
-        datetime.date(2026, 1, 30)
-        """
-        days, count = _days(d), _count(n)
-        with _engine_errors(d.isoformat, "business day"):
-            return _date(self._schedule.add_business_days(days, count, roll))
-
-    def business_date_of(self, dt: datetime, *, cutoff: time | None = None) -> date:
-        """Return the business day that ``dt`` counts towards.
-
-        Reads the local date and time of ``dt`` in the schedule's
-        ``time_zone``. With a ``cutoff``, a naive ``datetime.time`` in that
-        zone, a time at or after the cutoff counts towards the next date. The
-        date is then rolled forward to a business day.
-
-        Raises the errors described on `Schedule` for ``dt``, `TypeError` if
-        ``cutoff`` is not a ``datetime.time``, `ValueError` if it has a
-        tzinfo, and the errors of `add_business_days`.
-
-        >>> from datetime import datetime, time
-        >>> from zoneinfo import ZoneInfo
-        >>> from workclock import Schedule, WorkDay
-        >>> new_york = ZoneInfo("America/New_York")
-        >>> office = Schedule([WorkDay(time(9), time(17))], time_zone=new_york)
-        >>> friday = datetime(2026, 1, 9, 16, tzinfo=new_york)
-        >>> office.business_date_of(friday)
-        datetime.date(2026, 1, 9)
-        >>> office.business_date_of(friday, cutoff=time(15))
-        datetime.date(2026, 1, 12)
-        """
-        t = _micros(dt)
-        limit = None if cutoff is None else _cutoff(cutoff)
-        with _engine_errors(dt.isoformat, "business day"):
-            return _date(self._schedule.business_date_of(t, limit))
-
     @overload
     def between_many(
         self, starts: Sequence[datetime], ends: Sequence[datetime]
@@ -1117,6 +940,213 @@ class Schedule:
             changes = find(micros)
         return _each(_change, changes, [t.tzinfo for t in dts])
 
+
+class Schedule(_WorkingTime):
+    """Working time defined by rules, evaluated in IANA time zones.
+
+    Working time is the union of every `WorkDay` and `SpecialDay` minus every
+    `Break` and `Holidays` date, so the order of rules never matters. A
+    special day replaces the `WorkDay` shifts that start on its dates.
+    ``a & b``, ``a | b`` and ``a - b`` combine two schedules into a
+    `CombinedSchedule`.
+    ``time_zone`` is the default for rules that do not set their own, and is
+    UTC if omitted. A schedule pickles and deep-copies as its rules and zone,
+    and is built again from them.
+
+    Raises `TypeError` for a rule that is not a `WorkDay`, `Break`,
+    `Holidays` or `SpecialDay`, or a ``time_zone`` with no IANA name,
+    `UnknownZoneError` for a zone that is not in the IANA database, and
+    `NoWorkingTimeError` if the working hours minus the breaks are empty.
+
+    Every method that takes datetimes raises `TypeError` for a value that is
+    not a ``datetime``, `ValueError` for a naive one, and `OutOfRangeError`
+    for one outside the supported range, -009999-01-02T01:59:59Z to
+    9999-12-30T22:00:00Z. Every method that takes dates raises `TypeError`
+    for a value that is not a ``datetime.date``, including a ``datetime``,
+    whose date depends on a time zone.
+
+    A business day is a date with a shift of its own that keeps working time
+    after breaks and holidays: a `WorkDay` shift that starts on that date in
+    its rule's zone, or a `SpecialDay` on that date. A night shift therefore
+    belongs to the date it starts on.
+
+    >>> from datetime import datetime, time, timezone
+    >>> from workclock import Break, Schedule, WorkDay
+    >>> office = Schedule([WorkDay(time(9), time(17)), Break(time(12), time(13))])
+    >>> monday = datetime(2026, 1, 5, 9, tzinfo=timezone.utc)
+    >>> print(office.add(monday, hours=4))
+    2026-01-05 14:00:00+00:00
+    >>> print(office.between(monday, datetime(2026, 1, 6, 9, tzinfo=timezone.utc)))
+    7:00:00
+    """
+
+    _schedule: _workclock.Schedule
+
+    def __init__(
+        self, rules: Iterable[Rule], *, time_zone: str | tzinfo | None = None
+    ) -> None:
+        self._rules = tuple(rules)
+        self._time_zone = _optional_zone(time_zone)
+        workdays, breaks, holidays, special_days = [], [], [], []
+        for rule in self._rules:
+            if isinstance(rule, WorkDay):
+                workdays.append(rule._spec())
+            elif isinstance(rule, Break):
+                breaks.append(rule._spec())
+            elif isinstance(rule, Holidays):
+                holidays.append(rule._spec())
+            elif isinstance(rule, SpecialDay):
+                special_days.append(rule._spec())
+            else:
+                raise TypeError(
+                    f"expected WorkDay, Break, Holidays or SpecialDay, got {rule!r}"
+                )
+        with _engine_errors():
+            self._schedule = _workclock.Schedule(
+                self._time_zone, workdays, breaks, holidays, special_days
+            )
+
+    def __repr__(self) -> str:
+        """Return the rules and zone the schedule was built from."""
+        return f"Schedule({list(self._rules)!r}, time_zone={self._time_zone!r})"
+
+    def __reduce__(self) -> tuple[Callable[..., Schedule], tuple[Any, ...]]:
+        """Pickle the schedule as its rules and zone, to be built again."""
+        return _rebuild, (type(self), self._rules, self._time_zone)
+
+    @property
+    def rules(self) -> tuple[Rule, ...]:
+        """The rules the schedule was built from."""
+        return self._rules
+
+    @property
+    def time_zone(self) -> str | None:
+        """The default time zone of the rules."""
+        return self._time_zone
+
+    def hours_on(self, d: date) -> list[tuple[datetime, datetime]]:
+        """Return the working time of the shifts whose date is ``d``, in order.
+
+        These are the `WorkDay` shifts that start on ``d`` and the
+        `SpecialDay` blocks on ``d``, minus breaks and holidays. The periods
+        are not clipped to ``d``, so a night shift runs into the next date,
+        and time worked by shifts of two dates belongs to both. The list is
+        empty if ``d`` is not a business day.
+
+        Periods are ``(start, end)`` in local time of the schedule's
+        ``time_zone`` (UTC without one), each with a fixed-offset
+        ``datetime.timezone`` of its UTC offset at that instant.
+
+        Raises `TypeError` if ``d`` is not a ``datetime.date``.
+
+        >>> from datetime import date, time
+        >>> from workclock import Schedule, WorkDay
+        >>> nights = Schedule([WorkDay(time(22), time(6))])
+        >>> for start, end in nights.hours_on(date(2026, 1, 9)):
+        ...     print(start, end)
+        2026-01-09 22:00:00+00:00 2026-01-10 06:00:00+00:00
+        >>> nights.hours_on(date(2026, 1, 10))
+        []
+        """
+        return [
+            (
+                _datetime(start, _offset(start_offset)),
+                _datetime(end, _offset(end_offset)),
+            )
+            for start, start_offset, end, end_offset in self._schedule.hours_on(
+                _days(d)
+            )
+        ]
+
+    def is_business_day(self, d: date) -> bool:
+        """Return whether ``d`` is a business day: whether `hours_on` is not empty.
+
+        Raises `TypeError` if ``d`` is not a ``datetime.date``.
+
+        >>> from datetime import date, time
+        >>> from workclock import Holidays, Schedule, WorkDay
+        >>> new_year = Holidays([date(2026, 1, 1)])
+        >>> office = Schedule([WorkDay(time(9), time(17)), new_year])
+        >>> office.is_business_day(date(2026, 1, 2))
+        True
+        >>> office.is_business_day(date(2026, 1, 1))
+        False
+        """
+        return self._schedule.is_business_day(_days(d))
+
+    def business_days(self, a: date, b: date) -> int:
+        """Return the number of business days from ``a`` up to but not including ``b``.
+
+        The count is negative when ``b`` is before ``a``, so counts over
+        consecutive ranges add up. Raises `TypeError` if ``a`` or ``b`` is not
+        a ``datetime.date``.
+
+        >>> from datetime import date, time
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> office.business_days(date(2026, 1, 8), date(2026, 1, 11))
+        2
+        >>> office.business_days(date(2026, 1, 11), date(2026, 1, 8))
+        -2
+        """
+        return self._schedule.business_days(_days(a), _days(b))
+
+    def add_business_days(self, d: date, n: int, *, roll: Roll = "following") -> date:
+        """Return the ``n``th business day after ``d``; before it if ``n`` < 0.
+
+        ``d`` itself is never counted, so starting on a weekend gives the same
+        result as starting on the Friday before it. With ``n == 0``, returns
+        ``d`` moved by ``roll`` (see `Roll`) if it is not a business day;
+        ``roll`` applies only then. For a business day ``a``,
+        ``business_days(a, add_business_days(a, n)) == n``.
+
+        Raises `TypeError` if ``d`` is not a ``datetime.date`` or ``n`` is not
+        an integer, `ValueError` for an unknown ``roll``,
+        `NoWorkingTimeError` if the search crosses 366 days plus seven per
+        holiday date and per special date without finding a business day,
+        and `OutOfRangeError` if ``n`` does not fit in 64 bits or the result
+        is outside the years 1 to 9999 of ``datetime.date``.
+
+        >>> from datetime import date, time
+        >>> from workclock import Schedule, WorkDay
+        >>> office = Schedule([WorkDay(time(9), time(17))])
+        >>> office.add_business_days(date(2026, 1, 9), 1)
+        datetime.date(2026, 1, 12)
+        >>> office.add_business_days(date(2026, 1, 31), 0, roll="modified_following")
+        datetime.date(2026, 1, 30)
+        """
+        days, count = _days(d), _count(n)
+        with _engine_errors(d.isoformat, "business day"):
+            return _date(self._schedule.add_business_days(days, count, roll))
+
+    def business_date_of(self, dt: datetime, *, cutoff: time | None = None) -> date:
+        """Return the business day that ``dt`` counts towards.
+
+        Reads the local date and time of ``dt`` in the schedule's
+        ``time_zone``. With a ``cutoff``, a naive ``datetime.time`` in that
+        zone, a time at or after the cutoff counts towards the next date. The
+        date is then rolled forward to a business day.
+
+        Raises the errors described on `Schedule` for ``dt``, `TypeError` if
+        ``cutoff`` is not a ``datetime.time``, `ValueError` if it has a
+        tzinfo, and the errors of `add_business_days`.
+
+        >>> from datetime import datetime, time
+        >>> from zoneinfo import ZoneInfo
+        >>> from workclock import Schedule, WorkDay
+        >>> new_york = ZoneInfo("America/New_York")
+        >>> office = Schedule([WorkDay(time(9), time(17))], time_zone=new_york)
+        >>> friday = datetime(2026, 1, 9, 16, tzinfo=new_york)
+        >>> office.business_date_of(friday)
+        datetime.date(2026, 1, 9)
+        >>> office.business_date_of(friday, cutoff=time(15))
+        datetime.date(2026, 1, 12)
+        """
+        t = _micros(dt)
+        limit = None if cutoff is None else _cutoff(cutoff)
+        with _engine_errors(dt.isoformat, "business day"):
+            return _date(self._schedule.business_date_of(t, limit))
+
     @overload
     def is_business_day_many(self, dates: Sequence[date]) -> list[bool]: ...
     @overload
@@ -1234,6 +1264,58 @@ class Schedule:
         with _batch_errors(lambda i: dates[i].isoformat(), "business day"):
             result = self._schedule.add_business_days_many(days, counts, roll)
         return _each(_date, result)
+
+
+class CombinedSchedule(_WorkingTime):
+    """Two schedules combined with ``&``, ``|`` or ``-``.
+
+    ``a & b`` is the working time that both share, ``a | b`` that of either,
+    and ``a - b`` that of ``a`` outside ``b``. They are combined as instants,
+    so each schedule keeps its own time zones.
+
+    A combined schedule has the methods of `Schedule` that take datetimes,
+    and can be combined again. It has none that take dates, because no single
+    schedule's shifts decide its dates. The search bound is 366 days plus
+    seven per holiday date and per special date of every schedule in it. It
+    can have no working time, which is not an error: `between` is then zero,
+    and `add` raises `NoWorkingTimeError`. It pickles and deep-copies as the
+    schedules it was made from.
+
+    >>> from datetime import datetime, time, timezone
+    >>> from workclock import Schedule, WorkDay
+    >>> london = Schedule([WorkDay(time(9), time(17))], time_zone="Europe/London")
+    >>> new_york = Schedule([WorkDay(time(9), time(17))], time_zone="America/New_York")
+    >>> both = london & new_york
+    >>> monday = datetime(2026, 1, 5, tzinfo=timezone.utc)
+    >>> for start, end in both.periods(monday, monday.replace(day=6)):
+    ...     print(start.time(), end.time())
+    14:00:00 17:00:00
+    """
+
+    _left: _WorkingTime
+    _operator: _Operator
+    _right: _WorkingTime
+
+    def __init__(self) -> None:
+        """Raise `TypeError`: operators make combined schedules."""
+        raise TypeError("combine schedules with &, | or -")
+
+    @classmethod
+    def _of(
+        cls, left: _WorkingTime, operator: _Operator, right: _WorkingTime
+    ) -> CombinedSchedule:
+        combined = cls.__new__(cls)
+        combined._left, combined._operator, combined._right = left, operator, right
+        combined._schedule = left._schedule.combine(operator, right._schedule)
+        return combined
+
+    def __repr__(self) -> str:
+        """Return the expression that made the combined schedule."""
+        return f"({self._left!r} {self._operator} {self._right!r})"
+
+    def __reduce__(self) -> tuple[Callable[..., CombinedSchedule], tuple[Any, ...]]:
+        """Pickle the schedule as its operands, to be combined again."""
+        return CombinedSchedule._of, (self._left, self._operator, self._right)
 
 
 def _rebuild(
