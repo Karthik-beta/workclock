@@ -3,7 +3,7 @@ title: Python
 description: Every public class, method and exception of the workclock Python package, with signatures, parameters, return values and errors.
 ---
 
-This page lists the public API of the `workclock` Python package: `workclock.Schedule`, the rules `WorkDay`, `Break`, `Holidays` and `SpecialDay`, the operations, the business-day methods, the batch methods and the exceptions. workclock needs CPython 3.11 or later. Every datetime it takes must be timezone-aware, and every result comes back in the `tzinfo` of the datetime passed in. The business-day methods take and return `datetime.date`; `hours_on` returns datetimes in local time of the schedule's time zone. The businesstimedelta-compatible API is on [Python compat](/docs/reference/python-compat/).
+This page lists the public API of the `workclock` Python package: `workclock.Schedule`, the rules `WorkDay`, `Break`, `Holidays` and `SpecialDay`, recurring holidays, the operations, the business-day methods, the batch methods and the exceptions. workclock needs CPython 3.11 or later. Every datetime it takes must be timezone-aware, and every result comes back in the `tzinfo` of the datetime passed in. The business-day methods take and return `datetime.date`; `hours_on` returns datetimes in local time of the schedule's time zone. The businesstimedelta-compatible API is on [Python compat](/docs/reference/python-compat/).
 
 ## `Schedule`
 
@@ -172,6 +172,121 @@ support = Schedule(
 support.next_period(datetime(2026, 12, 24, 17, tzinfo=london))
 # (2026-12-29 09:00, 2026-12-29 17:00), London time
 ```
+
+## `RecurringHoliday`
+
+```python
+RecurringHoliday.fixed(month, day, *, first_year=None, last_year=None)
+RecurringHoliday.nth_weekday(month, n, weekday, *, first_year=None, last_year=None)
+RecurringHoliday.last_weekday(month, weekday, *, first_year=None, last_year=None)
+RecurringHoliday.weekday_before(month, day, weekday, *, first_year=None, last_year=None)
+RecurringHoliday.weekday_after(month, day, weekday, *, first_year=None, last_year=None)
+RecurringHoliday.easter(offset=0, *, first_year=None, last_year=None)
+RecurringHoliday.orthodox_easter(offset=0, *, first_year=None, last_year=None)
+```
+
+`workclock.RecurringHoliday` is a holiday that comes back every year. Each class method returns one. New in 0.5.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `month`, `day` | `int` | A month from 1 to 12 and a day it has. 29 February is a holiday in leap years only. `weekday_before` and `weekday_after` never return that day itself. |
+| `n` | `int` | Which `weekday` of the month, from 1 to 5. A month without a fifth one has no holiday. |
+| `weekday` | `int` | 0 for Monday to 6 for Sunday. |
+| `offset` | `int` | Days after Easter Sunday, or before it if negative, from -100 to 100. Good Friday is -2. |
+| `first_year`, `last_year` | `int` or `None` | Keyword only. The first and last years that have the holiday. |
+
+Returns an immutable `RecurringHoliday`, whose `repr` is the call that makes it.
+
+| Raises | When |
+|---|---|
+| `ValueError` | No year has the month, day, `n` or `offset`, `weekday` is not an integer from 0 to 6, or a year is outside 1 to 9999. |
+| `TypeError` | Another number is not an integer. |
+
+In Python:
+
+```python
+from workclock import HolidayRules, RecurringHoliday
+
+juneteenth = RecurringHoliday.fixed(6, 19, first_year=2021)
+thanksgiving = RecurringHoliday.nth_weekday(11, 4, 3)  # the fourth Thursday
+sorted(HolidayRules([juneteenth, thanksgiving]).expand(2026).dates)
+# [date(2026, 6, 19), date(2026, 11, 26)]
+```
+
+## `HolidayRules`
+
+```python
+HolidayRules(
+    holidays: Iterable[RecurringHoliday],
+    *,
+    observed: Observed = "none",
+    weekend: Iterable[int] = (5, 6),
+)
+```
+
+`workclock.HolidayRules` is a set of recurring holidays, and where those on a weekend are observed. New in 0.5. [Holiday calendars](/docs/guides/holiday-calendars/#holidays-that-come-back-every-year) explains the policies.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `holidays` | `Iterable[RecurringHoliday]` | Required | The holidays, in any order. |
+| `observed` | [`Observed`](#observed) | `"none"` | Keyword only. Where a holiday on the weekend is observed. |
+| `weekend` | `Iterable[int]` | `(5, 6)` | Keyword only. The days of the weekend, 0 for Monday. |
+
+Returns an immutable `HolidayRules` with the attributes `holidays` (a tuple), `observed` and `weekend` (a `frozenset[int]`).
+
+| Raises | When |
+|---|---|
+| `TypeError` | `holidays` holds anything but `RecurringHoliday` objects. |
+| `ValueError` | `observed` is another string, or `weekend` holds anything but integers from 0 to 6 or is all seven days. |
+
+## `HolidayRules.expand`
+
+```python
+HolidayRules.expand(
+    years: int | Iterable[int],
+    *,
+    time_zone: str | tzinfo | None = None,
+) -> Holidays
+```
+
+Returns the `Holidays` whose dates, once observed, fall in `years`. A holiday observed across New Year is included in the year it is observed in. Each date extends the search bound by seven days, so expand only the years your instants fall in. New in 0.5.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `years` | `int` or `Iterable[int]` | Required | One year or several, such as `range(2026, 2031)`. |
+| `time_zone` | `str`, `tzinfo` or `None` | `None` | Keyword only. The time zone of the `Holidays`. |
+
+| Raises | When |
+|---|---|
+| `ValueError` | A year is outside 1 to 9999. |
+| `TypeError` | A year is not an integer, or `time_zone` has no IANA name. |
+
+In Python:
+
+```python
+from workclock import HolidayRules, RecurringHoliday
+
+christmas = HolidayRules(
+    [RecurringHoliday.fixed(12, 25), RecurringHoliday.fixed(12, 26)],
+    observed="next",
+)
+sorted(christmas.expand(2021).dates)  # [date(2021, 12, 27), date(2021, 12, 28)]
+```
+
+## `Observed`
+
+```python
+Observed = Literal["none", "nearest", "next", "previous"]
+```
+
+`workclock.Observed` is the type of the `observed` keyword of `HolidayRules`, for type annotations. A day is free if it is neither on the weekend nor already a holiday. New in 0.5.
+
+| Value | A holiday on the weekend is observed |
+|---|---|
+| `"none"` | On its own date. The default. |
+| `"nearest"` | On the closest free day, or the later one if two are equally close. |
+| `"next"` | On the next free day. |
+| `"previous"` | On the previous free day. |
 
 ## `SpecialDay`
 

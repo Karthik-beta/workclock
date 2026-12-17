@@ -60,7 +60,7 @@ Yes, from 0.2. A `SpecialDay` rule gives chosen dates other working hours, and r
 </Accordion>
 <Accordion title="Does workclock include holiday data?" id="holiday-data">
 
-No. Pass the dates to a `Holidays` rule. In Python, a [python-holidays](https://github.com/vacanza/holidays) object works too; `workclock.Holidays` reads only the years it already holds, so create it with `years=...`, such as `years=range(2026, 2031)`. [Holiday calendars](/docs/guides/holiday-calendars/) shows where to get the dates in each language.
+No. Pass the dates to a `Holidays` rule, or from 0.5 describe the holidays with `HolidayRules`, such as the last Monday of May. In Python, a [python-holidays](https://github.com/vacanza/holidays) object works too; `workclock.Holidays` reads only the years it already holds, so create it with `years=...`, such as `years=range(2026, 2031)`. [Holiday calendars](/docs/guides/holiday-calendars/) shows where to get the dates in each language.
 
 </Accordion>
 <Accordion title="How fast is it?" id="speed">

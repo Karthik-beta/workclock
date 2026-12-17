@@ -198,6 +198,8 @@ In Python and JavaScript a break's days default to Monday to Friday, like a `Wor
 - **Python:** `workclock.Holidays(dates, *, time_zone=None)` takes `datetime.date` values; a `datetime` raises `TypeError`. A python-holidays object contributes only the years it already holds, so create it with `years=...`; one that holds no years raises `ValueError`.
 - **JavaScript:** `{ type: "holidays", dates: ["2026-12-25"], timeZone }`, with dates as `YYYY-MM-DD` strings.
 
+From 0.5, `HolidayRules` makes a `Holidays` rule from holidays that come back every year, such as 25 December or Good Friday ([Holiday calendars](/docs/guides/holiday-calendars/#holidays-that-come-back-every-year)).
+
 What a holiday removes:
 
 - **Calendar time, not whole shifts.** An overnight shift that crosses into a holiday loses only the part after midnight; a shift that starts on a holiday keeps the part after the next midnight (DESIGN.md HO1–HO3).
