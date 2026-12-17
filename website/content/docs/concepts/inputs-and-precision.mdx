@@ -17,9 +17,9 @@ Results combine input instants, input durations and rule boundaries, and a rule 
 
 Results come back as:
 
-- **Rust:** a `jiff::Timestamp` from `add`, `sub` and the period methods, a `jiff::SignedDuration` from `between`, and a `bool` from `is_working`.
-- **Python:** a `datetime` in the `tzinfo` of the datetime passed in, a `timedelta` from `between`, and a `bool` from `is_working`.
-- **JavaScript:** a `Date`, a number of milliseconds from `between`, and a boolean from `isWorking`, whatever the input types.
+- **Rust:** a `jiff::Timestamp` from `add`, `sub` and the period methods, a `jiff::SignedDuration` from `between`, and a `bool` from `is_working`. `status` returns a `workclock::Status`, and `next_change` and `previous_change` an `Option<jiff::Timestamp>`.
+- **Python:** a `datetime` in the `tzinfo` of the datetime passed in, a `timedelta` from `between`, and a `bool` from `is_working`. `status` returns a `workclock.Status`; the instant it holds, and the result of `next_change` and `previous_change`, can be `None`.
+- **JavaScript:** a `Date`, a number of milliseconds from `between`, and a boolean from `isWorking`, whatever the input types. `status` returns an object; the instant it holds, and the result of `nextChange` and `previousChange`, can be `null`.
 
 ## Instants in any zone
 

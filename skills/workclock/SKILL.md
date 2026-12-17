@@ -84,6 +84,10 @@ support.between("2026-12-24T16:30:00Z", new Date("2026-12-29T11:00:00Z"));  // 9
 support.isWorking(new Date());
 ```
 
+From 0.5, `status(t)` says whether it is open and until when, in one call
+(`is_open`, `closes_at`, `opens_at` in Python; `isOpen`, `closesAt`, `opensAt`
+in JavaScript).
+
 Other methods: `sub`, `periods`, `nextPeriod`, `previousPeriod`, `betweenMany`,
 `addMany`, `subMany`. In a browser without a bundler, import the default
 `init` from `workclock/web` and `await init()` first.

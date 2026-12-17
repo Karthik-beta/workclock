@@ -277,6 +277,26 @@ office.add_business_days(date(2026, 1, 31), 0, roll=month_end)
 # datetime.date(2026, 1, 30)
 ```
 
+## `Status`
+
+```python
+@dataclass(frozen=True)
+class Status:
+    is_open: bool
+    closes_at: datetime | None = None
+    opens_at: datetime | None = None
+```
+
+`workclock.Status` is what `Schedule.status` returns. New in 0.5.
+
+| Attribute | Type | Description |
+|---|---|---|
+| `is_open` | `bool` | Whether the instant is working time. |
+| `closes_at` | `datetime` or `None` | While open, when working time ends. |
+| `opens_at` | `datetime` or `None` | While closed, when working time next starts. |
+
+The attribute that does not apply is `None`. Both are `None` if the status does not change within the search bound. A `Status` is always truthy, so test `is_open`, not the object.
+
 ## `Schedule.add`
 
 ```python
@@ -528,6 +548,118 @@ support = Schedule(
 support.is_working(datetime(2026, 12, 29, 11, tzinfo=london))  # True
 support.is_working(datetime(2026, 12, 29, 12, 30, tzinfo=london))  # False, the break
 support.is_working(datetime(2026, 12, 28, 11, tzinfo=london))  # False, a holiday
+```
+
+## `Schedule.status`
+
+```python
+Schedule.status(dt: datetime) -> Status
+```
+
+Tells whether an instant is working time, and when that next changes. New in 0.5. [Periods](/docs/concepts/periods/#open-now-and-until-when) has more examples.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `dt` | `datetime` | The aware datetime to check. |
+
+Returns a `Status` holding `is_working(dt)` and `next_change(dt)`.
+
+| Raises | When |
+|---|---|
+| `TypeError` | `dt` is not a `datetime`. |
+| `ValueError` | `dt` is naive. |
+| `OutOfRangeError` | `dt` is outside the supported range, or the change is outside the years 1 to 9999 of `datetime`. |
+
+In Python:
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+status = support.status(datetime(2026, 12, 29, 12, 30, tzinfo=london))
+status.is_open  # False, the break
+status.opens_at  # 2026-12-29 13:00, London time
+```
+
+## `Schedule.next_change`
+
+```python
+Schedule.next_change(dt: datetime) -> datetime | None
+```
+
+Finds the first instant after `dt` at which working time starts or ends. Periods that touch count as one. New in 0.5.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `dt` | `datetime` | The aware datetime to search from. |
+
+Returns a `datetime` in the `tzinfo` of `dt`, or `None` if there is no change within 366 days, plus seven days per holiday date and per distinct special date, or before the end of the supported range.
+
+| Raises | When |
+|---|---|
+| `TypeError` | `dt` is not a `datetime`. |
+| `ValueError` | `dt` is naive. |
+| `OutOfRangeError` | `dt` is outside the supported range, or the change is outside the years 1 to 9999 of `datetime`. |
+
+In Python:
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+support.next_change(datetime(2026, 12, 24, 17, tzinfo=london))
+# 2026-12-29 09:00, London time
+```
+
+## `Schedule.previous_change`
+
+```python
+Schedule.previous_change(dt: datetime) -> datetime | None
+```
+
+Finds the last instant at or before `dt` at which working time started or ended, which is `dt` itself if a period starts or ends there. New in 0.5. It takes the same parameter as `Schedule.next_change`, returns `None` in the same cases, searching back, and raises the same errors.
+
+In Python:
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+support.previous_change(datetime(2026, 12, 28, 11, tzinfo=london))
+# 2026-12-24 17:00, London time
 ```
 
 ## `Schedule.periods`
@@ -927,6 +1059,66 @@ support.sub_many(due, timedelta(hours=8))
 # [2026-12-24 16:30, 2026-12-29 11:00], London time
 ```
 
+## `Schedule.status_many`
+
+```python
+Schedule.status_many(
+    dts: Sequence[datetime] | NDArray[np.datetime64],
+) -> list[Status] | tuple[NDArray[np.bool_], NDArray[np.datetime64]]
+```
+
+Runs `Schedule.status` for each datetime in one call. New in 0.5.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `dts` | `Sequence[datetime]` or `NDArray[np.datetime64]` | Aware datetimes, or a NumPy array of `datetime64` values, read as UTC. |
+
+Returns a `list[Status]` for a sequence. For a NumPy array, returns two arrays of the same shape: a `bool` array, true where open, and a `datetime64[us]` array of the next change, with NaT where there is none.
+
+| Raises | When |
+|---|---|
+| The errors of `Schedule.status` | An item fails. The message starts with `item {i}: `, where `i` is the item's zero-based index in the flattened input. |
+| `TypeError` | An array holds numbers, which carry no unit. |
+| `ValueError` | An array holds NaT, or a value with digits below a microsecond. |
+
+In Python:
+
+```python
+from datetime import time
+
+import numpy as np
+
+from workclock import Schedule, WorkDay
+
+office = Schedule([WorkDay(time(9), time(17))])
+now = np.array(["2026-12-24T16:30", "2026-12-24T17:00"], dtype="datetime64[m]")
+is_open, changes = office.status_many(now)
+is_open  # [True, False]
+changes  # [2026-12-24T17:00, 2026-12-25T09:00]
+```
+
+## `Schedule.next_change_many`
+
+```python
+Schedule.next_change_many(
+    dts: Sequence[datetime] | NDArray[np.datetime64],
+) -> list[datetime | None] | NDArray[np.datetime64]
+```
+
+Runs `Schedule.next_change` for each datetime in one call. It takes the same parameter as `Schedule.status_many` and raises the same errors. New in 0.5.
+
+Returns a list for a sequence. For a NumPy array, returns a `datetime64[us]` array of the same shape, with NaT where there is no change.
+
+## `Schedule.previous_change_many`
+
+```python
+Schedule.previous_change_many(
+    dts: Sequence[datetime] | NDArray[np.datetime64],
+) -> list[datetime | None] | NDArray[np.datetime64]
+```
+
+Runs `Schedule.previous_change` for each datetime in one call, as `Schedule.next_change_many` does for `Schedule.next_change`. New in 0.5.
+
 ## `Schedule.is_business_day_many`
 
 ```python
@@ -1089,7 +1281,7 @@ except WorkclockError as error:
 class NoWorkingTimeError(WorkclockError, ValueError)
 ```
 
-`workclock.NoWorkingTimeError` is raised when a schedule has no working time, or a search finds none within its bound of 366 days, plus seven days per holiday date and per distinct special date. `Schedule` raises it when built; `add`, `sub`, `next_period`, `previous_period`, `add_many` and `sub_many` raise it when a search fails; `between`, `is_working` and `periods` never search. The message names the cause:
+`workclock.NoWorkingTimeError` is raised when a schedule has no working time, or a search finds none within its bound of 366 days, plus seven days per holiday date and per distinct special date. `Schedule` raises it when built; `add`, `sub`, `next_period`, `previous_period`, `add_many` and `sub_many` raise it when a search fails; `between`, `is_working` and `periods` never search, and `status`, `next_change` and `previous_change` return `None` instead. The message names the cause:
 
 - Building: `schedule has no working time: its working hours minus its breaks are empty`.
 - A failed search: `no working time within 366 days, plus seven days per holiday date and per special date, of {start}`, where `start` is the datetime the search began from.

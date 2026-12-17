@@ -173,8 +173,9 @@ The errors each binding raises are listed in
 ### Is it open now?
 
 `is_working` (`isWorking` in JavaScript) tells whether an instant is working
-time, and `periods` lists the periods of working time in a range, such as the
-shifts of a week. See
+time. From 0.5, `status` also says when it closes, or when it next opens.
+`periods` lists the periods of working time in a range, such as the shifts of a
+week. See
 [Periods](https://workclock.karthik.nz/docs/concepts/periods/).
 
 ### Special days

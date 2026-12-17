@@ -26,11 +26,12 @@ A `Schedule` has the same operations in every language:
 | `add(t, d)`, `sub(t, d)` | The instant reached after adding or subtracting working time | [Adding time](/docs/concepts/adding-time/) |
 | `next_period(t)`, `previous_period(t)` | The stretch of working time at, after or before an instant | [Periods](/docs/concepts/periods/) |
 | `is_working(t)` | Whether an instant is working time | [Periods](/docs/concepts/periods/#is-an-instant-working-time) |
+| `status(t)`, `next_change(t)`, `previous_change(t)` | Whether it is open at an instant and until when, and when that next changes or last did | [Periods](/docs/concepts/periods/#open-now-and-until-when) |
 | `periods(a, b)` | The stretches of working time in a range | [Periods](/docs/concepts/periods/#periods-in-a-range) |
 | `is_business_day(date)`, `business_days(a, b)`, `add_business_days(date, n)` | Whether a date is a business day, how many lie between two dates, and the date `n` business days away | [Business days](/docs/concepts/business-days/) |
 | `hours_on(date)`, `business_date_of(t, cutoff)` | The working time of one date, and the business day an instant counts towards | [Business days](/docs/concepts/business-days/) |
 
-JavaScript names the period operations `nextPeriod`, `previousPeriod` and `isWorking`, and the business-day operations `isBusinessDay`, `businessDays`, `addBusinessDays`, `hoursOn` and `businessDateOf`. Business-day operations take and return calendar dates, not instants. Python and JavaScript also have batch methods, which run an operation over many instants in one call: `between_many`, `add_many` and `sub_many` in Python, which take lists or NumPy arrays, and `betweenMany`, `addMany` and `subMany` in JavaScript, which take arrays or a `Float64Array` of epoch milliseconds.
+JavaScript names the period operations `nextPeriod`, `previousPeriod`, `isWorking`, `nextChange` and `previousChange`, and the business-day operations `isBusinessDay`, `businessDays`, `addBusinessDays`, `hoursOn` and `businessDateOf`. Business-day operations take and return calendar dates, not instants. Python and JavaScript also have batch methods, which run an operation over many instants in one call: `between_many`, `add_many` and `sub_many` in Python, which take lists or NumPy arrays, and `betweenMany`, `addMany` and `subMany` in JavaScript, which take arrays or a `Float64Array` of epoch milliseconds.
 
 Not in 0.4: converting a duration into business days or weeks ([DESIGN.md: Scope](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#scope)).
 
