@@ -80,6 +80,8 @@ export interface Fixture {
   expansions: Expansion[];
   schedules: Record<string, ScheduleSpec>;
   cases: Case[];
+  combined_schedules: Record<string, [left: string, operator: "intersect" | "union" | "minus", right: string]>;
+  combinations: Case[];
 }
 
 const PATH = new URL("../../../tests/fixtures/design_examples.json", import.meta.url);
