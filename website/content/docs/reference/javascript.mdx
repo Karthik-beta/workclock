@@ -3,7 +3,7 @@ title: JavaScript
 description: Every export of the workclock npm package, with TypeScript signatures, parameters, return values and errors.
 ---
 
-This page lists the public API of the `workclock` npm package for JavaScript and TypeScript: `Schedule`, its option and rule types, the operations, the business-day methods, the batch methods, the error classes and the WebAssembly setup of `workclock/web`. The package needs Node.js 22 or later. In Node.js and with a bundler, import from `"workclock"`; in a browser without a bundler, import from `"workclock/web"` and call [`init`](#init) first. Instants are `Date`s, ISO 8601 strings with a UTC offset, or Temporal instants, and durations are numbers of milliseconds or `Temporal.Duration`s. Results are `Date`s and numbers of milliseconds. The business-day methods take calendar dates as `YYYY-MM-DD` strings or `Temporal.PlainDate`s, and return `YYYY-MM-DD` strings. The signatures are copied from the package's TypeScript declarations.
+This page lists the public API of the `workclock` npm package for JavaScript and TypeScript: `Schedule`, its option and rule types, recurring holidays, the operations, the business-day methods, the batch methods, the error classes and the WebAssembly setup of `workclock/web`. The package needs Node.js 22 or later. In Node.js and with a bundler, import from `"workclock"`; in a browser without a bundler, import from `"workclock/web"` and call [`init`](#init) first. Instants are `Date`s, ISO 8601 strings with a UTC offset, or Temporal instants, and durations are numbers of milliseconds or `Temporal.Duration`s. Results are `Date`s and numbers of milliseconds. The business-day methods take calendar dates as `YYYY-MM-DD` strings or `Temporal.PlainDate`s, and return `YYYY-MM-DD` strings. The signatures are copied from the package's TypeScript declarations.
 
 ## `Schedule`
 
@@ -137,6 +137,85 @@ const support = new Schedule({
 });
 support.nextPeriod("2026-12-24T17:00:00Z").start;
 // Date 2026-12-29T09:00:00.000Z
+```
+
+## `RecurringHoliday`
+
+```ts
+type RecurringHoliday = { firstYear?: number; lastYear?: number } & (
+  | { type: "fixed"; month: number; day: number }
+  | { type: "nthWeekday"; month: number; n: number; weekday: Weekday }
+  | { type: "lastWeekday"; month: number; weekday: Weekday }
+  | { type: "weekdayBefore" | "weekdayAfter"; month: number; day: number; weekday: Weekday }
+  | { type: "easter" | "orthodoxEaster"; offset: number }
+);
+```
+
+A holiday that comes back every year, for [`HolidayRules`](#holidayrules). New in 0.5.
+
+| Property | Type | Description |
+|---|---|---|
+| `month`, `day` | `number` | A month from 1 to 12 and a day it has. 29 February is a holiday in leap years only. `"weekdayBefore"` and `"weekdayAfter"` never give that day itself. |
+| `n` | `number` | Which `weekday` of the month, from 1 to 5. A month without a fifth one has no holiday. |
+| `weekday` | [`Weekday`](#weekday) | The day of the week. |
+| `offset` | `number` | Days after Easter Sunday, or before it if negative, from -100 to 100. Good Friday is -2. |
+| `firstYear`, `lastYear` | `number` | The first and last years that have the holiday. |
+
+## `HolidayRules`
+
+```ts
+new HolidayRules(options: {
+  holidays: readonly RecurringHoliday[];
+  observed?: "none" | "nearest" | "next" | "previous";
+  weekend?: readonly Weekday[];
+})
+```
+
+A set of recurring holidays, and where those on a weekend are observed. The types `HolidayRulesOptions` and `Observed` name its parameter and the policies. Like a `Schedule`, it has a [`free`](#schedulefree) method. New in 0.5. [Holiday calendars](/docs/guides/holiday-calendars/#holidays-that-come-back-every-year) explains the policies.
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `holidays` | `readonly RecurringHoliday[]` | Required | The holidays, in any order. |
+| `observed` | `Observed` | `"none"` | Where a holiday on the weekend is observed: on its own date (`"none"`), on the closest free day, or the later one if two are equally close (`"nearest"`), or on the next or previous free day (`"next"`, `"previous"`). A day is free if it is neither on the weekend nor already a holiday. |
+| `weekend` | `readonly Weekday[]` | `["sat", "sun"]` | The days of the weekend. |
+
+| Throws | When |
+|---|---|
+| `TypeError` | `options` or a holiday has the wrong shape. The message names the holiday, such as `holidays[1]`. |
+| `RangeError` | No year has a month, day, `n` or `offset`, a year is outside -9999 to 9999, a weekday or `observed` is unknown, or `weekend` is all seven days. |
+
+## `HolidayRules.expand`
+
+```ts
+expand(years: number | readonly number[]): HolidaysRule
+```
+
+Returns a rule with the dates that, once observed, fall in `years`, in order. A holiday observed across New Year is included in the year it is observed in. Each date extends the search bound by seven days, so expand only the years your instants fall in. New in 0.5.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `years` | `number` or `readonly number[]` | One year or several. |
+
+Returns a [`HolidaysRule`](#holidaysrule) in the schedule's time zone. For another zone, spread it: `{ ...rules.expand(2026), timeZone: "Asia/Kolkata" }`.
+
+| Throws | When |
+|---|---|
+| `TypeError` | A year is not a number. |
+| `RangeError` | A year is not a whole number from -9999 to 9999. |
+
+In JavaScript:
+
+```js
+import { HolidayRules } from "workclock";
+
+const christmas = new HolidayRules({
+  holidays: [
+    { type: "fixed", month: 12, day: 25 },
+    { type: "fixed", month: 12, day: 26 },
+  ],
+  observed: "next",
+});
+christmas.expand(2021); // { type: "holidays", dates: ["2021-12-27", "2021-12-28"] }
 ```
 
 ## `SpecialDayRule`

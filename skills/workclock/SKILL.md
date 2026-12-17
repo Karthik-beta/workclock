@@ -31,6 +31,9 @@ Requires CPython 3.11+, Node.js 22+ or Rust 1.85+. On Windows, Python's
 - `WorkDay` defaults to Monday to Friday. A shift whose end is before its start,
   such as 22:00–06:00, is an overnight shift that belongs to the day it starts.
 - `between(a, b)` is signed: negative when `b` is before `a`.
+- From 0.5, `HolidayRules` makes `Holidays` from yearly rules (a fixed date, the
+  nth or last weekday of a month, days from Easter), with weekend holidays
+  observed on the nearest, next or previous free day.
 - A `SpecialDay` replaces the `WorkDay` hours on its dates; breaks and holidays
   still apply.
 

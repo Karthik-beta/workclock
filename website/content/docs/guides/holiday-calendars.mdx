@@ -1,9 +1,9 @@
 ---
 title: Holiday calendars
-description: Fill a Holidays rule from python-holidays in Python, date-holidays in JavaScript or your own list in Rust, and keep the search bound in mind.
+description: Fill a Holidays rule from python-holidays in Python, date-holidays in JavaScript or your own list in Rust, or describe holidays that come back every year.
 ---
 
-workclock ships no holiday data: keeping every country's holidays correct, year after year, is a project of its own. A `Holidays` rule takes plain dates instead, so any source works. This guide fills one from a maintained holiday library in Python and JavaScript, and from your own list in Rust.
+workclock ships no holiday data: keeping every country's holidays correct, year after year, is a project of its own. A `Holidays` rule takes plain dates instead, so any source works. This guide fills one from a maintained holiday library in Python and JavaScript, and from your own list in Rust. It also covers [holidays that come back every year](#holidays-that-come-back-every-year), which need no library.
 
 ## What to load
 
@@ -115,6 +115,142 @@ support.add("2026-12-24T16:30:00Z", 8 * 3_600_000); // Date 2026-12-30T09:30:00.
 
 </Tab>
 </Tabs>
+
+## Holidays that come back every year
+
+From 0.5, `HolidayRules` describes holidays once, for every year, and `expand` turns them into a `Holidays` rule for the years you need. Use it for a company calendar, or for a country whose rules you know; the libraries above also know the exceptions, such as the extra bank holiday for the coronation in May 2023.
+
+The bank holidays of England and Wales follow eight rules, with weekend holidays moved to the next free day:
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{time, Weekday::Monday};
+use jiff::{SignedDuration, ZonedDateTime};
+use workclock::{HolidayRules, Observed, RecurringHoliday, Schedule, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let england = HolidayRules::new([
+        RecurringHoliday::fixed(1, 1)?,
+        RecurringHoliday::easter(-2)?, // Good Friday
+        RecurringHoliday::easter(1)?,  // Easter Monday
+        RecurringHoliday::nth_weekday(5, 1, Monday)?,
+        RecurringHoliday::last_weekday(5, Monday)?,
+        RecurringHoliday::last_weekday(8, Monday)?,
+        RecurringHoliday::fixed(12, 25)?,
+        RecurringHoliday::fixed(12, 26)?,
+    ])
+    .observed(Observed::Next);
+
+    let support = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI))
+        .rule(england.expand(2026..=2030))
+        .build()?;
+
+    let opened: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
+    let due = support.add(&opened, SignedDuration::from_hours(8))?;
+    assert_eq!(due.to_string(), "2026-12-29T16:30:00Z");
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import HolidayRules, RecurringHoliday, Schedule, WorkDay
+
+MONDAY = 0
+england = HolidayRules(
+    [
+        RecurringHoliday.fixed(1, 1),
+        RecurringHoliday.easter(-2),  # Good Friday
+        RecurringHoliday.easter(1),  # Easter Monday
+        RecurringHoliday.nth_weekday(5, 1, MONDAY),
+        RecurringHoliday.last_weekday(5, MONDAY),
+        RecurringHoliday.last_weekday(8, MONDAY),
+        RecurringHoliday.fixed(12, 25),
+        RecurringHoliday.fixed(12, 26),
+    ],
+    observed="next",
+)
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [WorkDay(time(9), time(17)), england.expand(range(2026, 2031))],
+    time_zone=london,
+)
+
+opened = datetime(2026, 12, 24, 16, 30, tzinfo=london)
+support.add(opened, hours=8)  # 2026-12-29 16:30, London time
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { HolidayRules, Schedule } from "workclock";
+
+const england = new HolidayRules({
+  holidays: [
+    { type: "fixed", month: 1, day: 1 },
+    { type: "easter", offset: -2 }, // Good Friday
+    { type: "easter", offset: 1 }, // Easter Monday
+    { type: "nthWeekday", month: 5, n: 1, weekday: "mon" },
+    { type: "lastWeekday", month: 5, weekday: "mon" },
+    { type: "lastWeekday", month: 8, weekday: "mon" },
+    { type: "fixed", month: 12, day: 25 },
+    { type: "fixed", month: 12, day: 26 },
+  ],
+  observed: "next",
+});
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    england.expand([2026, 2027, 2028, 2029, 2030]),
+  ],
+});
+
+support.add("2026-12-24T16:30:00Z", 8 * 3_600_000); // Date 2026-12-29T16:30:00.000Z
+```
+
+</Tab>
+</Tabs>
+
+This desk has no lunch break, so its ticket is due at 16:30 on Tuesday 29 December.
+
+| Holiday | Rust and Python | JavaScript `type` |
+|---|---|---|
+| A month and day | `fixed(12, 25)` | `"fixed"` |
+| The 1st to 5th weekday of a month | `nth_weekday(11, 4, …)` | `"nthWeekday"` |
+| The last weekday of a month | `last_weekday(5, …)` | `"lastWeekday"` |
+| The closest weekday before or after a date, never that date itself | `weekday_before(5, 25, …)`, `weekday_after(6, 19, …)` | `"weekdayBefore"`, `"weekdayAfter"` |
+| Days from Western or Orthodox Easter Sunday, up to 100 either way | `easter(-2)`, `orthodox_easter(1)` | `"easter"`, `"orthodoxEaster"` |
+
+Each can have a first and a last year, such as 2021 for Juneteenth in the United States.
+
+### Observed days
+
+The observed policy covers the whole set. It decides where a holiday on a Saturday or Sunday goes; set another weekend if yours differs. In 2021 Christmas Day was a Saturday and Boxing Day a Sunday:
+
+| Observed | 25 and 26 December 2021 |
+|---|---|
+| None, the default | Saturday 25 and Sunday 26 |
+| Nearest | Friday 24 and Monday 27 |
+| Next | Monday 27 and Tuesday 28 |
+| Previous | Thursday 23 and Friday 24 |
+
+- A holiday only moves to a day that is neither on the weekend nor already a holiday, and its own date is then a normal day. If your business works on Saturdays, leave Saturday out of the weekend.
+- A holiday can move into another year. With the nearest policy, 1 January 2022, a Saturday, is observed on 31 December 2021, so it is part of 2021.
+
+[DESIGN.md: Recurring holidays](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#recurring-holidays) has the exact rules and 29 examples, which include the US federal holidays from 2021 to 2030 and those of England and Wales from 2024 to 2029.
 
 ## Regional and company days
 

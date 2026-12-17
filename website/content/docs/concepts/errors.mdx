@@ -24,6 +24,8 @@ workclock reports a failure as one of three errors: no working time, out of rang
 - **Out of range.** A result outside the supported range, `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00Z`, is an error (E5). Python and JavaScript also raise it for an input instant outside that range, and Python for a result outside `datetime`'s years 1 to 9999 or an amount that does not fit in 64-bit microseconds.
 - **Unknown zone.** A time zone name that is not in the IANA database is an error when the schedule is built (E6).
 
+From 0.5, a recurring holiday that no year can have, such as 30 February, is `workclock::Error::InvalidHolidayRule` in Rust. Python raises a plain `ValueError` and JavaScript a `RangeError`, as they do for other malformed input.
+
 Searching past the last holiday or special date is not an error: both are finite sets. After the last holiday there is no more time off, and after the last special date the schedule repeats weekly.
 
 ### Why the search bound rarely trips
