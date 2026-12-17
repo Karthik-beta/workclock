@@ -36,6 +36,10 @@ suites all run it, so the bindings cannot disagree on these cases.
   - `business_date_of` with an instant `t` and an optional `cutoff`
     (`HH:MM`); `expect.date` is the result.
   - `build`, which only constructs the schedule.
+- `combined_schedules` maps a name to `[left, operator, right]`, where `left` and
+  `right` name a schedule or another combined schedule, and `operator` is
+  `intersect`, `union` or `minus`. `combinations` is a list of cases like
+  `cases` for them.
 - Each entry of `expansions` has an `id` matching DESIGN.md and a set of
   recurring `holidays`, expanded over `years`, which is `[first, last]`.
   - `observed` is `none` (the default), `nearest`, `next` or `previous`, and

@@ -23,6 +23,8 @@ lie inside a range.
 From 0.5.0 it also answers when working time next starts or ends, and when it
 last did ([ADR 0023](docs/adr/0023-status-and-next-change.md)), and takes
 holidays that come back every year ([Recurring holidays](#recurring-holidays)).
+Two schedules can be combined into one, such as the hours that two offices
+share ([Combined schedules](#combined-schedules)).
 
 From 0.4.0 it also counts and adds business days, the dates that have
 working time of their own ([Business days](#business-days),
@@ -721,6 +723,73 @@ the other batch methods do: `is_business_day_many`, `business_days_many` and
 `addBusinessDaysMany`). Python takes lists of `date` or NumPy
 `datetime64[D]` arrays and returns lists or NumPy arrays to match; `n` is a
 scalar or an array.
+
+## Combined schedules
+
+Two schedules combine into one whose working time is a set operation on theirs
+([ADR 0022](docs/adr/0022-combined-schedules.md)). For schedules with working
+time `A` and `B`:
+
+- The **intersection** is the time that both work, `A ∩ B`.
+- The **union** is the time that at least one works, `A ∪ B`.
+- The **difference** is the time of the first outside the second, `A − B`.
+
+Rules:
+
+- `A` and `B` are sets of instants, not clock readings. Each schedule keeps its
+  own time zones, and the result is right across DST changes (X1, X2).
+- The result has every operation on instants: `between`, `add`, `sub`,
+  `next_period`, `previous_period`, `is_working`, `status`, `next_change`,
+  `previous_change` and `periods`, with the definitions above and `W` the
+  combined set. Periods are maximal in the combined set (X6).
+- It has no operation on dates (`hours_on`, `is_business_day`,
+  `business_days`, `add_business_days` and `business_date_of`), because no
+  single schedule's shifts decide its dates.
+- It can be combined again, with a schedule or another combination (X11, X12).
+- An empty result is not an error when the schedules are combined. `between`
+  is then zero, `periods` is empty, and a search fails as it does for any
+  schedule (X13–X17).
+- The search bound, which also caps a period's length (X23), is 366 days plus
+  seven per holiday date and per distinct special date of every schedule in
+  the combination, counted again for each time a schedule appears. The dates
+  of each schedule can hide different weeks, so they add up (X20).
+- That bound ends every search, also when the schedules overlap rarely, as
+  across two DST changes (X18, X19). Time they share only once, on a special
+  day, is found within the bound and not beyond it (X21, X22).
+
+Rust has the methods `intersect`, `union` and `minus`, which return a
+`CombinedSchedule`. Python has the operators `&`, `|` and `-`, and JavaScript
+the methods `intersect`, `union` and `minus`.
+
+Below, "London" and "New York" are 9–17 Mon–Fri in `Europe/London` and
+`America/New_York`. Other schedules and all results are in UTC.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| X1 | London ∩ New York | `periods(Mon 00:00, Tue 00:00)` | Mon 14:00–17:00 |
+| X2 | same | `between(Mon 2026-03-09 00:00, Tue 2026-03-10 00:00)` | 4h (only New York has changed its clocks) |
+| X3 | same | `add(Fri 2026-01-09 16:00, 2h)` | Mon 2026-01-12 15:00 |
+| X4 | same | `sub(Mon 2026-01-12 14:30, 1h)` | Fri 2026-01-09 16:30 |
+| X5 | London ∪ New York | `periods(Mon 00:00, Wed 00:00)` | Mon 09:00–22:00, Tue 09:00–22:00 |
+| X6 | 9–17 Mon–Fri ∪ 17–21 Mon–Fri | `next_period(Mon 10:00)` | Mon 10:00–21:00 |
+| X7 | same | `next_change(Mon 10:00)` | Mon 21:00 |
+| X8 | 00–00 Mon–Sun − 12–14 Wed | `status(Wed 2026-01-07 12:30)` | closed, opens Wed 2026-01-07 14:00 |
+| X9 | same | `previous_period(Wed 2026-01-07 13:00)` | Wed 2025-12-31 14:00–Wed 2026-01-07 12:00 |
+| X10 | same | `previous_change(Fri 2026-01-09 00:00)` | Wed 2026-01-07 14:00 |
+| X11 | (London ∪ New York) − 12–14 Wed | `periods(Wed 2026-01-07 00:00, Thu 2026-01-08 00:00)` | Wed 09:00–12:00, Wed 14:00–22:00 |
+| X12 | London − (London ∩ New York) | `periods(Mon 00:00, Tue 00:00)` | Mon 09:00–14:00 |
+| X13 | 12–14 Wed − 00–00 Mon–Sun | `between(Mon 00:00, Tue 2027-01-05 00:00)` | 0 |
+| X14 | same | `add(Mon 00:00, 1h)` | no-working-time error |
+| X15 | same | `add(Mon 00:00, 0)` | Mon 00:00 |
+| X16 | same | `status(Wed 2026-01-07 12:30)` | closed, no next change |
+| X17 | same | `periods(Mon 00:00, Tue 2027-01-05 00:00)` | none |
+| X18 | 13–14 Mon–Fri London ∩ 9–10 Mon–Fri New York | `next_period(Mon 2026-11-02 00:00)` | Mon 2027-03-15 13:00–14:00 |
+| X19 | same | `previous_period(Mon 2027-03-01 00:00)` | Fri 2026-10-30 13:00–14:00 |
+| X20 | E7's schedule ∩ 9–17 Mondays only, holidays every Monday from 2027-03-22 to 2028-05-22 (62 dates) | `add(Tue 2026-01-06 00:00, 1h)` | Mon 2028-05-29 10:00 |
+| X21 | 9–17 Mon–Fri ∩ 9–17 Sat–Sun with special day 9–17 on Mon 2030-01-07 | `next_period(Mon 00:00)` | no-working-time error |
+| X22 | same | `next_period(Fri 2029-06-01 00:00)` | Mon 2030-01-07 09:00–17:00 |
+| X23 | 00–00 Mon–Sun ∪ 9–17 Mon–Fri | `next_period(Mon 10:00)` | Mon 10:00–Wed 2027-01-06 10:00 (366 days) |
+| X24 | same | `next_change(Mon 10:00)` | none |
 
 ## Time zones and DST
 

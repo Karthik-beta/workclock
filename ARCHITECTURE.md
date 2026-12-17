@@ -24,6 +24,9 @@ python/workclock (PyPI)      js (npm: Node, web and bundler builds)
   arithmetic.
 - **Queries** (`between`, `add`, `is_working`, `status`, `periods` and the
   business-day functions) are interval arithmetic over those blocks (`engine.rs`).
+- **Combinations.** `intersect`, `union` and `minus` give a `CombinedSchedule`,
+  which combines the blocks of its schedules. The searches over instants are
+  written once, over any source of blocks (`search.rs`).
 - **Bounds.** Every search stops after 366 days plus seven per holiday and
   special date, returning an error, or no change from `next_change`,
   instead of looping. The crate forbids `unsafe` code and documents that no
