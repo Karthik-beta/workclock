@@ -2,6 +2,7 @@
   "pages": [
     "schedules",
     "rules",
+    "combined-schedules",
     "adding-time",
     "measuring-time",
     "periods",

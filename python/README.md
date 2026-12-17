@@ -76,6 +76,9 @@ matching built-in exception.
 `HolidayRules` makes `Holidays` from holidays that come back every year, such as
 Good Friday or the last Monday of May.
 
+`a & b`, `a | b` and `a - b` combine two schedules: the hours both share, the
+hours of either, or the hours of `a` outside `b`. Each keeps its own time zone.
+
 ### Special days
 
 A `SpecialDay` gives chosen dates other working hours, and replaces the

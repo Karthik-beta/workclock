@@ -412,6 +412,39 @@ class Status:
 
 The attribute that does not apply is `None`. Both are `None` if the status does not change within the search bound. A `Status` is always truthy, so test `is_open`, not the object.
 
+## `CombinedSchedule`
+
+```python
+Schedule.__and__(other: Schedule | CombinedSchedule) -> CombinedSchedule  # a & b
+Schedule.__or__(other: Schedule | CombinedSchedule) -> CombinedSchedule  # a | b
+Schedule.__sub__(other: Schedule | CombinedSchedule) -> CombinedSchedule  # a - b
+```
+
+`workclock.CombinedSchedule` is two schedules combined: `a & b` is the working time that both share, `a | b` that of either, and `a - b` that of `a` outside `b`. The operators make it; calling the class raises `TypeError`. [Combined schedules](/docs/concepts/combined-schedules/) explains how they combine. New in 0.5.
+
+It has the operators above and these methods, which take the same arguments and raise the same errors as those of `Schedule` below: `add`, `sub`, `between`, `next_period`, `previous_period`, `is_working`, `status`, `next_change`, `previous_change`, `periods`, `iter_periods`, `between_many`, `add_many`, `sub_many`, `status_many`, `next_change_many` and `previous_change_many`. It has no methods that take dates.
+
+A search gives up after 366 days, plus seven days per holiday date and per distinct special date of every schedule in the combination. A combination can have no working time: `between` then returns zero, and `add` raises `NoWorkingTimeError`. A `CombinedSchedule` pickles and deep-copies as the schedules it was made from.
+
+| Raises | When |
+|---|---|
+| `TypeError` | The other operand is not a `Schedule` or a `CombinedSchedule`. |
+
+In Python:
+
+```python
+from datetime import datetime, time, timezone
+
+from workclock import Schedule, WorkDay
+
+service = Schedule([WorkDay(time(0), time(0), days=range(7))])
+maintenance = Schedule([WorkDay(time(12), time(14), days=[2])])  # Wednesdays
+available = service - maintenance
+
+wednesday = datetime(2026, 1, 7, tzinfo=timezone.utc)
+available.between(wednesday, wednesday.replace(day=8))  # 22:00:00
+```
+
 ## `Schedule.add`
 
 ```python

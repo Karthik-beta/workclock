@@ -63,6 +63,10 @@ its own `timeZone`. `HolidayRules` makes a `"holidays"` rule from holidays that
 come back every year. A `"specialday"` replaces the workday hours that start on
 its `dates`; breaks and holidays still apply.
 
+`a.intersect(b)`, `a.union(b)` and `a.minus(b)` combine two schedules: the hours
+both share, the hours of either, or the hours of `a` outside `b`. Each keeps its
+own time zone.
+
 ## Instants and durations
 
 - Instants are `Date`s or ISO 8601 strings with a UTC offset, such as
