@@ -63,6 +63,7 @@ support.add(opened, hours=8)  # 2026-12-30 09:30, London time
 support.between(opened, datetime(2026, 12, 29, 11, tzinfo=london))  # 2:30:00
 support.next_period(opened)  # (16:30, 17:00) on 24 December
 support.is_working(opened)  # True
+support.status(opened).closes_at  # 2026-12-24 17:00, London time
 support.periods(opened, datetime(2026, 12, 30, tzinfo=london))
 # [(16:30, 17:00) on 24 December, (09:00, 12:00) and (13:00, 17:00) on 29 December]
 ```
@@ -120,8 +121,9 @@ office.hours_on(date(2026, 12, 24))  # [(09:00, 17:00) on 24 December, UTC]
 
 `between_many`, `add_many` and `sub_many` take lists of datetimes, or NumPy
 `datetime64` and `timedelta64` arrays, and process them in one call.
-`is_business_day_many`, `business_days_many` and `add_business_days_many`
-do the same for lists of dates or `datetime64[D]` arrays:
+`status_many`, `next_change_many` and `previous_change_many` take the same
+instants. `is_business_day_many`, `business_days_many` and
+`add_business_days_many` do the same for lists of dates or `datetime64[D]` arrays:
 
 ```python
 from datetime import datetime, time, timedelta, timezone

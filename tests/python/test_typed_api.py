@@ -23,6 +23,7 @@ from workclock import (
     Rule,
     Schedule,
     SpecialDay,
+    Status,
     UnknownZoneError,
     WorkDay,
 )
@@ -555,6 +556,35 @@ def test_is_working(office: Schedule, nights: Schedule) -> None:
     assert office.is_working(kolkata)  # 09:00 UTC
     with pytest.raises(ValueError, match="naive"):
         office.is_working(datetime(2026, 1, 5, 10))
+
+
+def test_status_and_changes(office: Schedule, nights: Schedule) -> None:
+    assert office.status(utc(5, 10)) == Status(True, closes_at=utc(5, 12))
+    assert office.status(utc(5, 12)) == Status(False, opens_at=utc(5, 13))
+    assert nights.next_change(utc(6, 2)) == utc(6, 6)
+    assert nights.previous_change(utc(6, 2)) == utc(5, 22)
+    london = datetime(2026, 1, 5, 10, tzinfo=ZoneInfo("Europe/London"))
+    results = (
+        office.status(london).closes_at,
+        office.next_change(london),
+        office.previous_change(london),
+    )
+    assert all(t is not None and t.tzinfo is london.tzinfo for t in results)
+    with pytest.raises(ValueError, match="naive"):
+        office.status(datetime(2026, 1, 5, 10))
+
+
+def test_a_status_that_never_changes() -> None:
+    always = Schedule([WorkDay(time(0), time(0), days=range(7))])
+    assert always.status(utc(5, 0)) == Status(True)
+    assert always.next_change(utc(5, 0)) is None
+    assert always.previous_change(utc(5, 0)) is None
+
+
+def test_a_change_outside_datetime_is_an_error(nights: Schedule) -> None:
+    # 0001-01-01 is a Monday, so Friday's shift ended in the year before.
+    with pytest.raises(OutOfRangeError, match="outside datetime's range"):
+        nights.previous_change(datetime(1, 1, 1, tzinfo=UTC))
 
 
 def test_periods_in_a_range(office: Schedule, nights: Schedule) -> None:

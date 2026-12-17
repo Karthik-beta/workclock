@@ -18,7 +18,7 @@ from hypothesis import strategies as st
 from support.fixture import HolidaySpec, RuleSpec, ScheduleSpec, SpecialDaySpec
 from support.strategies import DAYS
 from support.typed import build
-from workclock import NoWorkingTimeError, OutOfRangeError, Schedule
+from workclock import NoWorkingTimeError, OutOfRangeError, Schedule, Status
 
 # Besides zones with ordinary DST: a half-hour change (Lord Howe), an offset
 # with seconds until 1937 (Amsterdam) and a skipped date (Apia).
@@ -173,6 +173,25 @@ def test_next_and_previous_period_agree_with_periods(case: Case) -> None:
     assert (start, min(end, c)) == found[0]
     start, end = utc(schedule.previous_period(c))
     assert (max(start, a), end) == found[-1]
+
+
+@given(case=cases())
+def test_changes_are_the_edges_of_periods(case: Case) -> None:
+    schedule = engine(case.spec)
+    if schedule is None:
+        return
+    a, b, c = case.a, case.b, case.c
+    # Periods are clipped to the range, so its own ends are not edges.
+    edges = [x for p in schedule.periods(a, c) for x in p if a < x < c]
+    following = next((x for x in edges if x > b), None)
+    preceding = next((x for x in reversed(edges) if x <= b), None)
+    change, last = schedule.next_change(b), schedule.previous_change(b)
+    assert (change if change is not None and change < c else None) == following
+    assert (last if last is not None and last > a else None) == preceding
+    is_open = schedule.is_working(b)
+    assert schedule.status(b) == Status(
+        is_open, change if is_open else None, None if is_open else change
+    )
 
 
 @given(case=cases(), zone=zones)

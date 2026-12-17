@@ -16,6 +16,7 @@ from workclock._schedule import (
     Rule,
     Schedule,
     SpecialDay,
+    Status,
     WorkDay,
 )
 from workclock._workclock import __version__
@@ -29,6 +30,7 @@ __all__ = [
     "Rule",
     "Schedule",
     "SpecialDay",
+    "Status",
     "UnknownZoneError",
     "WorkDay",
     "WorkclockError",

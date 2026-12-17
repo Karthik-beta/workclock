@@ -12,12 +12,15 @@ from support.fixture import (
     BusinessDateOf,
     BusinessDays,
     Case,
+    GetStatus,
     HoursOn,
     IsBusinessDay,
     IsWorking,
+    NextChange,
     NextPeriod,
     Op,
     Periods,
+    PreviousChange,
     PreviousPeriod,
     RuleSpec,
     ScheduleSpec,
@@ -28,14 +31,15 @@ from support.fixture import (
 from support.oracle import Oracle, OracleError
 
 FIXTURE = load()
-# E4 walks ten years minute by minute, and P19-P21 a year of working time.
-SLOW = {"E4", "P19", "P20", "P21"}
+# E4 walks ten years minute by minute, and the others a year of working time.
+SLOW = {"E4", "P19", "P20", "P21", *(f"ST{i}" for i in range(20, 26))}
 
 Outcome = (
     timedelta
     | datetime
     | tuple[datetime, datetime]
     | bool
+    | tuple[bool, datetime | None]
     | list[tuple[datetime, datetime]]
     | int
     | date
@@ -59,6 +63,12 @@ def run(spec: ScheduleSpec, op: Op) -> Outcome:
             return oracle.previous_period(op.t)
         if isinstance(op, IsWorking):
             return oracle.is_working(op.t)
+        if isinstance(op, GetStatus):
+            return oracle.is_working(op.t), oracle.next_change(op.t)
+        if isinstance(op, NextChange):
+            return oracle.next_change(op.t)
+        if isinstance(op, PreviousChange):
+            return oracle.previous_change(op.t)
         if isinstance(op, Periods):
             return oracle.periods(op.a, op.b)
         if isinstance(op, HoursOn):

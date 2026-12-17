@@ -128,6 +128,16 @@ def test_is_working_matches_oracle(spec: ScheduleSpec, t: datetime) -> None:
     assert schedule.is_working(t) == oracle.is_working(t)
 
 
+@given(spec=schedules, t=moments)
+def test_changes_match_oracle(spec: ScheduleSpec, t: datetime) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, oracle = pair
+    assert schedule.next_change(t) == oracle.next_change(t)
+    assert schedule.previous_change(t) == oracle.previous_change(t)
+
+
 @given(spec=schedules, a=moments, length=durations(72))
 def test_periods_match_oracle(
     spec: ScheduleSpec, a: datetime, length: timedelta

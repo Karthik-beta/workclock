@@ -168,6 +168,24 @@ class Oracle:
             start -= MINUTE
         return start, end
 
+    def next_change(self, t: datetime) -> datetime | None:
+        """The first minute after ``t`` whose status differs from the one before."""
+        x = t = t.astimezone(UTC)
+        while x - t < self.search_limit and x + MINUTE <= LAST:
+            if self.is_working(x + MINUTE) != self.is_working(x):
+                return x + MINUTE
+            x += MINUTE
+        return None
+
+    def previous_change(self, t: datetime) -> datetime | None:
+        """The last minute up to ``t`` whose status differs from the one before."""
+        x = t = t.astimezone(UTC)
+        while t - x <= self.search_limit and x - MINUTE >= FIRST:
+            if self.is_working(x - MINUTE) != self.is_working(x):
+                return x
+            x -= MINUTE
+        return None
+
     def periods(self, a: datetime, b: datetime) -> list[Block]:
         """The maximal runs of working minutes inside ``[a, b)``."""
         periods: list[Block] = []
