@@ -57,9 +57,11 @@ before an instant, and `periods` lists the periods in a range. `isWorking`
 tells whether an instant is working time, and `status` also says when that next
 changes; `nextChange` and `previousChange` return just the next or last change.
 
-Rules are `"workday"`, `"break"`, `"holidays"` or `"specialday"`; times are `HH:MM[:SS[.fff]]`, `days` defaults to Monday to
-Friday, and each rule can set its own `timeZone`. A `"specialday"` replaces the
-workday hours that start on its `dates`; breaks and holidays still apply.
+Rules are `"workday"`, `"break"`, `"holidays"` or `"specialday"`; times are
+`HH:MM[:SS[.fff]]`, `days` defaults to Monday to Friday, and each rule can set
+its own `timeZone`. `HolidayRules` makes a `"holidays"` rule from holidays that
+come back every year. A `"specialday"` replaces the workday hours that start on
+its `dates`; breaks and holidays still apply.
 
 ## Instants and durations
 

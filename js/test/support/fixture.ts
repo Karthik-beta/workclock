@@ -5,7 +5,7 @@
 
 import { readFileSync } from "node:fs";
 
-import type { Rule, ScheduleOptions, Weekday } from "../../node.js";
+import type { HolidayRulesOptions, RecurringHoliday, Rule, ScheduleOptions, Weekday } from "../../node.js";
 
 export type ErrorKind = "no_working_time" | "out_of_range" | "unknown_zone";
 
@@ -66,7 +66,18 @@ export type Expect =
 
 export type Case = Op & { id: string; schedule: string; expect: Expect };
 
+/** A set of recurring holidays, its `[first, last]` years and its dates. */
+export interface Expansion {
+  id: string;
+  holidays: ({ type: string } & Record<string, unknown>)[];
+  observed?: HolidayRulesOptions["observed"];
+  weekend?: Weekday[];
+  years: [number, number];
+  expect: { dates: string[] } | { error: "invalid_holiday_rule" };
+}
+
 export interface Fixture {
+  expansions: Expansion[];
   schedules: Record<string, ScheduleSpec>;
   cases: Case[];
 }
@@ -118,5 +129,23 @@ export function scheduleOptions(spec: ScheduleSpec): ScheduleOptions {
         }),
       ),
     ],
+  };
+}
+
+const camelCase = (name: string) => name.replace(/_(.)/g, (_, letter: string) => letter.toUpperCase());
+
+export function holidayRulesOptions(spec: Expansion): HolidayRulesOptions {
+  return {
+    holidays: spec.holidays.map(
+      (holiday) =>
+        Object.fromEntries(
+          Object.entries(holiday).map(([key, value]) => [
+            camelCase(key),
+            key === "type" ? camelCase(holiday.type) : value,
+          ]),
+        ) as unknown as RecurringHoliday,
+    ),
+    ...(spec.observed === undefined ? {} : { observed: spec.observed }),
+    ...(spec.weekend === undefined ? {} : { weekend: spec.weekend }),
   };
 }
