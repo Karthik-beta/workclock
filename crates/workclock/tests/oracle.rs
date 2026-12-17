@@ -82,7 +82,7 @@ fn fixture_covers_every_engine_example_in_design() {
         .expect("DESIGN.md is readable");
     let text = std::fs::read_to_string(fixture::PATH).expect("fixture file is readable");
     let fixture: serde_json::Value = serde_json::from_str(&text).expect("fixture file is valid");
-    let covered: Vec<&str> = ["cases", "expansions"]
+    let covered: Vec<&str> = ["cases", "combinations", "expansions"]
         .iter()
         .flat_map(|list| fixture[list].as_array().expect("a list of examples"))
         .map(|example| example["id"].as_str().expect("an ID"))

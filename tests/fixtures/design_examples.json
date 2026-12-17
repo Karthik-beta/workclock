@@ -44,7 +44,14 @@
     "day_and_long_night": {"zone": "UTC", "workdays": [{"start": "09:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}, {"start": "22:00", "end": "10:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]},
     "lunch_special_noon_wed": {"zone": "UTC", "workdays": [{"start": "09:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}], "breaks": [{"start": "12:00", "end": "13:00", "days": ["mon", "tue", "wed", "thu", "fri"]}], "specialdays": [{"start": "12:00", "end": "13:00", "dates": ["2026-01-07"]}]},
     "kolkata_rule_utc": {"zone": "UTC", "workdays": [{"start": "09:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"], "zone": "Asia/Kolkata"}]},
-    "ny_office": {"zone": "America/New_York", "workdays": [{"start": "09:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]}
+    "ny_office": {"zone": "America/New_York", "workdays": [{"start": "09:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]},
+    "london_office": {"zone": "Europe/London", "workdays": [{"start": "09:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]},
+    "maintenance": {"zone": "UTC", "workdays": [{"start": "12:00", "end": "14:00", "days": ["wed"]}]},
+    "evening_mf": {"zone": "UTC", "workdays": [{"start": "17:00", "end": "21:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]},
+    "london_13_14": {"zone": "Europe/London", "workdays": [{"start": "13:00", "end": "14:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]},
+    "ny_9_10": {"zone": "America/New_York", "workdays": [{"start": "09:00", "end": "10:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]},
+    "mondays_hol_later": {"zone": "UTC", "workdays": [{"start": "09:00", "end": "17:00", "days": ["mon"]}], "holidays": [{"dates": ["2027-03-22", "2027-03-29", "2027-04-05", "2027-04-12", "2027-04-19", "2027-04-26", "2027-05-03", "2027-05-10", "2027-05-17", "2027-05-24", "2027-05-31", "2027-06-07", "2027-06-14", "2027-06-21", "2027-06-28", "2027-07-05", "2027-07-12", "2027-07-19", "2027-07-26", "2027-08-02", "2027-08-09", "2027-08-16", "2027-08-23", "2027-08-30", "2027-09-06", "2027-09-13", "2027-09-20", "2027-09-27", "2027-10-04", "2027-10-11", "2027-10-18", "2027-10-25", "2027-11-01", "2027-11-08", "2027-11-15", "2027-11-22", "2027-11-29", "2027-12-06", "2027-12-13", "2027-12-20", "2027-12-27", "2028-01-03", "2028-01-10", "2028-01-17", "2028-01-24", "2028-01-31", "2028-02-07", "2028-02-14", "2028-02-21", "2028-02-28", "2028-03-06", "2028-03-13", "2028-03-20", "2028-03-27", "2028-04-03", "2028-04-10", "2028-04-17", "2028-04-24", "2028-05-01", "2028-05-08", "2028-05-15", "2028-05-22"]}]},
+    "weekend_special_2030": {"zone": "UTC", "workdays": [{"start": "09:00", "end": "17:00", "days": ["sat", "sun"]}], "specialdays": [{"start": "09:00", "end": "17:00", "dates": ["2030-01-07"]}]}
   },
   "cases": [
     {"id": "O1", "schedule": "night_mf", "op": "between", "a": "2026-01-05T22:00:00Z", "b": "2026-01-06T06:00:00Z", "expect": {"seconds": 28800}},
@@ -278,5 +285,44 @@
     {"id": "RH27", "holidays": [{"type": "nth_weekday", "month": 5, "n": 6, "weekday": "mon"}], "years": [2026, 2026], "expect": {"error": "invalid_holiday_rule"}},
     {"id": "RH28", "holidays": [{"type": "easter", "offset": 101}], "years": [2026, 2026], "expect": {"error": "invalid_holiday_rule"}},
     {"id": "RH29", "holidays": [{"type": "fixed", "month": 1, "day": 1}], "weekend": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "years": [2026, 2026], "expect": {"error": "invalid_holiday_rule"}}
+  ],
+  "combined_schedules": {
+    "offices_shared": ["london_office", "intersect", "ny_office"],
+    "offices_either": ["london_office", "union", "ny_office"],
+    "available": ["allday_all", "minus", "maintenance"],
+    "nothing": ["maintenance", "minus", "allday_all"],
+    "yearly": ["london_13_14", "intersect", "ny_9_10"],
+    "either_available": ["offices_either", "minus", "maintenance"],
+    "london_only": ["london_office", "minus", "offices_shared"],
+    "long_day": ["mf_9_17", "union", "evening_mf"],
+    "both_mondays": ["mondays_hol", "intersect", "mondays_hol_later"],
+    "far_apart": ["mf_9_17", "intersect", "weekend_special_2030"],
+    "always": ["allday_all", "union", "mf_9_17"]
+  },
+  "combinations": [
+    {"id": "X1", "schedule": "offices_shared", "op": "periods", "a": "2026-01-05T00:00:00Z", "b": "2026-01-06T00:00:00Z", "expect": {"periods": [["2026-01-05T14:00:00Z", "2026-01-05T17:00:00Z"]]}},
+    {"id": "X2", "schedule": "offices_shared", "op": "between", "a": "2026-03-09T00:00:00Z", "b": "2026-03-10T00:00:00Z", "expect": {"seconds": 14400}},
+    {"id": "X3", "schedule": "offices_shared", "op": "add", "t": "2026-01-09T16:00:00Z", "seconds": 7200, "expect": {"instant": "2026-01-12T15:00:00Z"}},
+    {"id": "X4", "schedule": "offices_shared", "op": "sub", "t": "2026-01-12T14:30:00Z", "seconds": 3600, "expect": {"instant": "2026-01-09T16:30:00Z"}},
+    {"id": "X5", "schedule": "offices_either", "op": "periods", "a": "2026-01-05T00:00:00Z", "b": "2026-01-07T00:00:00Z", "expect": {"periods": [["2026-01-05T09:00:00Z", "2026-01-05T22:00:00Z"], ["2026-01-06T09:00:00Z", "2026-01-06T22:00:00Z"]]}},
+    {"id": "X6", "schedule": "long_day", "op": "next_period", "t": "2026-01-05T10:00:00Z", "expect": {"period": ["2026-01-05T10:00:00Z", "2026-01-05T21:00:00Z"]}},
+    {"id": "X7", "schedule": "long_day", "op": "next_change", "t": "2026-01-05T10:00:00Z", "expect": {"change": "2026-01-05T21:00:00Z"}},
+    {"id": "X8", "schedule": "available", "op": "status", "t": "2026-01-07T12:30:00Z", "expect": {"status": {"is_open": false, "change": "2026-01-07T14:00:00Z"}}},
+    {"id": "X9", "schedule": "available", "op": "previous_period", "t": "2026-01-07T13:00:00Z", "expect": {"period": ["2025-12-31T14:00:00Z", "2026-01-07T12:00:00Z"]}},
+    {"id": "X10", "schedule": "available", "op": "previous_change", "t": "2026-01-09T00:00:00Z", "expect": {"change": "2026-01-07T14:00:00Z"}},
+    {"id": "X11", "schedule": "either_available", "op": "periods", "a": "2026-01-07T00:00:00Z", "b": "2026-01-08T00:00:00Z", "expect": {"periods": [["2026-01-07T09:00:00Z", "2026-01-07T12:00:00Z"], ["2026-01-07T14:00:00Z", "2026-01-07T22:00:00Z"]]}},
+    {"id": "X12", "schedule": "london_only", "op": "periods", "a": "2026-01-05T00:00:00Z", "b": "2026-01-06T00:00:00Z", "expect": {"periods": [["2026-01-05T09:00:00Z", "2026-01-05T14:00:00Z"]]}},
+    {"id": "X13", "schedule": "nothing", "op": "between", "a": "2026-01-05T00:00:00Z", "b": "2027-01-05T00:00:00Z", "expect": {"seconds": 0}},
+    {"id": "X14", "schedule": "nothing", "op": "add", "t": "2026-01-05T00:00:00Z", "seconds": 3600, "expect": {"error": "no_working_time"}},
+    {"id": "X15", "schedule": "nothing", "op": "add", "t": "2026-01-05T00:00:00Z", "seconds": 0, "expect": {"instant": "2026-01-05T00:00:00Z"}},
+    {"id": "X16", "schedule": "nothing", "op": "status", "t": "2026-01-07T12:30:00Z", "expect": {"status": {"is_open": false, "change": null}}},
+    {"id": "X17", "schedule": "nothing", "op": "periods", "a": "2026-01-05T00:00:00Z", "b": "2027-01-05T00:00:00Z", "expect": {"periods": []}},
+    {"id": "X18", "schedule": "yearly", "op": "next_period", "t": "2026-11-02T00:00:00Z", "expect": {"period": ["2027-03-15T13:00:00Z", "2027-03-15T14:00:00Z"]}},
+    {"id": "X19", "schedule": "yearly", "op": "previous_period", "t": "2027-03-01T00:00:00Z", "expect": {"period": ["2026-10-30T13:00:00Z", "2026-10-30T14:00:00Z"]}},
+    {"id": "X20", "schedule": "both_mondays", "op": "add", "t": "2026-01-06T00:00:00Z", "seconds": 3600, "expect": {"instant": "2028-05-29T10:00:00Z"}},
+    {"id": "X21", "schedule": "far_apart", "op": "next_period", "t": "2026-01-05T00:00:00Z", "expect": {"error": "no_working_time"}},
+    {"id": "X22", "schedule": "far_apart", "op": "next_period", "t": "2029-06-01T00:00:00Z", "expect": {"period": ["2030-01-07T09:00:00Z", "2030-01-07T17:00:00Z"]}},
+    {"id": "X23", "schedule": "always", "op": "next_period", "t": "2026-01-05T10:00:00Z", "expect": {"period": ["2026-01-05T10:00:00Z", "2027-01-06T10:00:00Z"]}},
+    {"id": "X24", "schedule": "always", "op": "next_change", "t": "2026-01-05T10:00:00Z", "expect": {"change": null}}
   ]
 }

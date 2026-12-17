@@ -33,6 +33,9 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! Schedules can be combined: [`Schedule::intersect`], [`Schedule::union`] and
+//! [`Schedule::minus`] give a [`CombinedSchedule`].
+//!
 //! Every fallible operation returns [`Error`], and no operation panics or
 //! loops forever: searches give up after crossing 366 days, plus seven days
 //! per holiday date and per special date, without finding working time.
@@ -40,6 +43,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod combined;
 mod engine;
 mod error;
 mod holiday;
@@ -47,17 +51,20 @@ mod recurring;
 mod roll;
 mod rule;
 mod schedule;
+mod search;
 mod special;
 mod status;
 mod weekdays;
 mod workday;
 
+pub use combined::CombinedSchedule;
 pub use error::Error;
 pub use holiday::Holidays;
 pub use recurring::{HolidayRules, Observed, RecurringHoliday};
 pub use roll::Roll;
 pub use rule::Rule;
-pub use schedule::{Periods, Schedule, ScheduleBuilder};
+pub use schedule::{Schedule, ScheduleBuilder};
+pub use search::Periods;
 pub use special::SpecialDay;
 pub use status::Status;
 pub use weekdays::Weekdays;
