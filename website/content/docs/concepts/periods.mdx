@@ -1,6 +1,6 @@
 ---
 title: Periods
-description: Find the stretch of working time at, after or before an instant with next_period and previous_period, check an instant with is_working, and list the periods in a range with periods.
+description: Find the stretch of working time at, after or before an instant with next_period and previous_period, check an instant with is_working and status, and list the periods in a range with periods.
 ---
 
 A period is a maximal stretch of working time, written `[start, end)`: it includes `start` but not `end`. `next_period` and `previous_period` return the period at, after or before an instant; JavaScript names them `nextPeriod` and `previousPeriod`. From 0.3, `is_working` (`isWorking` in JavaScript) tells whether an instant is inside a period, and `periods` lists the periods in a range. This page covers Rust, Python and JavaScript.
@@ -201,6 +201,102 @@ support.isWorking("2026-12-28T11:00:00Z"); // false, a holiday
 </Tab>
 </Tabs>
 
+## Open now, and until when?
+
+From 0.5, `status(t)` answers both in one call: open with the instant it closes, or closed with the instant it opens. `next_change(t)` returns just that instant, and `previous_change(t)` when the current status began; JavaScript names them `nextChange` and `previousChange`.
+
+- A change is the start or end of a period. Where shifts touch or overlap there is no change, because working time continues.
+- `next_change(t)` is always after `t`. `previous_change(t)` is `t` itself when a period starts or ends at `t`.
+- A change further away than the [search bound](#long-periods-and-errors) is absent rather than an error: `None` in Rust and Python, `null` in JavaScript. A round-the-clock desk is open and never closes.
+
+<Tabs groupId="lang" persist items={['Rust', 'Python', 'JavaScript']}>
+<Tab value="Rust">
+
+```rust
+use jiff::civil::{date, time};
+use jiff::ZonedDateTime;
+use workclock::{Break, Holidays, Schedule, Status, Weekdays, WorkDay};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let days = Weekdays::MON_TO_FRI;
+    let support = Schedule::builder()
+        .time_zone("Europe/London")
+        .rule(WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), days))
+        .rule(Break::new(time(12, 0, 0, 0), time(13, 0, 0, 0), days))
+        .rule(Holidays::new([date(2026, 12, 25), date(2026, 12, 28)]))
+        .build()?;
+
+    let now: ZonedDateTime = "2026-12-24T16:30[Europe/London]".parse()?;
+    let sign = match support.status(&now) {
+        Status::Open { closes_at: Some(t) } => format!("Open until {t}"),
+        Status::Closed { opens_at: Some(t) } => format!("Closed until {t}"),
+        Status::Open { closes_at: None } => "Always open".to_owned(),
+        Status::Closed { opens_at: None } => "Closed".to_owned(),
+    };
+    assert_eq!(sign, "Open until 2026-12-24T17:00:00Z");
+
+    let evening: ZonedDateTime = "2026-12-24T17:00[Europe/London]".parse()?;
+    let opens = support.next_change(&evening).map(|t| t.to_string());
+    assert_eq!(opens.as_deref(), Some("2026-12-29T09:00:00Z")); // past both holidays
+    Ok(())
+}
+```
+
+</Tab>
+<Tab value="Python">
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+
+status = support.status(datetime(2026, 12, 24, 16, 30, tzinfo=london))
+status.is_open  # True
+status.closes_at  # 2026-12-24 17:00, London time
+
+evening = datetime(2026, 12, 24, 17, tzinfo=london)
+support.next_change(evening)  # 2026-12-29 09:00, past both holidays
+support.previous_change(evening)  # 2026-12-24 17:00
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+
+const status = support.status("2026-12-24T16:30:00Z");
+const until = status.isOpen ? status.closesAt : status.opensAt;
+console.log(status.isOpen ? "Open until" : "Closed until", until?.toISOString());
+// Open until 2026-12-24T17:00:00.000Z
+
+support.nextChange("2026-12-24T17:00:00Z"); // Date 2026-12-29T09:00:00.000Z, past both holidays
+support.previousChange("2026-12-24T17:00:00Z"); // Date 2026-12-24T17:00:00.000Z
+```
+
+</Tab>
+</Tabs>
+
 ## Periods in a range
 
 `periods(a, b)` lists the periods inside `[a, b)`, in order, each clipped to the range: a period that contains `a` starts at `a`, and one that runs past `b` ends at `b`. Periods are maximal, as for `next_period`. The list is empty when `b` is at or before `a`, or when the range has no working time.
@@ -314,7 +410,7 @@ In Python and JavaScript the whole list is built at once, so a range of decades 
 
 ## Long periods and errors
 
-This section is about `next_period` and `previous_period`; `is_working` and `periods` never search. Every search stops at the search bound: 366 days, plus seven days per holiday date and per distinct special date in the schedule.
+This section is about `next_period` and `previous_period`; `is_working` and `periods` never search, and `status`, `next_change` and `previous_change` search but return no instant instead of failing. Every search stops at the search bound: 366 days, plus seven days per holiday date and per distinct special date in the schedule.
 
 - **Round-the-clock schedules.** A period is capped at the search bound. `next_period` returns at most the bound from the period's start, and `previous_period` at most the bound up to its end. Only schedules that work round the clock have periods that long (P19–P21).
 - **No working time.** `next_period` fails with the no-working-time error if no period starts within the search bound after `t`, and `previous_period` if none ends within the bound before `t` (P22, P23). That is `workclock::Error::NoWorkingTime` in Rust and `NoWorkingTimeError` in Python and JavaScript.
@@ -377,6 +473,8 @@ The examples for `is_working` and `periods` come from [DESIGN.md: is_working(t)]
 | R8 | 00–00 Mon–Sun | `periods(Mon 00:00, Thu 2026-01-15 00:00)` | Mon 00:00–Thu 2026-01-15 00:00 | No cap at the search bound |
 | R9 | 9–17 Mon–Fri, holiday Wed 2026-01-07 | `periods(Mon 00:00, Fri 00:00)` | Mon, Tue and Thu, each 09:00–17:00 | A holiday is skipped |
 | R10 | 9–17 Mon–Fri | `periods(Mon 10:00, Mon 10:00)` | none | An empty range |
+
+The examples for `status`, `next_change` and `previous_change` (ST1–ST29) are in [DESIGN.md: status(t), next_change(t) and previous_change(t)](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md#statust-next_changet-and-previous_changet), and in the same fixture.
 
 ## See also
 

@@ -381,6 +381,16 @@ const monthEnd: Roll = "modifiedFollowing";
 office.addBusinessDays("2026-01-31", 0, monthEnd); // "2026-01-30"
 ```
 
+## `Status`
+
+```ts
+type Status =
+  | { isOpen: true; closesAt: Date | null }
+  | { isOpen: false; opensAt: Date | null };
+```
+
+What `Schedule.status` returns: while open, when working time ends, and while closed, when it next starts. The instant is `null` if the status does not change within the search bound. TypeScript narrows the type on `isOpen`. New in 0.5.
+
 ## `Schedule.add`
 
 ```ts
@@ -591,6 +601,107 @@ const support = new Schedule({
 support.isWorking("2026-12-29T11:00:00Z"); // true
 support.isWorking("2026-12-29T12:30:00Z"); // false, the break
 support.isWorking("2026-12-28T11:00:00Z"); // false, a holiday
+```
+
+## `Schedule.status`
+
+```ts
+status(t: Instant): Status
+```
+
+Tells whether an instant is working time, and when that next changes. New in 0.5. [Periods](/docs/concepts/periods/#open-now-and-until-when) has more examples.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `t` | `Instant` | The instant to check, such as `new Date()` for now. |
+
+Returns a `Status` holding `isWorking(t)` and `nextChange(t)`.
+
+| Throws | When |
+|---|---|
+| `OutOfRangeError` | `t` is outside the supported range. |
+| `TypeError` | `t` is not an `Instant`. |
+| `RangeError` | `t` is malformed. |
+
+In JavaScript:
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+support.status("2026-12-29T11:00:00Z");
+// { isOpen: true, closesAt: Date 2026-12-29T12:00:00.000Z }
+support.status("2026-12-29T12:30:00Z");
+// { isOpen: false, opensAt: Date 2026-12-29T13:00:00.000Z }
+```
+
+## `Schedule.nextChange`
+
+```ts
+nextChange(t: Instant): Date | null
+```
+
+Finds the first instant after `t` at which working time starts or ends. Periods that touch count as one. New in 0.5.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `t` | `Instant` | The instant to search from. |
+
+Returns a `Date`, or `null` if there is no change within 366 days, plus seven days per holiday date and per distinct special date, or before the end of the supported range.
+
+| Throws | When |
+|---|---|
+| `OutOfRangeError` | `t` is outside the supported range. |
+| `TypeError` | `t` is not an `Instant`. |
+| `RangeError` | `t` is malformed. |
+
+In JavaScript:
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+support.nextChange("2026-12-24T17:00:00Z");
+// Date 2026-12-29T09:00:00.000Z
+```
+
+## `Schedule.previousChange`
+
+```ts
+previousChange(t: Instant): Date | null
+```
+
+Finds the last instant at or before `t` at which working time started or ended, which is `t` itself if a period starts or ends there. New in 0.5. It takes the same parameter as `Schedule.nextChange`, returns `null` in the same cases, searching back, and throws the same errors.
+
+In JavaScript:
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+support.previousChange("2026-12-28T11:00:00Z");
+// Date 2026-12-24T17:00:00.000Z
 ```
 
 ## `Schedule.periods`
@@ -978,6 +1089,62 @@ support.subMany(due, [8 * 3_600_000, 3_600_000]);
 // [Date 2026-12-24T16:30:00.000Z, Date 2026-12-30T11:00:00.000Z]
 ```
 
+## `Schedule.statusMany`
+
+```ts
+statusMany(t: Float64Array | readonly Instant[]): Status[];
+```
+
+Runs `Schedule.status` for each instant in one call. New in 0.5.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `t` | `readonly Instant[]` or `Float64Array` | The instants, or milliseconds since the epoch. |
+
+Returns an array of `Status` objects, for a `Float64Array` too.
+
+| Throws | When |
+|---|---|
+| What `Schedule.status` throws | An item fails. The message starts with `item {i}: `, where `i` is the item's zero-based index. |
+| `TypeError` | `t` is not an array or a `Float64Array`. |
+
+In JavaScript:
+
+```js
+import { Schedule } from "workclock";
+
+const support = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+    { type: "holidays", dates: ["2026-12-25", "2026-12-28"] },
+  ],
+});
+const now = ["2026-12-24T16:30:00Z", "2026-12-25T11:00:00Z"];
+support.statusMany(now).map(({ isOpen }) => isOpen); // [true, false]
+```
+
+## `Schedule.nextChangeMany`
+
+```ts
+nextChangeMany(t: Float64Array): Float64Array;
+nextChangeMany(t: readonly Instant[]): (Date | null)[];
+nextChangeMany(t: Float64Array | readonly Instant[]): Float64Array | (Date | null)[];
+```
+
+Runs `Schedule.nextChange` for each instant in one call. It takes the same parameter as `Schedule.statusMany` and throws the same errors. A `Float64Array` returns a `Float64Array`, with `NaN` where there is no change. New in 0.5.
+
+## `Schedule.previousChangeMany`
+
+```ts
+previousChangeMany(t: Float64Array): Float64Array;
+previousChangeMany(t: readonly Instant[]): (Date | null)[];
+previousChangeMany(t: Float64Array | readonly Instant[]): Float64Array | (Date | null)[];
+```
+
+Runs `Schedule.previousChange` for each instant in one call, as `Schedule.nextChangeMany` does for `Schedule.nextChange`. New in 0.5.
+
 ## `Schedule.isBusinessDayMany`
 
 ```ts
@@ -1151,7 +1318,7 @@ class NoWorkingTimeError extends WorkclockError {
 }
 ```
 
-Thrown when the rules have no working time, or a search finds none within 366 days, plus seven days per holiday date and per distinct special date. `new Schedule` throws it when building; `add`, `sub`, `nextPeriod`, `previousPeriod`, `addMany` and `subMany` throw it when a search fails; `between`, `isWorking` and `periods` never search. The message names the cause:
+Thrown when the rules have no working time, or a search finds none within 366 days, plus seven days per holiday date and per distinct special date. `new Schedule` throws it when building; `add`, `sub`, `nextPeriod`, `previousPeriod`, `addMany` and `subMany` throw it when a search fails; `between`, `isWorking` and `periods` never search, and `status`, `nextChange` and `previousChange` return `null` instead. The message names the cause:
 
 - Building: `schedule has no working time: its working hours minus its breaks are empty`.
 - A failed search: `no working time within 366 days, plus seven days per holiday date and per special date, of {t}`, where `t` is the instant the search began from.
