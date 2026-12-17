@@ -10,6 +10,7 @@ mod support {
 }
 
 use jiff::SignedDuration;
+use workclock::Status;
 
 use support::engine::{build, error_name, roll};
 use support::fixture::{self, date, instant, time, Op, Outcome};
@@ -30,6 +31,12 @@ fn run(spec: &ScheduleSpec, op: &Op) -> Result<Outcome, workclock::Error> {
         Op::NextPeriod { t } => Outcome::Period(schedule.next_period(instant(t))?),
         Op::PreviousPeriod { t } => Outcome::Period(schedule.previous_period(instant(t))?),
         Op::IsWorking { t } => Outcome::Working(schedule.is_working(instant(t))),
+        Op::Status { t } => match schedule.status(instant(t)) {
+            Status::Open { closes_at } => Outcome::Status(true, closes_at),
+            Status::Closed { opens_at } => Outcome::Status(false, opens_at),
+        },
+        Op::NextChange { t } => Outcome::Change(schedule.next_change(instant(t))),
+        Op::PreviousChange { t } => Outcome::Change(schedule.previous_change(instant(t))),
         Op::Periods { a, b } => {
             Outcome::Periods(schedule.periods(instant(a), instant(b)).collect())
         }

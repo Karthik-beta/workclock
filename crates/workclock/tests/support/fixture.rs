@@ -56,6 +56,15 @@ pub enum Op {
     IsWorking {
         t: String,
     },
+    Status {
+        t: String,
+    },
+    NextChange {
+        t: String,
+    },
+    PreviousChange {
+        t: String,
+    },
     Periods {
         a: String,
         b: String,
@@ -91,6 +100,11 @@ pub enum Expect {
     Instant(String),
     Period([String; 2]),
     Working(bool),
+    Status {
+        is_open: bool,
+        change: Option<String>,
+    },
+    Change(Option<String>),
     Periods(Vec<[String; 2]>),
     BusinessDay(bool),
     Count(i64),
@@ -105,6 +119,9 @@ pub enum Outcome {
     Instant(Timestamp),
     Period(Range<Timestamp>),
     Working(bool),
+    /// Whether it is open, and the next change.
+    Status(bool, Option<Timestamp>),
+    Change(Option<Timestamp>),
     Periods(Vec<Range<Timestamp>>),
     BusinessDay(bool),
     Count(i64),
@@ -120,6 +137,10 @@ impl Case {
             Expect::Instant(t) => Ok(Outcome::Instant(instant(t))),
             Expect::Period([start, end]) => Ok(Outcome::Period(instant(start)..instant(end))),
             Expect::Working(w) => Ok(Outcome::Working(*w)),
+            Expect::Status { is_open, change } => {
+                Ok(Outcome::Status(*is_open, change.as_deref().map(instant)))
+            }
+            Expect::Change(t) => Ok(Outcome::Change(t.as_deref().map(instant))),
             Expect::Periods(periods) => Ok(Outcome::Periods(
                 periods
                     .iter()

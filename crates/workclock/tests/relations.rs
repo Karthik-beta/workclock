@@ -19,7 +19,7 @@ use jiff::civil::{date, Date, Time};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{SignedDuration, Timestamp, ToSpan};
 use proptest::prelude::*;
-use workclock::{Error, Roll, Schedule};
+use workclock::{Error, Roll, Schedule, Status};
 
 use support::engine::build;
 use support::spec::{HolidaySpec, RuleSpec, ScheduleSpec, SpecialDaySpec};
@@ -258,6 +258,27 @@ proptest! {
         prop_assert_eq!(next.end.min(c), first.end);
         prop_assert_eq!(previous.end, last.end);
         prop_assert_eq!(previous.start.max(a), last.start);
+    }
+
+    #[test]
+    fn changes_are_the_edges_of_periods(Case { spec, a, b, c } in case()) {
+        let Some(schedule) = engine(&spec) else { return Ok(()) };
+        // Only periods that start after `a` and end before `c` are whole.
+        let edges: Vec<_> = periods(&schedule, a, c)
+            .into_iter()
+            .flat_map(|p| [p.start, p.end])
+            .filter(|&x| a < x && x < c)
+            .collect();
+        let next = edges.iter().copied().find(|&x| x > b);
+        let previous = edges.iter().copied().rfind(|&x| x <= b);
+        prop_assert_eq!(schedule.next_change(b).filter(|&x| x < c), next);
+        prop_assert_eq!(schedule.previous_change(b).filter(|&x| x > a), previous);
+        let status = if schedule.is_working(b) {
+            Status::Open { closes_at: schedule.next_change(b) }
+        } else {
+            Status::Closed { opens_at: schedule.next_change(b) }
+        };
+        prop_assert_eq!(schedule.status(b), status);
     }
 
     /// Not a sum: working time of two dates' shifts is in both dates' hours.

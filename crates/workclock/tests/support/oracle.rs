@@ -224,6 +224,34 @@ impl Oracle {
         Ok(start..end)
     }
 
+    /// The first minute after `t` whose status differs from the one before.
+    #[allow(dead_code, reason = "only some tests look for changes")]
+    pub fn next_change(&self, t: Timestamp) -> Option<Timestamp> {
+        let mut x = t;
+        while x.duration_since(t) < self.search_limit {
+            let next = x.checked_add(MINUTE).ok()?;
+            if self.is_working(next) != self.is_working(x) {
+                return Some(next);
+            }
+            x = next;
+        }
+        None
+    }
+
+    /// The last minute up to `t` whose status differs from the one before.
+    #[allow(dead_code, reason = "only some tests look for changes")]
+    pub fn previous_change(&self, t: Timestamp) -> Option<Timestamp> {
+        let mut x = t;
+        while t.duration_since(x) <= self.search_limit {
+            let previous = x.checked_sub(MINUTE).ok()?;
+            if self.is_working(previous) != self.is_working(x) {
+                return Some(x);
+            }
+            x = previous;
+        }
+        None
+    }
+
     /// The maximal runs of working minutes inside `[a, b)`.
     #[allow(dead_code, reason = "only some tests list periods")]
     pub fn periods(&self, a: Timestamp, b: Timestamp) -> Vec<Range<Timestamp>> {

@@ -47,6 +47,7 @@ mod roll;
 mod rule;
 mod schedule;
 mod special;
+mod status;
 mod weekdays;
 mod workday;
 
@@ -56,6 +57,7 @@ pub use roll::Roll;
 pub use rule::Rule;
 pub use schedule::{Periods, Schedule, ScheduleBuilder};
 pub use special::SpecialDay;
+pub use status::Status;
 pub use weekdays::Weekdays;
 pub use workday::{Break, WorkDay};
 

@@ -259,6 +259,13 @@ proptest! {
     }
 
     #[test]
+    fn changes_match_oracle(spec in schedule(), t in moment()) {
+        let Some((engine, oracle)) = both(&spec) else { return Ok(()) };
+        prop_assert_eq!(engine.next_change(t), oracle.next_change(t));
+        prop_assert_eq!(engine.previous_change(t), oracle.previous_change(t));
+    }
+
+    #[test]
     fn periods_match_oracle(spec in schedule(), (a, b) in span(7)) {
         let Some((engine, oracle)) = both(&spec) else { return Ok(()) };
         prop_assert_eq!(engine.periods(a, b).collect::<Vec<_>>(), oracle.periods(a, b));

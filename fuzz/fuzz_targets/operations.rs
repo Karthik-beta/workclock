@@ -51,6 +51,14 @@ fuzz_target!(|input: Input| {
         }
     }
 
+    if let Some(change) = schedule.next_change(a) {
+        assert!(a < change && schedule.is_working(a) != schedule.is_working(change));
+        assert_eq!(schedule.previous_change(change), Some(change));
+    }
+    if let Some(change) = schedule.previous_change(a) {
+        assert!(change <= a && schedule.is_working(a) == schedule.is_working(change));
+    }
+
     let next = schedule.next_period(a);
     assert_eq!(
         schedule.is_working(a),
