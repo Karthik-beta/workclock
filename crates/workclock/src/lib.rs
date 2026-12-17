@@ -43,6 +43,7 @@
 mod engine;
 mod error;
 mod holiday;
+mod recurring;
 mod roll;
 mod rule;
 mod schedule;
@@ -53,6 +54,7 @@ mod workday;
 
 pub use error::Error;
 pub use holiday::Holidays;
+pub use recurring::{HolidayRules, Observed, RecurringHoliday};
 pub use roll::Roll;
 pub use rule::Rule;
 pub use schedule::{Periods, Schedule, ScheduleBuilder};

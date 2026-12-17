@@ -21,7 +21,8 @@ time: whether an instant is working time, and which periods of working time
 lie inside a range.
 
 From 0.5.0 it also answers when working time next starts or ends, and when it
-last did ([ADR 0023](docs/adr/0023-status-and-next-change.md)).
+last did ([ADR 0023](docs/adr/0023-status-and-next-change.md)), and takes
+holidays that come back every year ([Recurring holidays](#recurring-holidays)).
 
 From 0.4.0 it also counts and adds business days, the dates that have
 working time of their own ([Business days](#business-days),
@@ -118,6 +119,84 @@ on a holiday keeps the part after the next midnight.
 | HO1 | 22–06 Mon–Fri, holiday Tue 2026-01-06 | `between(Mon 22:00, Tue 06:00)` | 2h |
 | HO2 | same | `between(Tue 22:00, Wed 06:00)` | 6h |
 | HO3 | same | `add(Mon 22:00, 3h)` | Wed 01:00 |
+
+### Recurring holidays
+
+`HolidayRules` is a set of holidays that come back every year, and
+`expand(years)` turns it into `Holidays` for the years a schedule needs
+([ADR 0021](docs/adr/0021-recurring-holiday-rules.md)). The schedule only ever
+sees dates, so nothing else in this document changes.
+
+A `RecurringHoliday` finds one date in a year, or none:
+
+- `fixed`: a month and day. 29 February exists in leap years only (RH2).
+- `nth_weekday`: the 1st to 5th of a weekday in a month. A month with only four
+  of them has no 5th (RH4).
+- `last_weekday`: the last of a weekday in a month.
+- `weekday_before` and `weekday_after`: the closest weekday strictly before or
+  after a month and day, never that day itself (RH8, RH9).
+- `easter` and `orthodox_easter`: from 100 days before to 100 days after Easter
+  Sunday. Western Easter follows the Gregorian rules in every year, also before
+  1583; Orthodox Easter follows the Julian rules and is converted to a
+  Gregorian date.
+
+`first_year` and `last_year` limit the years in which the holiday is looked
+for, and both are included (RH11).
+
+The observed policy of the set says what happens to a holiday that falls on the
+weekend, Saturday and Sunday unless other days are given:
+
+- `none`, the default, keeps its date.
+- `next` and `previous` move it to the next or previous free day, and `nearest`
+  to the closer of the two, or to the later one if they are equally close
+  (RH17). A day is free if it is neither on the weekend nor a holiday.
+- Holidays on other days keep their dates. Those on the weekend then move in
+  date order, so Christmas Day on a Saturday and Boxing Day on a Sunday get a
+  day each (RH13–RH15).
+- A holiday that moves leaves its own date. Two that fall on one date are one
+  holiday (RH22).
+
+`expand` returns the dates that fall in the given years once observed. It also
+works out the year before and after each one, so a holiday that is observed, or
+falls, across New Year counts in the year of its final date (RH10, RH18–RH20).
+
+A month, day, `n` or offset that no year has, and a weekend of all seven days,
+are errors: `InvalidHolidayRule` in Rust, `ValueError` in Python and
+`RangeError` in JavaScript. Years outside -9999 to 9999 have no dates in Rust
+and are the same errors in JavaScript; in Python, whose dates start in year 1,
+years outside 1 to 9999 are.
+
+| ID | Holidays | Observed | Years | Result |
+|---|---|---|---|---|
+| RH1 | 25 December | none | 2026–2028 | 2026-12-25, 2027-12-25, 2028-12-25 |
+| RH2 | 29 February | none | 2024–2028 | 2024-02-29, 2028-02-29 |
+| RH3 | 4th Thursday of November | none | 2026 | 2026-11-26 |
+| RH4 | 5th Monday of August | none | 2026–2028 | 2026-08-31, 2027-08-30 |
+| RH5 | last Monday of May | none | 2026–2027 | 2026-05-25, 2027-05-31 |
+| RH6 | Easter -2 and Easter +1 | none | 2026 | 2026-04-03, 2026-04-06 |
+| RH7 | Orthodox Easter +1 | none | 2026–2027 | 2026-04-13, 2027-05-03 |
+| RH8 | Monday before 25 May | none | 2026–2027 | 2026-05-18, 2027-05-24 |
+| RH9 | Saturday after 19 June | none | 2026–2027 | 2026-06-20, 2027-06-26 |
+| RH10 | Friday before 1 January | none | 2025 | 2025-12-26 |
+| RH11 | 19 June, 2021 to 2022 | none | 2019–2024 | 2021-06-19, 2022-06-19 |
+| RH12 | 25 and 26 December | none | 2021 | Sat 2021-12-25, Sun 2021-12-26 |
+| RH13 | same | nearest | 2021 | Fri 2021-12-24, Mon 2021-12-27 |
+| RH14 | same | next | 2021 | Mon 2021-12-27, Tue 2021-12-28 |
+| RH15 | same | previous | 2021 | Thu 2021-12-23, Fri 2021-12-24 |
+| RH16 | same | next | 2022 | Mon 2022-12-26, Tue 2022-12-27 |
+| RH17 | 24 and 25 December | nearest | 2021 | Fri 2021-12-24, Mon 2021-12-27 |
+| RH18 | 1 January | nearest | 2021 | Fri 2021-01-01, Fri 2021-12-31 |
+| RH19 | same | nearest | 2022 | none |
+| RH20 | 31 December and 1 January | next | 2023 | Mon 2023-01-02, Tue 2023-01-03 |
+| RH21 | 25 December | next, weekend Fri–Sat | 2026 | Sun 2026-12-27 |
+| RH22 | 1 May and Easter +39 | none | 2008 | 2008-05-01 |
+| RH23 | US federal holidays | nearest | 2021–2030 | the dates the [US Office of Personnel Management](https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/) lists, without Inauguration Day |
+| RH24 | England and Wales bank holidays | next | 2024–2029 | the dates [GOV.UK](https://www.gov.uk/bank-holidays) lists |
+| RH25 | 1 of month 13 | none | 2026 | error |
+| RH26 | 30 February | none | 2026 | error |
+| RH27 | 6th Monday of May | none | 2026 | error |
+| RH28 | Easter +101 | none | 2026 | error |
+| RH29 | 1 January | none, weekend Mon–Sun | 2026 | error |
 
 ### SpecialDay
 
