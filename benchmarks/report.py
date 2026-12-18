@@ -36,8 +36,15 @@ RUST_CASES = {
         "changes/previous_change_open",
         "changes/previous_change_closed",
     ],
-    "holiday_expansion": ["holiday_expansion/one_year", "holiday_expansion/thirty_years"],
-    "combinations": ["combinations/intersection", "combinations/union", "combinations/difference"],
+    "holiday_expansion": [
+        "holiday_expansion/one_year",
+        "holiday_expansion/thirty_years",
+    ],
+    "combinations": [
+        "combinations/intersection",
+        "combinations/union",
+        "combinations/difference",
+    ],
 }
 SPEEDUPS = ["businesstimedelta", "stdlib"]
 # Absolute, because the report is also shown on a workflow run's summary page.
@@ -76,10 +83,13 @@ def rust() -> list[Row]:
     for case, paths in RUST_CASES.items():
         for path in paths:
             sample = json.loads(
-                (ROOT / "target" / "criterion" / path / "new" / "sample.json").read_text()
+                (
+                    ROOT / "target" / "criterion" / path / "new" / "sample.json"
+                ).read_text()
             )
             seconds = [
-                t / n / 1e9 for t, n in zip(sample["times"], sample["iters"], strict=True)
+                t / n / 1e9
+                for t, n in zip(sample["times"], sample["iters"], strict=True)
             ]
             implementation = f"Rust, {path.split('/')[1]}" if len(paths) > 1 else "Rust"
             rows.append(row(case, implementation, seconds))
