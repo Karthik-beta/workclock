@@ -4,13 +4,14 @@
 order. Each line is a standalone case with an `id`, a `schedule`, an operation
 name in `op`, its arguments in `input`, and the expected result in `expected`.
 
-- A schedule uses the workclock fixture fields `zone`, `workdays`, `breaks`,
-  `holidays` and `specialdays`, with `"spec": 1`. For a combined schedule,
-  `combine` is `[left, operator, right]` with both schedules embedded. The
-  operator is `intersect`, `union` or `minus`. The embedded expression follows
-  the shape of the named combinations in the source fixture. Its document
-  shape and parser limits need to be checked against the schedule spec from
-  [issue 291](https://github.com/Karthik-beta/workclock/issues/291) when it lands.
+- A schedule document has `"spec": 1` and an embedded `schedule` node. A
+  `"type": "rules"` node uses the fixture fields `zone`, `workdays`, `breaks`,
+  `holidays` and `specialdays`. A `"type": "combined"` node has `left` and
+  `right` nodes and an `op` set to `intersect`, `union` or `minus`.
+  The stream follows the document shape proposed in
+  [issue 291](https://github.com/Karthik-beta/workclock/issues/291).
+  The replay adapters build schedules through each binding. The C ABI can
+  use the same schedule documents when its replay runner is available.
 - `expand_holidays` has a null schedule and takes the recurring holiday rules,
   optional observation settings and an inclusive `years` pair in `input`.
   Its result has an ascending `dates` array or an `error` code.

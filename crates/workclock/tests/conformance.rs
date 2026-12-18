@@ -42,27 +42,25 @@ struct Record {
 #[derive(Deserialize)]
 struct ScheduleDocument {
     spec: u32,
-    #[serde(flatten)]
-    body: ScheduleBody,
+    schedule: ScheduleNode,
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum ScheduleBody {
+#[serde(tag = "type", rename_all = "snake_case")]
+enum ScheduleNode {
+    Rules(ScheduleSpec),
     Combined {
-        combine: (Box<ScheduleDocument>, String, Box<ScheduleDocument>),
+        left: Box<ScheduleNode>,
+        op: String,
+        right: Box<ScheduleNode>,
     },
-    Leaf(ScheduleSpec),
 }
 
-impl ScheduleDocument {
+impl ScheduleNode {
     fn combined(&self) -> Result<CombinedSchedule, Error> {
-        assert_eq!(self.spec, 1);
-        match &self.body {
-            ScheduleBody::Leaf(spec) => support::engine::build(spec).map(Into::into),
-            ScheduleBody::Combined {
-                combine: (left, op, right),
-            } => Ok(support::combined::combine(
+        match self {
+            Self::Rules(spec) => support::engine::build(spec).map(Into::into),
+            Self::Combined { left, op, right } => Ok(support::combined::combine(
                 &left.combined()?,
                 op,
                 &right.combined()?,
@@ -135,9 +133,9 @@ fn replay_record(record: Record) -> Value {
         let op = serde_json::from_value(input).unwrap();
         let schedule = schedule.expect("schedule operation requires a schedule");
         assert_eq!(schedule.spec, 1);
-        result(match &schedule.body {
-            ScheduleBody::Leaf(spec) => support::operations::run(spec, &op),
-            ScheduleBody::Combined { .. } => schedule
+        result(match &schedule.schedule {
+            ScheduleNode::Rules(spec) => support::operations::run(spec, &op),
+            node @ ScheduleNode::Combined { .. } => node
                 .combined()
                 .and_then(|s| support::combined::run(&s, &op)),
         })
@@ -221,14 +219,14 @@ fn generate() {
         let expected = result(support::operations::run(&spec, &op));
         let mut input = serde_json::to_value(op).unwrap();
         let op = input.as_object_mut().unwrap().remove("op").unwrap();
-        let mut schedule = serde_json::to_value(spec).unwrap();
-        schedule["spec"] = json!(1);
+        let mut node = serde_json::to_value(spec).unwrap();
+        node["type"] = json!("rules");
         writeln!(
             output,
             "{}",
             json!({
                 "id": format!("generated-{seed}-{index}"),
-                "schedule": schedule,
+                "schedule": { "spec": 1, "schedule": node },
                 "op": op,
                 "input": input,
                 "expected": expected,
