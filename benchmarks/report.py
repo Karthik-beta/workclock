@@ -24,7 +24,21 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).parents[1]
-CASES = ["single", "year", "batch"]
+RUST_CASES = {
+    "single": ["single"],
+    "year": ["year"],
+    "batch": ["batch/1M"],
+    "changes": [
+        "changes/status_open",
+        "changes/status_closed",
+        "changes/next_change_open",
+        "changes/next_change_closed",
+        "changes/previous_change_open",
+        "changes/previous_change_closed",
+    ],
+    "holiday_expansion": ["holiday_expansion/one_year", "holiday_expansion/thirty_years"],
+    "combinations": ["combinations/intersection", "combinations/union", "combinations/difference"],
+}
 SPEEDUPS = ["businesstimedelta", "stdlib"]
 # Absolute, because the report is also shown on a workflow run's summary page.
 README = "https://github.com/Karthik-beta/workclock/blob/main/benchmarks/README.md"
@@ -59,14 +73,16 @@ def row(case: str, implementation: str, seconds: list[float]) -> Row:
 
 def rust() -> list[Row]:
     rows = []
-    for case, path in [("single", "single"), ("year", "year"), ("batch", "batch/1M")]:
-        sample = json.loads(
-            (ROOT / "target" / "criterion" / path / "new" / "sample.json").read_text()
-        )
-        seconds = [
-            t / n / 1e9 for t, n in zip(sample["times"], sample["iters"], strict=True)
-        ]
-        rows.append(row(case, "Rust", seconds))
+    for case, paths in RUST_CASES.items():
+        for path in paths:
+            sample = json.loads(
+                (ROOT / "target" / "criterion" / path / "new" / "sample.json").read_text()
+            )
+            seconds = [
+                t / n / 1e9 for t, n in zip(sample["times"], sample["iters"], strict=True)
+            ]
+            implementation = f"Rust, {path.split('/')[1]}" if len(paths) > 1 else "Rust"
+            rows.append(row(case, implementation, seconds))
     return rows
 
 
@@ -196,7 +212,7 @@ def report(rows: list[Row]) -> str:
     lines += [f"Cases and commands are in [README.md]({README}).", ""]
     lines += ["| Machine | |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in machine()]
-    for case in CASES:
+    for case in RUST_CASES:
         case_rows = sorted((r for r in rows if r.case == case), key=lambda r: r.median)
         medians = {r.implementation: r.median for r in case_rows}
         columns = [
