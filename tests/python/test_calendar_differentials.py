@@ -259,9 +259,13 @@ def test_overlapping_shifts_form_one_period() -> None:
             upstream.WorkDayRule(time(13), time(17)),
         ]
     )
-    assert ours.next(monday) == ours.previous(monday.replace(hour=18)) == (
-        monday.replace(hour=9),
-        monday.replace(hour=17),
+    assert (
+        ours.next(monday)
+        == ours.previous(monday.replace(hour=18))
+        == (
+            monday.replace(hour=9),
+            monday.replace(hour=17),
+        )
     )
     assert theirs.next(monday) == (monday.replace(hour=9), monday.replace(hour=14))
     assert theirs.previous(monday.replace(hour=18)) == (
