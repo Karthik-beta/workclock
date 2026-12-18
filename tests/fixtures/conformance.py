@@ -58,6 +58,7 @@ def flatten(directory: Path) -> None:
     with (directory / "workclock-conformance.jsonl").open("wb") as stream:
         for case in fixture["cases"] + fixture["combinations"]:
             fields = dict(case)
+            fields.pop("upstream_issue", None)
             schedule = schedule_node(fields.pop("schedule"))
             record = {
                 "id": fields.pop("id"),
@@ -69,6 +70,7 @@ def flatten(directory: Path) -> None:
             stream.write(json_line(record))
         for case in fixture["expansions"]:
             fields = dict(case)
+            fields.pop("upstream_issue", None)
             record = {
                 "id": fields.pop("id"),
                 "schedule": None,

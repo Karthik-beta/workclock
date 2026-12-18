@@ -48,8 +48,10 @@ def schedule(node: dict[str, Any]) -> Schedule | CombinedSchedule:
 
 def serialize(value: object) -> object:
     if isinstance(value, datetime):
-        return value.astimezone(UTC).isoformat(timespec="milliseconds").replace(
-            "+00:00", "Z"
+        return (
+            value.astimezone(UTC)
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z")
         )
     if isinstance(value, date):
         return value.isoformat()
