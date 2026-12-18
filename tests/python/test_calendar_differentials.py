@@ -220,10 +220,13 @@ def test_python_holidays_are_preloaded_only_when_expandable() -> None:
     rules = compat.HolidayRule(expanding), compat.HolidayRule(frozen)
     assert expanding.years == set(range(1970, 2101))
     assert frozen.years == {2026}
-    query = datetime(2101, 1, 1, tzinfo=UTC)
     with pytest.raises(NoWorkingTimeError):
-        rules[0].next(query)
+        rules[0].next(datetime(2101, 1, 1, tzinfo=UTC))
+    # The US calendar ends in 2100. Exercise on-demand expansion before 1970.
+    query = datetime(1969, 1, 1, tzinfo=UTC)
     assert upstream.HolidayRule(expanding).next(query)[0] == query
+    assert 1969 in expanding.years
+    assert rules[0].next(query)[0] == query.replace(year=1970)
     frozen[date(2027, 1, 1)] = "New Year's Day"
     with pytest.raises(NoWorkingTimeError):
         rules[1].next(datetime(2027, 1, 1, tzinfo=UTC))
@@ -296,7 +299,7 @@ def test_custom_and_nested_rules() -> None:
     query = datetime(2026, 1, 5, tzinfo=UTC)
     ours = compat.Rules([compat.Rules([compat.WorkDayRule()])])
     theirs = upstream.Rules([upstream.Rules([upstream.WorkDayRule()])])
-    with pytest.raises(TypeError, match="not supported"):
+    with pytest.raises(TypeError, match="Rules cannot be used as working time"):
         ours.next(query)
     assert theirs.next(query)[0] == query.replace(hour=9)
     custom = Custom()
@@ -362,8 +365,9 @@ def test_compat_errors_also_use_builtin_exception_hierarchy() -> None:
         rule.next(datetime.combine(last - timedelta(days=1), time(12), UTC))
     assert isinstance(out_of_range.value, OutOfRangeError)
     assert isinstance(out_of_range.value, WorkclockError)
-    with pytest.raises(ValueError, match="no holiday") as no_work:
-        rule.previous(datetime.combine(last - timedelta(days=1), time(), UTC))
+    new_year = compat.HolidayRule([date(2026, 1, 1)])
+    with pytest.raises(ValueError, match="no holiday before") as no_work:
+        new_year.previous(datetime(2026, 1, 1, tzinfo=UTC))
     assert isinstance(no_work.value, NoWorkingTimeError)
     assert isinstance(no_work.value, WorkclockError)
     unknown = compat.WorkDayRule(tz="Mars/Olympus_Mons")
