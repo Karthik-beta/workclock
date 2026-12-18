@@ -29,7 +29,7 @@ _LAST_SECOND = time(23, 59, 59)
 
 
 @overload
-def businessDuration(  # noqa: N802 - upstream public name
+def businessDuration(
     startdate: _Scalar,
     enddate: _Scalar,
     starttime: time | None = None,
@@ -41,7 +41,7 @@ def businessDuration(  # noqa: N802 - upstream public name
 
 
 @overload
-def businessDuration(  # noqa: N802 - upstream public name
+def businessDuration(
     startdate: Series[Any],
     enddate: Series[Any],
     starttime: time | None = None,
@@ -91,6 +91,8 @@ def businessDuration(  # noqa: N802 - upstream public name
 
     if seconds is None or (pair := _interval(startdate, enddate)) is None:
         return nan
+    if not days or starttime == endtime:
+        return 0.0
     start, end = pair
     schedule = _schedule(
         starttime,
@@ -124,6 +126,9 @@ def _between_series(
     present = (starts.notna() & ends.notna()).to_numpy()
     for i, (a, b, valid) in enumerate(zip(starts, ends, present, strict=True)):
         if valid and (pair := _interval(a, b)) is not None:
+            if not days or opens == closes:
+                result[i] = 0.0
+                continue
             start, end = pair
             groups[zone_name(start.tzinfo or UTC)].append((i, start, end))
     if holidays is not None and not isinstance(holidays, Collection):
@@ -138,7 +143,7 @@ def _between_series(
 
 def _interval(start: object, end: object) -> tuple[datetime, datetime] | None:
     if any(
-        value is None or isinstance(value, float) and isnan(value)
+        value is None or (isinstance(value, float) and isnan(value))
         for value in (start, end)
     ):
         return None
@@ -165,8 +170,6 @@ def _schedule(
     starts: tuple[datetime, ...],
     ends: tuple[datetime, ...],
 ) -> Schedule:
-    if opens == closes:
-        return Schedule([])
     # The original uses 23:59:59 to indicate that the last second is worked.
     workday = WorkDay(
         opens or _MIDNIGHT,
