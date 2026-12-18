@@ -12,7 +12,7 @@ use super::{check_year, Day, ParseError};
 pub(super) enum Recurring {
     Fixed(Fixed),
     NthWeekday(Nth),
-    LastWeekday(Last),
+    LastWeekday(LastWeekday),
     WeekdayBefore(Near),
     WeekdayAfter(Near),
     Easter(Easter),
@@ -43,7 +43,7 @@ pub(super) struct Nth {
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(serde::Serialize))]
 #[serde(deny_unknown_fields)]
-pub(super) struct Last {
+pub(super) struct LastWeekday {
     month: i8,
     weekday: Day,
     first_year: Option<i16>,

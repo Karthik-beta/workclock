@@ -57,7 +57,7 @@ pub(crate) struct Document {
 #[cfg_attr(test, derive(serde::Serialize))]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Node {
-    Rules(Rules),
+    Rules(RuleSchedule),
     Combined {
         left: Box<Object<Node>>,
         op: Operator,
@@ -77,7 +77,7 @@ enum Operator {
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(serde::Serialize))]
 #[serde(deny_unknown_fields)]
-struct Rules {
+struct RuleSchedule {
     zone: String,
     #[serde(default)]
     workdays: Vec<Object<Hours>>,
@@ -223,7 +223,7 @@ impl Node {
     }
 }
 
-impl Rules {
+impl RuleSchedule {
     fn build(self, budget: &mut Budget) -> Result<Schedule, ParseError> {
         let count = self.workdays.len()
             + self.breaks.len()
