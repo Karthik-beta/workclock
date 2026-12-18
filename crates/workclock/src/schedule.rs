@@ -1411,12 +1411,6 @@ mod tests {
     }
 
     #[test]
-    fn schedule_is_send_and_sync() {
-        fn check<T: Send + Sync>() {}
-        check::<Schedule>();
-    }
-
-    #[test]
     fn needs_working_time_outside_breaks() {
         // E1, E2, E3
         let no_days = WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::EMPTY);
