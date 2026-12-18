@@ -1000,6 +1000,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "workclock-ffi"
+version = "0.4.1"
+dependencies = [
+ "jiff",
+ "proptest",
+ "serde",
+ "serde_json",
+ "workclock",
+]
+
+[[package]]
 name = "workclock-py"
 version = "0.4.1"
 dependencies = [

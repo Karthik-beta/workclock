@@ -25,6 +25,8 @@ last did ([ADR 0023](docs/adr/0023-status-and-next-change.md)), and takes
 holidays that come back every year ([Recurring holidays](#recurring-holidays)).
 Two schedules can be combined into one, such as the hours that two offices
 share ([Combined schedules](#combined-schedules)).
+[Schedule format v1](spec/schedule-v1.md) describes both rule schedules and
+combinations as versioned JSON.
 
 From 0.4.0 it also counts and adds business days, the dates that have
 working time of their own ([Business days](#business-days),

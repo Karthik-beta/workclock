@@ -45,6 +45,7 @@ dev = [
     "coverage>=7.18.0",
     "holidays",
     "hypothesis",
+    "jsonschema",
     "mypy",
     "numpy",
     "pandas",
@@ -54,6 +55,7 @@ dev = [
     "python-dateutil",
     "pytz",
     "ruff",
+    "types-jsonschema",
     "tzdata",
 ]
 mutation = [
@@ -127,6 +129,7 @@ also_copy = [
     "benchmarks/python/",
     "examples/python/",
     "tests/fixtures/",
+    "spec/",
     "README.md",
     # For python/README.md; mutmut copies a lone file only into an existing
     # directory.

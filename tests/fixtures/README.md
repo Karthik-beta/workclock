@@ -7,6 +7,10 @@ of the design examples and how to replay it across bindings.
 [DESIGN.md](../../DESIGN.md) (the N and C examples are binding-specific and
 live in the Python and JavaScript suites). The Rust, Python and JavaScript test
 suites all run it, so the bindings cannot disagree on these cases.
+The schedule-format tests wrap these schedules in
+[schedule format v1](../../spec/schedule-v1.md) and resolve the named combined
+operands into inline nodes. Python tests validate them against the public
+schema and Rust tests build them through the parser.
 
 - `schedules` maps a name to a schedule: a default `zone`, and lists of
   `workdays`, `breaks`, `holidays` and `specialdays`. A rule has `start` and
