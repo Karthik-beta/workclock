@@ -1,0 +1,63 @@
+---
+title: Migrating from business-duration
+description: Keep the Python businessDuration API and calculate whole pandas columns on workclock's engine.
+---
+
+## Change one import
+
+Replace `from business_duration import businessDuration` with
+`from workclock.compat.business_duration import businessDuration`.
+The positional order in [business-duration 0.68](https://pypi.org/project/business-duration/0.68/) is
+`startdate, enddate, starttime, endtime, weekendlist, holidaylist, unit`.
+Without hours, the window is a full day. The default weekend is Saturday and
+Sunday, and the default unit is `min`. Use `weekendlist=None` to work all seven
+days. Holidays can be dates or a mapping
+whose keys are dates, such as a `holidays.US()` calendar.
+
+## Calculate a pandas column
+
+Pass two Series with the same index directly. workclock calculates the pairs
+in batches and returns a float Series on the original index. Missing or
+reversed ranges produce `NaN`. Standard-library `date` and `datetime` inputs
+also work without pandas installed.
+
+```python
+from datetime import date, time
+
+import pandas as pd
+from workclock.compat.business_duration import businessDuration
+
+tickets = pd.DataFrame({
+    "opened": pd.to_datetime(["2026-01-09 16:00", "2026-01-13 09:00"]),
+    "closed": pd.to_datetime(["2026-01-13 10:00", None]),
+})
+tickets["business_hours"] = businessDuration(
+    tickets["opened"],
+    tickets["closed"],
+    starttime=time(9),
+    endtime=time(17),
+    holidaylist=[date(2026, 1, 12)],
+    unit="hour",
+)
+# business_hours: 2.0, NaN
+```
+
+## Differences from 0.68
+
+| Case | workclock result |
+| --- | --- |
+| Date or datetime endpoints | A date used as the end includes that UTC date. Datetime ranges are half-open. With second precision, `23:59:58` to `23:59:59` is one second, where 0.68 counts two. A closing time of `23:59:59` still means the end of the day. |
+| Overnight shifts | A Friday 21:00–03:00 shift includes the time before 03:00 Saturday. Weekends control which dates start shifts. Holidays remove the part of any shift that falls on the holiday's local date. |
+| Time zones and DST | Naive endpoints mean UTC. Aware starts use an IANA zone or UTC for the work window. Aware ends are compared as instants. A 00:00–04:00 range on the spring transition in `America/New_York` contains three elapsed hours, where 0.68 reports four. Convert fixed-offset starts to an IANA zone or UTC before calling. |
+| Precision | Durations include microseconds. Timestamp values with finer precision raise `ValueError`. |
+| Return values | Durations, including zero and seconds, are floats. `day` still means 24 elapsed hours. An unknown unit yields `NaN`, including on dates with no working time. |
+
+For multiple work windows, breaks, or adding and subtracting working time,
+use [`workclock.Schedule`](/docs/reference/python/).
+
+The compatibility tests use Gnaneshwar's published 0.68 release and exercise
+all three examples from its README. The ticket example uses a small in-memory
+dataset because upstream does not provide `Sample.xls`. The published archive
+and [upstream repository](https://github.com/gnaneshwar441/Business_Duration/tree/129827f8b26a1ed950a8217f661eee59375ff4fc)
+contain no standalone test suite, and there are no upstream issue links for
+the differences above in the [public tracker](https://github.com/gnaneshwar441/Business_Duration/issues?q=is%3Aissue).

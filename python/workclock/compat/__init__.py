@@ -481,9 +481,11 @@ class BusinessTimeDelta:
         return int(self.timedelta.total_seconds() % (60 * 60))
 
 
-def _holiday_dates(holidays: Iterable[_dt.date]) -> set[_dt.date]:
+def _holiday_dates(
+    holidays: Iterable[_dt.date], years: range = _HOLIDAY_YEARS
+) -> set[_dt.date]:
     if isinstance(holidays, dict) and hasattr(holidays, "years"):
-        for year in _HOLIDAY_YEARS:
+        for year in years:
             holidays.get(_dt.date(year, 1, 1))
     dates = set()
     for day in holidays:
