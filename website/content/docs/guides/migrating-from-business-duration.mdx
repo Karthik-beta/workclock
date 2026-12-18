@@ -59,5 +59,12 @@ The compatibility tests use Gnaneshwar's published 0.68 release and exercise
 all three examples from its README. The ticket example uses a small in-memory
 dataset because upstream does not provide `Sample.xls`. The published archive
 and [upstream repository](https://github.com/gnaneshwar441/Business_Duration/tree/129827f8b26a1ed950a8217f661eee59375ff4fc)
-contain no standalone test suite, and there are no upstream issue links for
-the differences above in the [public tracker](https://github.com/gnaneshwar441/Business_Duration/issues?q=is%3Aissue).
+contain no standalone test suite.
+
+Two upstream reports illustrate the calendar rules. In
+[issue #7](https://github.com/gnaneshwar441/Business_Duration/issues/7),
+02:00–04:48 falls outside a 17:00–01:00 shift and contributes zero hours.
+In [issue #8](https://github.com/gnaneshwar441/Business_Duration/issues/8),
+the New Year's Day holiday and weekend leave all of Monday and 10:45:41
+on Tuesday. The adapter counts 125,141 seconds because it treats a closing
+time of 23:59:59 as midnight.
