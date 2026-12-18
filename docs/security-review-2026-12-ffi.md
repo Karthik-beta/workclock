@@ -102,6 +102,11 @@ path, and records the scope and status of hosted FFI checks.
   for ranges, amounts and searches. Verify the expanded target in hosted
   CI. The ABI still has no per-call work budget. Reassess the need for one
   before release. No latency or memory threshold was measured for this review.
+- **Shared-handle test.** CodeQL flagged a possible invalid pointer read in
+  the Rust concurrency test. [The test change](https://github.com/Karthik-beta/workclock/commit/9f08acad3e17a7a5ac01473afd97f16532dd2cc3)
+  confines the non-null sentinel to error cases. The success case starts
+  with null and requires a schedule before spawning readers. Verify the
+  revised test with CodeQL and Miri on the candidate.
 - **Hosted checks.** On 2026-12-18, the parser tests and fuzz job on
   [#347][parser-ci] and the Rust tests, `ffi-c`, `ffi-miri`, `ffi-asan`
   and fuzz job on [#349][abi-ci] were pending. The C link and sanitizer
