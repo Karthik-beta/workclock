@@ -95,6 +95,7 @@ outside working time has no effect.
 | K3 | same | `add(Mon 11:30, 1h)` | Mon 13:30 |
 | K4 | same | `add(Mon 12:30, 30m)` | Mon 13:30 |
 | K5 | same | `sub(Mon 13:30, 1h)` | Mon 11:30 |
+| K6 | 08–17 Mon–Fri, break 12–13 | `between(Mon 2020-02-10 08:00, Mon 09:00)` | 1h ([moment-business-time #42](https://github.com/lennym/moment-business-time/issues/42)) |
 
 ### Holidays
 
@@ -839,6 +840,7 @@ Sunday 2026-03-08 and back on Sunday 2026-11-01.
 | D10 | 03:00–04:30 Sun, Pacific/Chatham | `next_period(2026-09-26T13:00Z)` | Sun 2026-09-27 04:00–04:30 (+13:45), 30min |
 | D11 | 03:00–04:00 Sun, Pacific/Chatham | `next_period(2026-04-04T12:00Z)` | Sun 2026-04-05 03:00 (+13:45)–04:00 (+12:45), 2h |
 | D12 | 00:05–00:30 Wed, Asia/Kathmandu | `next_period(1985-12-31T18:00Z)` | Wed 1986-01-01 00:20–00:30 (+05:45), 10min |
+| D13 | 00–10 every day, Europe/Amsterdam | `add(Sun 2022-10-30 02:00 +02:00, 1h)` | Sun 02:00 +01:00 ([moment-business-time #58](https://github.com/lennym/moment-business-time/issues/58)) |
 
 In Chatham, clocks advance from 02:45 to 03:45 in September and return
 from 03:45 to 02:45 in April. Kathmandu's 15-minute gap came from a change
