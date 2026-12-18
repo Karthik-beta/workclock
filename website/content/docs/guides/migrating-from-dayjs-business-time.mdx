@@ -1,0 +1,84 @@
+---
+title: Migrating from dayjs-business-time
+description: Replace dayjs-business-time with the workclock 0.5 Day.js plugin and check the differences at shift and holiday boundaries.
+---
+
+In workclock 0.5, switch the plugin import from `dayjs-business-time` to
+`workclock/dayjs`. Keep Day.js installed as an optional peer of workclock.
+The main `workclock` entry point works without Day.js.
+
+```js
+import dayjs from "dayjs";
+import businessTime from "workclock/dayjs";
+
+dayjs.extend(businessTime);
+dayjs.setHolidays(["2026-12-25"]);
+
+const due = dayjs("2026-12-24T16:00:00").addBusinessHours(2);
+due.format("YYYY-MM-DD HH:mm"); // "2026-12-28 10:00"
+```
+
+Under CommonJS on Node.js 22.12 or later, use
+`dayjs.extend(require("workclock/dayjs"))`. TypeScript loads the Day.js
+method declarations when you import the plugin.
+
+## Configuration and methods
+
+The active global Day.js locale holds the shared calendar for that locale.
+Each locale starts with Monday to Friday, 09:00–17:00, and no holidays.
+`setBusinessTime` replaces the weekday map, with `null` for a closed day
+and arrays of `{ start, end }` for working days. Use `YYYY-MM-DD` dates
+with `setHolidays`. Read or edit the current settings through
+`getBusinessTime` and `getHolidays`.
+
+The instance methods keep their names and return types:
+
+| Method | Result |
+|---|---|
+| `isHoliday()`, `isBusinessDay()`, `isBusinessTime()` | Boolean |
+| `nextBusinessDay()`, `lastBusinessDay()` | Day.js value on the next or previous working date, at the same wall time |
+| `nextBusinessTime()`, `lastBusinessTime()` | Day.js value at the next opening or previous closing, or a clone when already inside business time |
+| `addBusinessDays(n)`, `subtractBusinessDays(n)`, `addBusinessHours(n)`, `subtractBusinessHours(n)`, `addBusinessMinutes(n)`, `subtractBusinessMinutes(n)` | Day.js value |
+| `addBusinessTime(n, unit)`, `subtractBusinessTime(n, unit)` | Day.js value, with `day`, `hour`, `minute` or their plurals |
+| `businessDaysDiff(other)`, `businessHoursDiff(other)`, `businessMinutesDiff(other)`, `businessTimeDiff(other, unit)` | Signed number, positive when `other` is later |
+
+Times passed to ordinary `dayjs(...)` use the host time zone, including when
+the input text has an offset. Values created with the Day.js UTC plugin use
+UTC. For a calendar in a different IANA zone, use `Schedule` with its
+`timeZone` option. The drop-in reads the receiver in UTC or in the host zone
+and returns values in that mode, including when the receiver was created with
+`dayjs.tz(...)` or `.utcOffset(...)`.
+
+## Differences from 1.0.4
+
+- **Bounded searches.** Negative shifts count in the opposite direction,
+  fractions of a business day throw `RangeError`, and a search with no working
+  time throws `NoWorkingTimeError`. An empty array represents a closed
+  weekday. See [upstream #6](https://github.com/rankmyapp/dayjs-business-time/issues/6)
+  and [#12](https://github.com/rankmyapp/dayjs-business-time/pull/12).
+- **Searches follow the actual shifts.** The engine orders and merges
+  segments and finds the earliest opening, including overnight hours carried
+  in from the previous day. Business days still belong to the date on which
+  the shift starts. See [upstream #7](https://github.com/rankmyapp/dayjs-business-time/issues/7).
+- **Midnight and daylight saving time.** A segment from `22:00:00` to
+  `06:00:00` runs into the next morning. A holiday removes the time on
+  its calendar date, starting at midnight. The engine adds elapsed time
+  across clock changes and does not add a spurious minute at a segment end.
+  Use `00:00:00` to `00:00:00` for a full day. An end of `23:59:59`
+  leaves one second closed before midnight.
+  See [upstream #11](https://github.com/rankmyapp/dayjs-business-time/issues/11).
+- **Differences include every segment.** Minute differences truncate the total
+  elapsed working minutes once, and hour differences divide those minutes by
+  60. Two timestamps inside the same closure have a zero business-day
+  difference. See [upstream #2](https://github.com/rankmyapp/dayjs-business-time/pull/2)
+  and [#13](https://github.com/rankmyapp/dayjs-business-time/pull/13).
+
+Ordinary closing instants still count as business time for the Day.js
+predicate and next/last time queries. Adding zero business days still returns
+a clone, and adding or subtracting zero hours or minutes still rolls forward
+or backward to business time.
+
+CI runs the published `dayjs-business-time` 1.0.4 test suite by Alexsander
+Lira and RankMyApp under the MIT license declared by the package, with its
+plugin import redirected to workclock. See the
+[upstream test sources](https://github.com/rankmyapp/dayjs-business-time/tree/v1.0.4/test).

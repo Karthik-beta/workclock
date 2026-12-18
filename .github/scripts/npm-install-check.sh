@@ -37,6 +37,8 @@ cat > check.mjs <<'EOF'
 import { readFileSync } from "node:fs";
 import { version, Schedule, WorkclockError } from "workclock";
 import { initSync, version as webVersion } from "workclock/web";
+import businessTime from "workclock/dayjs";
+import { createRequire } from "node:module";
 
 const wasm = new URL("pkg/web/workclock_bg.wasm", import.meta.resolve("workclock/package.json"));
 initSync({ module: readFileSync(wasm) });
@@ -45,6 +47,9 @@ if (webVersion() !== version()) throw new Error(`web ${webVersion()} != node ${v
 const schedule = new Schedule({ rules: [{ type: "workday", start: "09:00", end: "17:00" }] });
 schedule.between("2026-01-05T09:00:00Z", "2026-01-05T10:00:00Z");
 if (typeof WorkclockError !== "function") throw new Error("WorkclockError is not exported");
+if (typeof businessTime !== "function" || createRequire(import.meta.url)("workclock/dayjs") !== businessTime) {
+  throw new Error("the Day.js subpath did not export the plugin");
+}
 console.log(version());
 EOF
 test "$(node check.mjs)" = "$version"
@@ -56,7 +61,7 @@ node --input-type=module --eval '
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const root = new URL("node_modules/workclock/", pathToFileURL(process.cwd() + "/"));
-for (const file of ["README.md", "node.d.ts", "bundler.js", "pkg/bundler/package.json", "pkg/bundler/workclock.js", "pkg/bundler/workclock_bg.js", "pkg/bundler/workclock_bg.wasm"]) {
+for (const file of ["README.md", "node.d.ts", "bundler.js", "dayjs.d.ts", "pkg/bundler/package.json", "pkg/bundler/workclock.js", "pkg/bundler/workclock_bg.js", "pkg/bundler/workclock_bg.wasm"]) {
   if (!existsSync(new URL(file, root))) throw new Error(`missing ${file}`);
 }'
 

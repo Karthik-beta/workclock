@@ -1,12 +1,36 @@
 // SPDX-FileCopyrightText: 2026 Karthik P
 // SPDX-License-Identifier: MIT
 
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["test/**/*.test.ts"],
-    // The oracle checks minute by minute; E4 alone walks ten years.
-    testTimeout: 30_000,
+    projects: [
+      {
+        test: {
+          name: "workclock",
+          include: ["test/**/*.test.ts"],
+          // The oracle checks minute by minute; E4 alone walks ten years.
+          testTimeout: 30_000,
+        },
+      },
+      {
+        // Run Alexsander Lira / RankMyApp's published MIT-licensed suite unchanged.
+        resolve: {
+          alias: [{
+            find: /^\.\.\/src$/,
+            replacement: fileURLToPath(new URL("./dayjs.js", import.meta.url)),
+          }],
+        },
+        test: {
+          name: "dayjs-business-time-1.0.4",
+          dir: "node_modules/dayjs-business-time/test",
+          include: ["*.spec.ts"],
+          globals: true,
+          env: { TZ: "UTC" },
+        },
+      },
+    ],
   },
 });
