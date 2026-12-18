@@ -86,7 +86,7 @@ def businessDuration(  # noqa: N802 - upstream public name
             )
         if isinstance(startdate, pd.Series) or isinstance(enddate, pd.Series):
             raise TypeError("pass two scalars or two pandas Series")
-        if any(value is pd.NaT or value is pd.NA for value in (startdate, enddate)):
+        if pd.isna(startdate) or pd.isna(enddate):
             return nan
 
     if seconds is None or (pair := _interval(startdate, enddate)) is None:
