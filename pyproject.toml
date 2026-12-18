@@ -41,6 +41,7 @@ Author = "https://karthik.nz/"
 [dependency-groups]
 dev = [
     "businesstimedelta==1.0.1",
+    "coverage>=7.18.0",
     "holidays",
     "hypothesis",
     "mypy",

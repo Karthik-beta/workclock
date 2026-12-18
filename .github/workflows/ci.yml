@@ -83,8 +83,10 @@ jobs:
         with:
           tool: cargo-llvm-cov
       - run: cargo llvm-cov -p workclock --locked --all-features --lcov --output-path lcov.info
-      - run: |
+      - name: Report Rust region and line coverage
+        run: |
           {
+            echo '### Rust core coverage (regions, functions and lines)'
             echo '```text'
             cargo llvm-cov report -p workclock
             echo '```'
@@ -336,7 +338,15 @@ jobs:
           python-version: ${{ matrix.python }}
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv sync --locked
-      - run: uv run pytest
+      - if: matrix.os != 'ubuntu-latest' || matrix.python != '3.11'
+        run: uv run pytest
+      - name: Test with Python branch coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: |
+          uv run coverage run --branch --source=workclock -m pytest
+          uv run coverage json -o "$RUNNER_TEMP/coverage.json"
+          jq -r '.totals | "### Python branch coverage\n\(.covered_branches) of \(.num_branches) branches (\(10000 * .covered_branches / .num_branches | floor / 100)%)"' \
+            "$RUNNER_TEMP/coverage.json" >> "$GITHUB_STEP_SUMMARY"
       # Reuses the extension that `uv sync` compiled.
       - run: uv build --wheel --out-dir dist
       - name: Install the wheel into fresh environments
