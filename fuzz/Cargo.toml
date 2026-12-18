@@ -12,6 +12,7 @@ arbitrary = { version = "1.4", features = ["derive"] }
 jiff = "1.1.0"
 libfuzzer-sys = "0.4"
 workclock = { path = "../crates/workclock" }
+workclock-ffi = { path = "../crates/workclock-ffi" }
 
 # Kept out of the main workspace, so its tests and MSRV check never build it.
 [workspace]
@@ -27,6 +28,13 @@ bench = false
 [[bin]]
 name = "business_days"
 path = "fuzz_targets/business_days.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "schedule_build"
+path = "fuzz_targets/schedule_build.rs"
 test = false
 doc = false
 bench = false
