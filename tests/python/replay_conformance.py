@@ -31,13 +31,12 @@ RESULT_KEYS = {
 }
 
 
-def schedule(document: dict[str, Any]) -> Schedule | CombinedSchedule:
-    if document["spec"] != 1:
-        raise ValueError(f"unsupported schedule spec {document['spec']!r}")
-    if "combine" not in document:
-        return build(ScheduleSpec.from_json(document))
-    left, op, right = document["combine"]
-    a, b = schedule(left), schedule(right)
+def schedule(node: dict[str, Any]) -> Schedule | CombinedSchedule:
+    if node["type"] == "rules":
+        return build(ScheduleSpec.from_json(node))
+    assert node["type"] == "combined", node["type"]
+    op = node["op"]
+    a, b = schedule(node["left"]), schedule(node["right"])
     if op == "intersect":
         return a & b
     if op == "union":
@@ -74,7 +73,10 @@ def replay(record: dict[str, Any]) -> dict[str, object]:
             return {"error": "invalid_holiday_rule"}
         dates = rules.expand(range(first, last + 1)).dates
         return {"dates": [day.isoformat() for day in sorted(dates)]}
-    actual = run(lambda: schedule(record["schedule"]), parse_op({**inputs, "op": op}))
+    document = record["schedule"]
+    if document["spec"] != 1:
+        raise ValueError(f"unsupported schedule spec {document['spec']!r}")
+    actual = run(lambda: schedule(document["schedule"]), parse_op({**inputs, "op": op}))
     if isinstance(actual, str):
         return {"error": actual}
     if op == "build":

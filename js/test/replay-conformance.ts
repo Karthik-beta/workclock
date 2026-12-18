@@ -7,22 +7,19 @@ import { type CombinedSchedule, HolidayRules, Schedule } from "../node.js";
 import { type ExpansionInput, holidayRulesOptions, type Op, scheduleOptions, type ScheduleSpec } from "./support/fixture.ts";
 import { engine, outcome } from "./support/operations.ts";
 
-type ScheduleDocument = { spec: 1 } & (
-  | ScheduleSpec
-  | { combine: [ScheduleDocument, "intersect" | "union" | "minus", ScheduleDocument] }
-);
+type ScheduleNode =
+  | ({ type: "rules" } & ScheduleSpec)
+  | { type: "combined"; left: ScheduleNode; op: "intersect" | "union" | "minus"; right: ScheduleNode };
+type ScheduleDocument = { spec: 1; schedule: ScheduleNode };
 type Record = { id: string } & (
   | { op: "expand_holidays"; schedule: null; input: ExpansionInput }
   | { op: Op["op"]; schedule: ScheduleDocument; input: object }
 );
 
-function build(document: ScheduleDocument, handles: (Schedule | CombinedSchedule)[]): Schedule | CombinedSchedule {
-  if (document.spec !== 1) {
-    throw new Error(`unsupported schedule spec ${document.spec}`);
-  }
-  const schedule = "combine" in document
-    ? build(document.combine[0], handles)[document.combine[1]](build(document.combine[2], handles))
-    : new Schedule(scheduleOptions(document));
+function build(node: ScheduleNode, handles: (Schedule | CombinedSchedule)[]): Schedule | CombinedSchedule {
+  const schedule = node.type === "combined"
+    ? build(node.left, handles)[node.op](build(node.right, handles))
+    : new Schedule(scheduleOptions(node));
   handles.push(schedule);
   return schedule;
 }
@@ -51,10 +48,14 @@ function replay(record: Record): object {
     }
   }
 
+  const { spec, schedule } = record.schedule;
+  if (spec !== 1) {
+    throw new Error(`unsupported schedule spec ${spec}`);
+  }
   const handles: (Schedule | CombinedSchedule)[] = [];
   try {
     const op = { ...record.input, op: record.op } as Op;
-    const actual = outcome(op, () => engine(build(record.schedule, handles)));
+    const actual = outcome(op, () => engine(build(schedule, handles)));
     if ("instant" in actual) {
       return { instant: utc(actual.instant) };
     }

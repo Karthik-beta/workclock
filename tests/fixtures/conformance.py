@@ -43,19 +43,25 @@ def normalize(expected: dict[str, Any]) -> dict[str, Any]:
 def flatten(directory: Path) -> None:
     fixture = json.loads((HERE / "design_examples.json").read_text(encoding="utf-8"))
 
-    def schedule(name: str) -> dict[str, Any]:
+    def schedule_node(name: str) -> dict[str, Any]:
         if name in fixture["combined_schedules"]:
             left, operator, right = fixture["combined_schedules"][name]
-            return {"spec": 1, "combine": [schedule(left), operator, schedule(right)]}
-        return {"spec": 1, **fixture["schedules"][name]}
+            return {
+                "type": "combined",
+                "op": operator,
+                "left": schedule_node(left),
+                "right": schedule_node(right),
+            }
+        return {"type": "rules", **fixture["schedules"][name]}
 
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / "workclock-conformance.jsonl").open("wb") as stream:
         for case in fixture["cases"] + fixture["combinations"]:
             fields = dict(case)
+            schedule = schedule_node(fields.pop("schedule"))
             record = {
                 "id": fields.pop("id"),
-                "schedule": schedule(fields.pop("schedule")),
+                "schedule": {"spec": 1, "schedule": schedule},
                 "op": fields.pop("op"),
                 "expected": normalize(fields.pop("expect")),
                 "input": fields,
