@@ -10,6 +10,7 @@
 mod support {
     #[allow(dead_code, reason = "relations compare no error names")]
     pub mod engine;
+    pub mod proptest_config;
     pub mod spec;
 }
 
@@ -22,6 +23,7 @@ use proptest::prelude::*;
 use workclock::{Error, Roll, Schedule, Status};
 
 use support::engine::build;
+use support::proptest_config::property_config;
 use support::spec::{HolidaySpec, RuleSpec, ScheduleSpec, SpecialDaySpec};
 
 /// Besides the 2026 cases of `strategies.rs`: an offset with seconds until
@@ -202,6 +204,8 @@ fn dates_around(a: Timestamp, b: Timestamp) -> impl Iterator<Item = Date> {
 }
 
 proptest! {
+    #![proptest_config(property_config(256))]
+
     #[test]
     fn add_and_sub_are_exact(Case { spec, a: t, .. } in case(), d in duration()) {
         let Some(schedule) = engine(&spec) else { return Ok(()) };

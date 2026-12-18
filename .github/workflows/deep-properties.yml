@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+name: Deep property tests
+
+on:
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/deep-properties.yml
+      - crates/workclock/tests/support/proptest_config.rs
+      - js/test/support/deep-properties.ts
+      - js/vitest.config.ts
+      - tests/python/conftest.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - name: Run Rust properties
+        env:
+          WORKCLOCK_DEEP_PROPERTIES: "1"
+        run: >-
+          cargo test --release --locked -p workclock --all-features
+          --test combined --test engine_properties --test holiday_rules
+          --test oracle_properties --test relations
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.15"
+          enable-cache: false
+      - name: Run Python properties
+        run: >-
+          uv run --locked pytest --hypothesis-profile=deep
+          tests/python/test_compat_holiday_rule.py tests/python/test_differential.py
+          tests/python/test_fuzz.py tests/python/test_properties.py tests/python/test_relations.py
+
+  javascript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build:node -- -- --locked
+      - name: Run JavaScript properties
+        env:
+          WORKCLOCK_DEEP_PROPERTIES: "1"
+        run: >-
+          npm test -- --testTimeout=300000
+          test/fuzz.test.ts test/properties.test.ts test/relations.test.ts

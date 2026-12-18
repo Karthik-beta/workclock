@@ -4,6 +4,10 @@
 //! Checks recurring holidays against the shared fixture, a published table of
 //! Easter dates and a brute-force model that looks at every day of a year.
 
+mod support {
+    pub mod proptest_config;
+}
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
@@ -12,6 +16,8 @@ use jiff::ToSpan;
 use proptest::prelude::*;
 use serde::Deserialize;
 use workclock::{Error, HolidayRules, Holidays, Observed, RecurringHoliday, Weekdays};
+
+use support::proptest_config::property_config;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/");
 
@@ -448,6 +454,8 @@ prop_compose! {
 }
 
 proptest! {
+    #![proptest_config(property_config(256))]
+
     #[test]
     fn expansion_matches_a_day_by_day_model(
         spec in rules(),
