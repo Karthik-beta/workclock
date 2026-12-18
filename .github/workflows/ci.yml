@@ -360,6 +360,17 @@ jobs:
           uv pip install "$wheel"
           source .venv/bin/activate 2>/dev/null || source .venv/Scripts/activate
           test "$(python -c 'import workclock; print(workclock.__version__)')" = "$expected"
+      - name: Test host time zones and locales
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15'
+        run: |
+          # Apply every locale category before pytest loads the suite.
+          bash .github/scripts/run-host-matrix.sh uv run --no-sync python -c '
+          import locale
+          import pytest
+
+          locale.setlocale(locale.LC_ALL, "")
+          raise SystemExit(pytest.main())
+          '
 
   # The free-threaded build of CPython: the test suite on a version-specific
   # build, then the abi3t wheel the release publishes (ADR 0013), imported
@@ -432,6 +443,9 @@ jobs:
       - run: npm test
       - run: npm pack
       - run: ../.github/scripts/npm-install-check.sh workclock-*.tgz
+      - name: Test host time zones and locales
+        if: matrix.node == '24'
+        run: bash ../.github/scripts/run-host-matrix.sh npm test
 
   # Builds the website against the package in js/ and checks it, without
   # deploying, so a broken site fails the pull request instead of the deploy.

@@ -47,6 +47,7 @@ dev = [
     "numpy",
     "pytest",
     "pytest-benchmark",
+    "python-dateutil",
     "pytz",
     "ruff",
     "tzdata",
@@ -103,8 +104,8 @@ files = [
 ]
 
 [[tool.mypy.overrides]]
-# Neither ships type information; types-pytz would be another dependency.
-module = ["businesstimedelta.*", "pytz.*"]
+# These test dependencies do not ship type information.
+module = ["businesstimedelta.*", "dateutil.*", "pytz.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
