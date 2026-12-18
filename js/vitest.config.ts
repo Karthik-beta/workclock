@@ -18,6 +18,14 @@ export default defineConfig({
         },
       },
       {
+        // Upstream expects 2019-01-03T12:00Z to be Thursday in the host calendar.
+        test: {
+          name: "moment-business-days-1.2.0",
+          include: ["test/moment-business-days.upstream.spec.ts"],
+          env: { TZ: "UTC" },
+        },
+      },
+      {
         // Run Alexsander Lira / RankMyApp's published MIT-licensed suite unchanged.
         resolve: {
           alias: [{
