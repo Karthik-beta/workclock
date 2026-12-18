@@ -4,11 +4,12 @@
 //! Compares the engine with the oracle on random schedules, then checks
 //! invariants over ranges too long for the oracle.
 //!
-//! Set `PROPTEST_CASES` for a deeper run.
+//! Set `PROPTEST_CASES` to override every block's default case count.
 
 mod support {
     pub mod engine;
     pub mod oracle;
+    pub mod proptest_config;
     pub mod spec;
     pub mod strategies;
 }
@@ -20,6 +21,7 @@ use workclock::{Error, Roll, Schedule};
 
 use support::engine::{build, error_name};
 use support::oracle::{Oracle, OracleError};
+use support::proptest_config::property_config;
 use support::spec::{RuleSpec, ScheduleSpec, SpecialDaySpec};
 use support::strategies::{day, duration, moment, schedule, span};
 
@@ -128,7 +130,7 @@ fn a_workday_shift_can_reach_two_local_dates_past_its_own() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(property_config(64))]
 
     #[test]
     fn between_matches_oracle(spec in schedule(), (a, b) in span(7)) {
@@ -159,7 +161,7 @@ proptest! {
 // Several weeks at a time, so the engine skips weeks that repeat the one
 // before.
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(32))]
+    #![proptest_config(property_config(32))]
 
     #[test]
     fn between_matches_oracle_over_weeks(spec in schedule(), (a, b) in span(42)) {
@@ -187,7 +189,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(property_config(256))]
 
     #[test]
     fn add_then_between_round_trips_over_long_ranges(spec in schedule(), t in moment(), d in duration(2000)) {
@@ -224,7 +226,7 @@ const MINUTE: SignedDuration = SignedDuration::from_mins(1);
 const YEAR: SignedDuration = SignedDuration::from_hours(366 * 24);
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(128))]
+    #![proptest_config(property_config(128))]
 
     #[test]
     fn next_period_is_the_first_maximal_stretch(spec in schedule(), t in moment()) {
@@ -313,7 +315,7 @@ fn dates(a: Date, b: Date) -> impl Iterator<Item = Date> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(property_config(64))]
 
     #[test]
     fn hours_on_matches_oracle(spec in schedule(), d in day()) {
@@ -326,7 +328,7 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(32))]
+    #![proptest_config(property_config(32))]
 
     #[test]
     fn business_days_matches_oracle(spec in schedule(), a in day(), len in -21i64..=21) {
@@ -353,7 +355,7 @@ proptest! {
 // Ranges of many weeks, so that the engine skips weeks that repeat the one
 // before.
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(property_config(256))]
 
     #[test]
     fn business_days_counts_each_business_date(spec in schedule(), a in day(), len in 0i64..=400) {
