@@ -84,7 +84,7 @@ tests or workload measurements.
    arbitrary requests against combined schedules outside the
    current request target.
    [Construction target](../fuzz/fuzz_targets/schedule_build.rs),
-   [Request target](../fuzz/fuzz_targets/ffi_requests.rs),
+   [Request target at the reviewed revision](https://github.com/Karthik-beta/workclock/blob/cff57b889ecfc20ec219baab6ec4d5fd4157c9d8/fuzz/fuzz_targets/ffi_requests.rs),
    [C client](../crates/workclock-ffi/tests/client.c).
 
 ## Statements corrected
@@ -97,11 +97,11 @@ path, and records the scope and status of hosted FFI checks.
 ## Follow-up
 
 - **Availability and fuzz coverage.** [#313][review] tracks findings 1
-  and 4 for release recheck. For a host serving untrusted requests, set a
-  workload policy covering ranges, amounts and search operations. The
-  maintainer should decide whether the candidate needs an ABI work
-  bound, and add hosted coverage for request dispatch against a combined
-  schedule. No latency or memory threshold was measured for this review.
+  and 4 for release recheck. [The follow-up to #349](https://github.com/Karthik-beta/workclock/commit/c10ffc0933abb8b6f8321e9749c52ce0addfd089)
+  adds a combined schedule to the request fuzzer and documents host limits
+  for ranges, amounts and searches. Verify the expanded target in hosted
+  CI. The ABI still has no per-call work budget. Reassess the need for one
+  before release. No latency or memory threshold was measured for this review.
 - **Hosted checks.** On 2026-12-18, the parser tests and fuzz job on
   [#347][parser-ci] and the Rust tests, `ffi-c`, `ffi-miri`, `ffi-asan`
   and fuzz job on [#349][abi-ci] were pending. The C link and sanitizer
