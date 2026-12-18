@@ -77,6 +77,22 @@ describe("workclock business date semantics", () => {
     );
   });
 
+  it("issue #294: counts only forced dates when no weekdays are enabled", () => {
+    moment.updateLocale("workclock-test", {
+      workingWeekdays: [],
+      forcedBusinessDays: ["2026-01-10", "2026-01-03", "2026-01-03"],
+      holidays: ["2026-01-03"],
+    });
+    const first = moment.utc("2026-01-03");
+    const second = moment.utc("2026-01-10");
+    expect(first.isBusinessDay()).toBe(true);
+    expect(first.businessAdd(1).isSame(second)).toBe(true);
+    expect(second.businessSubtract(1).isSame(first)).toBe(true);
+    expect(first.businessDiff(second, true)).toBe(-1);
+    expect(first.monthBusinessDays().map((date) => date.date())).toEqual([3, 10]);
+    expect(() => second.businessAdd(1)).toThrow(NoWorkingTimeError);
+  });
+
   it("crosses long closures and rejects unbounded inputs and empty calendars", () => {
     moment.updateLocale("workclock-test", { workingWeekdays: [1], holidays: ["2026-01-12"] });
     expect(moment.utc("2026-01-05").nextBusinessDay().format("YYYY-MM-DD")).toBe("2026-01-19");
