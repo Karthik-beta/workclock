@@ -113,12 +113,11 @@ path, and records the scope and status of hosted FFI checks.
   jobs are configured for Linux. Recheck the integrated release
   candidate and retain the job results. Verify any other C targets
   before claiming C coverage on those platforms.
-- **Fuzz integration.** The reviewed PR and nightly jobs discover
-  targets but specify total run time only. [#304][fuzz-issue] and
-  [#337][fuzz-pr] track the explicit input timeout, RSS limit, corpus
-  reuse and candidate CPU-hour evidence. Verify that both new targets
-  run with those controls on the integrated candidate and that the
-  release log records the hours per target.
+- **Fuzz integration.** Since the original review, [#337][fuzz-pr] added
+  corpus reuse and a [shared runner](../fuzz/run.sh) with a 10-second
+  input timeout and a 2,048 MB RSS limit. For [#304][fuzz-issue], verify
+  both new targets on the integrated candidate and record the required
+  CPU hours and coverage plateau in the [release log](../fuzz/README.md#release-evidence).
 - **Conformance.** [#292][abi-issue] and [#296][conformance] remain
   open. The representative C client supplies smoke coverage. Full C
   JSON Lines replay and byte comparison with Rust, Python and JavaScript
