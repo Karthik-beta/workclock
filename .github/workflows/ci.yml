@@ -525,8 +525,8 @@ jobs:
         working-directory: website
       - run: npm run test:a11y
         working-directory: website
-      # lychee resolves root-relative links against out/, and the site's
-      # own absolute URLs against the built files. It skips Next.js'
+      # lychee checks Python source links against the checkout and the
+      # site's relative and absolute links against out/. It skips Next.js'
       # __next.*.txt prefetch files, which repeat each page's links, and goes
       # slowly enough that github.com does not answer 503. It skips the
       # CHANGELOG's release links, which exist only once the tag is pushed,
@@ -543,6 +543,7 @@ jobs:
             --exclude-path '/__next\.'
             --root-dir ${{ github.workspace }}/website/out
             --index-files index.html
+            --remap '^https://github\.com/Karthik-beta/workclock/blob/main/(python/workclock/(?:[a-z0-9_]+/)*[a-z0-9_]+\.py)$ file://${{ github.workspace }}/$1'
             --remap 'https://workclock\.karthik\.nz/(.*) file://${{ github.workspace }}/website/out/$1'
             --remap 'https://github\.com/Karthik-beta/workclock/blob/main/docs/adr/([0-9a-z-]+\.md) file://${{ github.workspace }}/docs/adr/$1'
             --remap '^https://github\.com/Karthik-beta/workclock/blob/main/tests/python/((?:[a-z0-9_]+/)*test_[a-z0-9_]+\.py)(#L[0-9]+)?$ file://${{ github.workspace }}/tests/python/$1$2'
