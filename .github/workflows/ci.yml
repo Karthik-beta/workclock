@@ -454,7 +454,7 @@ jobs:
       matrix:
         node: ["22", "24", "26"]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.node == '26' && 25 || 15 }}
     defaults:
       run:
         working-directory: js
@@ -481,6 +481,24 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: matrix.node == '26'
+        with:
+          python-version: "3.15"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Replay the shared fixture and generated cases
+        if: matrix.node == '26'
+        working-directory: .
+        env:
+          CONFORMANCE_COUNT: "64"
+          CONFORMANCE_SEED: "1"
+        run: bash .github/scripts/replay-conformance.sh
+      - if: failure() && matrix.node == '26'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-failure
+          path: ${{ runner.temp }}/conformance/
+          if-no-files-found: ignore
       - run: npm pack
       - run: ../.github/scripts/npm-install-check.sh workclock-*.tgz
       - name: Test host time zones and locales
@@ -671,14 +689,11 @@ jobs:
       - run: python3 .github/scripts/changelog.py check
       - run: python3 .github/scripts/changelog_test.py
 
-  conformance:
-    uses: ./.github/workflows/conformance.yml
-
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz-targets, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog, conformance]
+    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz-targets, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
