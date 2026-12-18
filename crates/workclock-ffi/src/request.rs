@@ -280,7 +280,7 @@ mod tests {
     fn request_wire_format_and_timestamp_precision() {
         let schedule = schedule();
         for bytes in [
-            r#"[]"#,
+            "[]",
             r#"{"op":"is_working","input":["2026-01-05T10:00:00Z"]}"#,
             r#"{"op":"is_working","input":{"t":"2026-01-05T10:00:00Z","extra":0}}"#,
             r#"{"op":"is_working","input":{},"input":{}}"#,
