@@ -160,6 +160,14 @@ friday + businesstimedelta.BusinessTimeDelta(rule, hours=2)  # Monday 10:00 UTC
 [MIGRATING.md](https://github.com/Karthik-beta/workclock/blob/main/MIGRATING.md#intentional-differences)
 lists where it differs.
 
+## Coming from business-duration
+
+Use `from workclock.compat.business_duration import businessDuration` to keep
+the same arguments. Pass two pandas Series with the same index to calculate a
+whole column in a batch. The
+[migration guide](https://workclock.karthik.nz/docs/guides/migrating-from-business-duration/)
+shows an example and lists the differences from business-duration 0.68.
+
 ## Why workclock
 
 ### Correct

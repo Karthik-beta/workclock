@@ -1036,6 +1036,20 @@ ISO week groups use the same business days as the month listing. The
 covers the API, the engine's bounded search and differences from the pinned
 upstream suite.
 
+### business-duration compatibility (Python)
+
+`workclock.compat.business_duration.businessDuration` uses the positional
+order and defaults of business-duration 0.68. It computes duration with
+`Schedule.between` for scalars and `Schedule.between_many` for matching
+pandas Series, with one schedule per start time zone. Naive datetime and date
+values use UTC. End dates include the whole date, while datetime endpoints
+form a half-open range. Missing and reversed ranges return NaN. Overnight
+windows and civil-date holidays follow the engine rules above.
+
+The [migration guide](website/content/docs/guides/migrating-from-business-duration.mdx)
+lists known differences. The Python compatibility tests compare the published
+release's README examples and edge cases with workclock.
+
 ## Performance
 
 [benchmarks/](benchmarks/) measures three cases from every language: one short

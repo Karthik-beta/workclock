@@ -9,6 +9,7 @@
     "business-days",
     "holiday-calendars",
     "batch-operations",
+    "migrating-from-business-duration",
     "migrating-from-businesstimedelta",
     "migrating-from-date-fns",
     "migrating-from-dayjs-business-time",

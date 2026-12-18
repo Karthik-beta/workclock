@@ -40,12 +40,15 @@ Author = "https://karthik.nz/"
 
 [dependency-groups]
 dev = [
+    "business-duration==0.68",
     "businesstimedelta==1.0.1",
     "coverage>=7.18.0",
     "holidays",
     "hypothesis",
     "mypy",
     "numpy",
+    "pandas",
+    "pandas-stubs",
     "pytest",
     "pytest-benchmark",
     "python-dateutil",
@@ -106,7 +109,7 @@ files = [
 
 [[tool.mypy.overrides]]
 # These test dependencies do not ship type information.
-module = ["businesstimedelta.*", "dateutil.*", "pytz.*"]
+module = ["business_duration", "businesstimedelta.*", "dateutil.*", "pytz.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
