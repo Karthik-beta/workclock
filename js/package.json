@@ -46,6 +46,10 @@
       "types": "./web.d.ts",
       "default": "./web.js"
     },
+    "./dayjs": {
+      "types": "./dayjs.d.ts",
+      "default": "./dayjs.js"
+    },
     "./package.json": "./package.json"
   },
   "types": "./node.d.ts",
@@ -56,6 +60,8 @@
     "bundler.d.ts",
     "web.js",
     "web.d.ts",
+    "dayjs.js",
+    "dayjs.d.ts",
     "errors.js",
     "errors.d.ts",
     "pkg/*/package.json",
@@ -74,6 +80,14 @@
   "engines": {
     "node": ">=22"
   },
+  "peerDependencies": {
+    "dayjs": "^1.10.4"
+  },
+  "peerDependenciesMeta": {
+    "dayjs": {
+      "optional": true
+    }
+  },
   "scripts": {
     "build": "npm run build:node && npm run build:bundler && npm run build:web && npm run build:unignore",
     "build:node": "wasm-pack build ../crates/workclock-wasm --release --target nodejs --out-dir ../../js/pkg/node --out-name workclock",
@@ -87,6 +101,8 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
+    "dayjs": "^1.11.23",
+    "dayjs-business-time": "1.0.4",
     "fast-check": "^4.10.2",
     "tinybench": "^6.2.2",
     "typescript": "^7.0.2",

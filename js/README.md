@@ -24,6 +24,10 @@ npm install workclock
 It runs on Node.js 22 or later, in bundlers and in browsers, and ships its
 TypeScript types.
 
+If you use `dayjs-business-time`, workclock 0.5 provides the Day.js plugin
+at `workclock/dayjs`. See the
+[Day.js migration guide](https://workclock.karthik.nz/docs/guides/migrating-from-dayjs-business-time/).
+
 ## Quickstart
 
 A London support desk works 09:00–17:00 with a lunch break, and is closed on
