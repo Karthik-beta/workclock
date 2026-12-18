@@ -28,6 +28,11 @@ If you use `dayjs-business-time`, workclock 0.5 provides the Day.js plugin
 at `workclock/dayjs`. See the
 [Day.js migration guide](https://workclock.karthik.nz/docs/guides/migrating-from-dayjs-business-time/).
 
+For Moment applications, install the optional `moment` peer and use
+`import moment from "workclock/moment-business-days"`. The
+[migration guide](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-days/)
+lists the supported methods and behaviour changes.
+
 ## Quickstart
 
 A London support desk works 09:00–17:00 with a lunch break, and is closed on
