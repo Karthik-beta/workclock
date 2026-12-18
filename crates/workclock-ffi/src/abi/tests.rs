@@ -18,21 +18,22 @@ fn read(buffer: *mut c_char) -> Value {
     }
 }
 
-fn build(bytes: &[u8]) -> (*mut WorkclockSchedule, Value) {
-    let mut handle = ptr::dangling_mut();
+fn build(bytes: &[u8], out: &mut *mut WorkclockSchedule) -> Value {
     // SAFETY: The input slice is live and cannot overlap the separate output slot.
-    let response = unsafe { workclock_schedule_new(bytes.as_ptr(), bytes.len(), &raw mut handle) };
-    (handle, read(response))
+    let response =
+        unsafe { workclock_schedule_new(bytes.as_ptr(), bytes.len(), ptr::from_mut(out)) };
+    read(response)
 }
 
 #[test]
 fn round_trip_and_share_a_handle() {
     assert_eq!(workclock_abi_version(), 1);
-    let (handle, built) = build(OFFICE);
+    let mut handle = ptr::null_mut();
+    let built = build(OFFICE, &mut handle);
     assert_eq!(built, json!({"built": true}));
-    assert!(!handle.is_null());
-    // SAFETY: The handle stays live until both readers have joined.
-    let schedule = unsafe { &*handle };
+    // SAFETY: Only the constructor can replace null with a live schedule.
+    // Both readers join before the owning handle is freed.
+    let schedule = unsafe { handle.as_ref() }.expect("successful build returned a null handle");
     std::thread::scope(|scope| {
         for _ in 0..2 {
             scope.spawn(move || {
@@ -62,7 +63,9 @@ fn build_errors_clear_output() {
             "no_working_time",
         ),
     ] {
-        let (handle, error) = build(input);
+        // A non-null initial value proves the constructor cleared the slot.
+        let mut handle = ptr::dangling_mut();
+        let error = build(input, &mut handle);
         assert!(handle.is_null());
         assert_eq!(error, json!({"error": code}));
     }
