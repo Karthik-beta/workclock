@@ -1,7 +1,6 @@
 name: Conformance
 
 on:
-  workflow_call:
   schedule:
     - cron: "41 3 * * *"
   workflow_dispatch:
@@ -35,32 +34,14 @@ jobs:
         with:
           node-version: "26"
           package-manager-cache: false
-      - run: uv sync --locked
-      - run: npm run build:node
+      - run: npm run build:node -- -- --locked
         working-directory: js
       - name: Replay the shared fixture and generated cases
         shell: bash
         env:
-          CONFORMANCE_COUNT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '10000' || '64' }}
-          CONFORMANCE_SEED: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.run_id || '1' }}
-        run: |
-          directory="$RUNNER_TEMP/conformance"
-          python3 tests/fixtures/conformance.py flatten "$directory"
-          CONFORMANCE_OUTPUT="$directory/generated.jsonl" \
-            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
-          for stream in workclock-conformance generated; do
-            input="$directory/$stream.jsonl"
-            rust="$directory/$stream.rust.jsonl"
-            python="$directory/$stream.python.jsonl"
-            js="$directory/$stream.js.jsonl"
-            CONFORMANCE_INPUT="$input" CONFORMANCE_OUTPUT="$rust" \
-              cargo test -p workclock --locked --test conformance replay -- --ignored --exact
-            uv run --locked python tests/python/replay_conformance.py "$input" "$python"
-            node js/test/replay-conformance.ts "$input" "$js"
-            count=()
-            if [ "$stream" = generated ]; then count=(--count "$CONFORMANCE_COUNT"); fi
-            python3 tests/fixtures/conformance.py check "$input" "$rust" "$python" "$js" "${count[@]}"
-          done
+          CONFORMANCE_COUNT: "10000"
+          CONFORMANCE_SEED: ${{ github.run_id }}
+        run: bash .github/scripts/replay-conformance.sh
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
