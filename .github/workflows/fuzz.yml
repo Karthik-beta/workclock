@@ -23,13 +23,28 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  fuzz-targets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          targets=$(python3 fuzz/seed_corpus.py --list-targets)
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
   fuzz:
+    needs: fuzz-targets
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.release_run && 300 || 60 }}
     strategy:
       fail-fast: false
       matrix:
-        target: [operations, business_days]
+        target: ${{ fromJSON(needs.fuzz-targets.outputs.targets) }}
     steps:
       - if: inputs.release_run && github.ref_type != 'tag'
         run: |
