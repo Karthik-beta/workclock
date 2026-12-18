@@ -41,6 +41,58 @@ def test_lists_match_single_calls(nights: Schedule) -> None:
     ]
 
 
+def test_empty_batch_lists(nights: Schedule) -> None:
+    results = {
+        "between_many": nights.between_many([], []),
+        "add_many": nights.add_many([], []),
+        "sub_many": nights.sub_many([], []),
+        "status_many": nights.status_many([]),
+        "next_change_many": nights.next_change_many([]),
+        "previous_change_many": nights.previous_change_many([]),
+        "is_business_day_many": nights.is_business_day_many([]),
+        "business_days_many": nights.business_days_many([], []),
+        "add_business_days_many": nights.add_business_days_many([], []),
+    }
+    for method, result in results.items():
+        assert isinstance(result, list), method
+        assert result == [], method
+
+
+def test_empty_batch_arrays(nights: Schedule) -> None:
+    instants = np.empty(0, dtype="datetime64[us]")
+    durations = np.empty(0, dtype="timedelta64[us]")
+    dates = np.empty(0, dtype="datetime64[D]")
+    counts = np.empty(0, dtype=np.int64)
+    status = nights.status_many(instants)
+    assert isinstance(status, tuple)
+    is_open, changes = status
+    results = {
+        "between_many": (
+            nights.between_many(instants, instants.copy()),
+            "timedelta64[us]",
+        ),
+        "add_many": (nights.add_many(instants, durations), "datetime64[us]"),
+        "sub_many": (nights.sub_many(instants, durations), "datetime64[us]"),
+        "status_many.is_open": (is_open, "bool"),
+        "status_many.changes": (changes, "datetime64[us]"),
+        "next_change_many": (nights.next_change_many(instants), "datetime64[us]"),
+        "previous_change_many": (
+            nights.previous_change_many(instants),
+            "datetime64[us]",
+        ),
+        "is_business_day_many": (nights.is_business_day_many(dates), "bool"),
+        "business_days_many": (nights.business_days_many(dates, dates.copy()), "int64"),
+        "add_business_days_many": (
+            nights.add_business_days_many(dates, counts),
+            "datetime64[D]",
+        ),
+    }
+    for method, (array, dtype) in results.items():
+        assert isinstance(array, np.ndarray), method
+        assert array.shape == (0,), method
+        assert array.dtype == np.dtype(dtype), method
+
+
 def test_batches_with_special_days_match_single_calls() -> None:
     # S6-S8: Tuesday's night is shorter, Monday's runs into Tuesday as usual.
     schedule = Schedule(
