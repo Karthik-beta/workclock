@@ -1209,6 +1209,7 @@ source = { editable = "." }
 [package.dev-dependencies]
 dev = [
     { name = "businesstimedelta" },
+    { name = "coverage" },
     { name = "holidays" },
     { name = "hypothesis" },
     { name = "mypy" },
@@ -1229,6 +1230,7 @@ mutation = [
 [package.metadata.requires-dev]
 dev = [
     { name = "businesstimedelta", specifier = "==1.0.1" },
+    { name = "coverage", specifier = ">=7.18.0" },
     { name = "holidays" },
     { name = "hypothesis" },
     { name = "mypy" },
