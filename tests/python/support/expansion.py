@@ -3,8 +3,9 @@
 
 from typing import Any
 
-from support.typed import WEEKDAYS
 from workclock import HolidayRules, RecurringHoliday
+
+from support.typed import WEEKDAYS
 
 
 def build_holiday_rules(spec: dict[str, Any]) -> HolidayRules:

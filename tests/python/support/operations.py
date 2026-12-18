@@ -3,6 +3,8 @@
 
 from collections.abc import Callable
 
+from workclock import CombinedSchedule, Schedule, WorkclockError
+
 from support.fixture import (
     Add,
     AddBusinessDays,
@@ -24,7 +26,6 @@ from support.fixture import (
     Sub,
 )
 from support.typed import error_kind
-from workclock import CombinedSchedule, Schedule, WorkclockError
 
 
 def run(build_schedule: Callable[[], Schedule | CombinedSchedule], op: Op) -> Expect:

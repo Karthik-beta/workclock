@@ -34,7 +34,9 @@ def test_expansions_match_every_design_example(case: dict[str, Any]) -> None:
             build_holiday_rules(case)
         return
     expected = {date.fromisoformat(d) for d in case["expect"]["dates"]}
-    assert build_holiday_rules(case).expand(range(first, last + 1)) == Holidays(expected)
+    assert build_holiday_rules(case).expand(range(first, last + 1)) == Holidays(
+        expected
+    )
 
 
 def test_us_federal_holidays_match_python_holidays() -> None:
