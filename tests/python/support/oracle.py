@@ -5,12 +5,14 @@
 
 It decides for every minute separately whether that minute is working time,
 and never builds or merges intervals. That makes it slow but easy to check
-against the spec by reading. Range and duration arithmetic uses whole minutes.
-Change searches allow sub-minute queries on minute-aligned rules.
+against the spec by reading. Most operations assume whole minutes.
+`between` uses whole seconds for sub-minute inputs. Change searches
+allow sub-minute queries on minute-aligned rules.
 """
 
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import chain
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -82,7 +84,7 @@ class Oracle:
         raise OracleError("no_working_time")
 
     def is_working(self, t: datetime) -> bool:
-        """Whether the minute starting at `t` is working time."""
+        """Whether `t` is working time."""
         return (
             self._available(t)
             and not self._on_break(t)
@@ -92,12 +94,17 @@ class Oracle:
     def between(self, a: datetime, b: datetime) -> timedelta:
         if b < a:
             return -self.between(b, a)
-        total = ZERO
         m = a.astimezone(UTC)
+        b = b.astimezone(UTC)
+        shifts = chain(self.workdays, self.breaks, self.special_days)
+        tick = MINUTE
+        if m.second or b.second or any(r.start.second or r.end.second for r in shifts):
+            tick = timedelta(seconds=1)
+        total = ZERO
         while m < b:
             if self.is_working(m):
-                total += MINUTE
-            m += MINUTE
+                total += tick
+            m += tick
         return total
 
     def add(self, t: datetime, d: timedelta) -> datetime:

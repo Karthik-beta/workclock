@@ -6,8 +6,9 @@
 //
 // It decides for every minute separately whether that minute is working time,
 // and never builds or merges intervals. That makes it slow but easy to check
-// against the spec by reading. Range and duration arithmetic uses whole
-// minutes. Change searches allow sub-minute queries on minute-aligned rules.
+// against the spec by reading. Most operations assume whole minutes.
+// `between` uses whole seconds for sub-minute inputs. Change searches
+// allow sub-minute queries on minute-aligned rules.
 // Instants and durations are milliseconds, and time zones come from `Intl`.
 // Dates are `YYYY-MM-DD` strings outside and days since 1970-01-01 inside.
 
@@ -46,7 +47,7 @@ export class Oracle {
     private readonly zone: Zone,
     private readonly workdays: Shifts[],
     private readonly specialDays: Shifts[],
-    private readonly breaks: Blocks[],
+    private readonly breaks: Shifts[],
     private readonly holidays: Blocks[],
     dates: number,
   ) {
@@ -90,7 +91,7 @@ export class Oracle {
     throw new OracleError("no_working_time");
   }
 
-  /** Whether the minute starting at `t` is working time. */
+  /** Whether `t` is working time. */
   isWorking(t: number): boolean {
     return this.available(t) && !this.onBreak(t) && !this.holidays.some((h) => h.contains(t));
   }
@@ -100,10 +101,15 @@ export class Oracle {
       // Not `-x`, which would give -0 where the engine gives 0.
       return 0 - this.between(b, a);
     }
+    const shifts = [...this.workdays, ...this.breaks, ...this.specialDays];
+    const tick =
+      a % MINUTE || b % MINUTE || shifts.some((r) => r.start % MINUTE || r.end % MINUTE)
+        ? 1000
+        : MINUTE;
     let total = 0;
-    for (let m = a; m < b; m += MINUTE) {
+    for (let m = a; m < b; m += tick) {
       if (this.isWorking(m)) {
-        total += MINUTE;
+        total += tick;
       }
     }
     return total;
@@ -402,8 +408,8 @@ abstract class Blocks {
 
 /** Shifts from `start` to `end` on the local dates for which `startsOn` holds. */
 abstract class Shifts extends Blocks {
-  private readonly start: number;
-  private readonly end: number;
+  readonly start: number;
+  readonly end: number;
 
   constructor(start: string, end: string, zone: Zone) {
     super(zone);
@@ -503,8 +509,8 @@ function dateText(day: number): string {
 }
 
 function timeOfDay(text: string): number {
-  const [h, m] = text.split(":").map(Number);
-  return (h * 60 + m) * MINUTE;
+  const [h, m, s = 0] = text.split(":").map(Number);
+  return (h * 60 + m) * MINUTE + s * 1000;
 }
 
 /** Monday is 0; 1970-01-01, day 0, was a Thursday. */

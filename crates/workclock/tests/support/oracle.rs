@@ -5,8 +5,9 @@
 //!
 //! It decides for every minute separately whether that minute is working time,
 //! and never builds or merges intervals. That makes it slow but easy to check
-//! against the spec by reading. Range and duration arithmetic uses whole
-//! minutes. Change searches allow sub-minute queries on minute-aligned rules.
+//! against the spec by reading. Most operations assume whole minutes.
+//! `between` uses whole seconds for sub-minute inputs. Change searches
+//! allow sub-minute queries on minute-aligned rules.
 
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -112,7 +113,7 @@ impl Oracle {
         Err(OracleError::NoWorkingTime)
     }
 
-    /// Whether the minute starting at `t` is working time.
+    /// Whether `t` is working time.
     pub fn is_working(&self, t: Timestamp) -> bool {
         self.available(t) && !self.on_break(t) && !self.holidays.iter().any(|h| h.contains(t))
     }
@@ -121,13 +122,27 @@ impl Oracle {
         if b < a {
             return -self.between(b, a);
         }
+        let mut boundaries = self
+            .workdays
+            .iter()
+            .chain(&self.breaks)
+            .flat_map(|r| [r.start, r.end])
+            .chain(self.special_days.iter().flat_map(|s| [s.start, s.end]));
+        let tick = if a.as_second() % 60 != 0
+            || b.as_second() % 60 != 0
+            || boundaries.any(|time| time.second() != 0)
+        {
+            SignedDuration::from_secs(1)
+        } else {
+            MINUTE
+        };
         let mut total = SignedDuration::ZERO;
         let mut m = a;
         while m < b {
             if self.is_working(m) {
-                total += MINUTE;
+                total += tick;
             }
-            m += MINUTE;
+            m += tick;
         }
         total
     }
