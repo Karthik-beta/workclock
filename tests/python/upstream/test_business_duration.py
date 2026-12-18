@@ -8,10 +8,10 @@ from itertools import repeat
 from math import isnan
 from zoneinfo import ZoneInfo
 
+import business_duration as upstream
 import holidays
 import pandas as pd
 import pytest
-from business_duration import businessDuration as upstream
 from workclock.compat.business_duration import businessDuration
 
 
@@ -19,13 +19,13 @@ def test_us_holidays_readme_example() -> None:
     start = pd.Timestamp(2017, 7, 1, 2, 2)
     end = pd.Timestamp(2017, 7, 7, 4, 48)
     args = time(7), time(17), [5, 6], holidays.US(subdiv="CA"), "hour"
-    assert upstream(start, end, *args) == 30
+    assert upstream.businessDuration(start, end, *args) == 30
     assert businessDuration(start, end, *args) == 30
 
 
 def test_inclusive_dates_readme_example() -> None:
     start, end = date(2018, 1, 1), date(2018, 3, 31)
-    assert upstream(start, end, unit="day") == 65
+    assert upstream.businessDuration(start, end, unit="day") == 65
     assert businessDuration(start, end, unit="day") == 65
 
 
@@ -42,7 +42,12 @@ def test_pandas_map_readme_example() -> None:
     days_off = {date(2018, 1, 1): "New Year's Day"}
     args = (time(8), time(17), [5, 6], days_off, "hour")
     expected = pd.Series([3.0, float("nan")], index=tickets.index)
-    before = map(upstream, tickets["created"], tickets["resolved"], *map(repeat, args))
+    before = map(
+        upstream.businessDuration,
+        tickets["created"],
+        tickets["resolved"],
+        *map(repeat, args),
+    )
     pd.testing.assert_series_equal(
         pd.Series(list(before), index=tickets.index), expected
     )
@@ -61,10 +66,10 @@ def test_pandas_map_readme_example() -> None:
 )
 def test_units(unit: str, expected: float) -> None:
     start, end = datetime(2026, 1, 4, 9), datetime(2026, 1, 4, 10)
-    assert businessDuration(start, end) == upstream(start, end) == 0
+    assert businessDuration(start, end) == upstream.businessDuration(start, end) == 0
     assert (
         businessDuration(start, end, weekendlist=None)
-        == upstream(start, end, weekendlist=None)
+        == upstream.businessDuration(start, end, weekendlist=None)
         == 60
     )
     assert businessDuration(start, end, weekendlist=[], unit=unit) == expected
@@ -72,7 +77,7 @@ def test_units(unit: str, expected: float) -> None:
 
 def test_invalid_ranges_and_options() -> None:
     start, end = datetime(2026, 1, 5, 9), datetime(2026, 1, 5, 10)
-    for duration in (upstream, businessDuration):
+    for duration in (upstream.businessDuration, businessDuration):
         assert isnan(duration(end, start))
         assert isnan(duration(date(2026, 1, 6), date(2026, 1, 5)))
         assert isnan(duration(None, end))
@@ -83,16 +88,31 @@ def test_invalid_ranges_and_options() -> None:
         assert duration(start, end, holidaylist=[start.date()]) == 0
 
 
+def test_issue_295_empty_windows_preserve_invalid_ranges() -> None:
+    start, end = datetime(2026, 1, 5, 9), datetime(2026, 1, 5, 10)
+    starts = pd.Series([start, end, pd.NaT])
+    ends = pd.Series([end, start, end])
+    expected = pd.Series([0.0, float("nan"), float("nan")])
+    for opens, closes, weekend in [
+        (time(9), time(9), []),
+        (None, None, list(range(7))),
+    ]:
+        assert businessDuration(start, end, opens, closes, weekend) == 0
+        pd.testing.assert_series_equal(
+            businessDuration(starts, ends, opens, closes, weekend), expected
+        )
+
+
 def test_exact_midnight_and_fractional_seconds() -> None:
     start, end = datetime(2026, 1, 5, 23, 59, 58), datetime(2026, 1, 5, 23, 59, 59)
-    assert upstream(start, end, unit="sec") == 2
+    assert upstream.businessDuration(start, end, unit="sec") == 2
     assert businessDuration(start, end, unit="sec") == 1
     assert businessDuration(start, end.replace(microsecond=500000), unit="sec") == 1.5
 
 
 def test_overnight_tail_and_holiday() -> None:
     start, end = datetime(2026, 1, 10, 0), datetime(2026, 1, 10, 2)
-    assert upstream(start, end, time(21), time(3), unit="hour") == 0
+    assert upstream.businessDuration(start, end, time(21), time(3), unit="hour") == 0
     assert businessDuration(start, end, time(21), time(3), unit="hour") == 2
     assert (
         businessDuration(
@@ -106,7 +126,7 @@ def test_elapsed_time_across_dst_in_scalar_and_series() -> None:
     zone = ZoneInfo("America/New_York")
     start = datetime(2026, 3, 8, 0, tzinfo=zone)
     end = datetime(2026, 3, 8, 4, tzinfo=zone)
-    assert upstream(start, end, weekendlist=None, unit="hour") == 4
+    assert upstream.businessDuration(start, end, weekendlist=None, unit="hour") == 4
     assert businessDuration(start, end, weekendlist=None, unit="hour") == 3
     assert (
         businessDuration(start, end.astimezone(UTC), weekendlist=None, unit="hour") == 3
