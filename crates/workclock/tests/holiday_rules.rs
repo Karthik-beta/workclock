@@ -312,7 +312,7 @@ prop_compose! {
             ObservedSpec::Previous,
         ]),
         weekend in prop_oneof![
-            Just(saturday_and_sunday()),
+            Just(expansion::saturday_and_sunday()),
             prop::sample::subsequence(DAYS.to_vec(), 0..7),
         ],
     ) -> RulesSpec {

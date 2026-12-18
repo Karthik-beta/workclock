@@ -80,7 +80,7 @@ pub enum Kind {
     },
 }
 
-fn saturday_and_sunday() -> Vec<DaySpec> {
+pub(super) fn saturday_and_sunday() -> Vec<DaySpec> {
     vec![DaySpec::Sat, DaySpec::Sun]
 }
 
