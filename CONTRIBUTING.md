@@ -189,12 +189,15 @@ cargo semver-checks -p workclock
 `fuzz/` holds [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets,
 outside the workspace. CI runs each target for a minute on every pull request,
 and `.github/workflows/fuzz.yml` runs them for 15 minutes every night and
-uploads any crashing inputs. libFuzzer needs Linux or macOS and nightly Rust;
+uploads saved findings on failure. libFuzzer needs Linux or macOS and nightly Rust;
 install with `cargo install --locked cargo-fuzz`, then:
 
 ```sh
-cargo +nightly fuzz run operations
+python3 fuzz/seed_corpus.py
+cargo +nightly fuzz run operations fuzz/evolved/operations -- -timeout=10 -rss_limit_mb=2048
 ```
+
+See [fuzz/README.md](fuzz/README.md) for corpus maintenance and release evidence.
 
 ### Python
 
