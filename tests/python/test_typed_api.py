@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 import pytz
 import workclock
+from dateutil.tz import gettz
 from workclock import (
     Break,
     Holidays,
@@ -94,6 +95,27 @@ def test_results_keep_the_input_tzinfo(office: Schedule) -> None:
         assert result == utc(5, 10)
     pytz_result = office.add(new_york.localize(datetime(2026, 1, 5, 4)), hours=1)
     assert pytz_result.tzname() == "EST"
+
+
+@pytest.mark.parametrize(
+    "zone",
+    [
+        pytest.param(ZoneInfo("America/New_York"), id="zoneinfo"),
+        pytest.param(gettz("America/New_York"), id="dateutil"),
+        pytest.param(pytz.timezone("America/New_York"), id="pytz"),
+    ],
+)
+def test_add_keeps_input_zone_across_dst(office: Schedule, zone: tzinfo | None) -> None:
+    assert zone is not None
+    friday = datetime(2026, 3, 6, 16, tzinfo=UTC).astimezone(zone)
+    monday = datetime(2026, 3, 9, 10, tzinfo=UTC)
+
+    result = office.add(friday, hours=2)
+
+    assert friday.utcoffset() == timedelta(hours=-5)
+    assert result.astimezone(UTC) == monday
+    assert result.tzinfo is monday.astimezone(zone).tzinfo
+    assert result.utcoffset() == timedelta(hours=-4)
 
 
 def test_zones_accept_names_and_tzinfo_objects() -> None:
