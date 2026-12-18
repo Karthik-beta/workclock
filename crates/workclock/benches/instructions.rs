@@ -1,21 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Karthik P
 // SPDX-License-Identifier: MIT
 
-//! Instruction counts for the three cases in `benchmarks/README.md`, measured
-//! with Callgrind on 10,000 pairs for `batch`, and for business days on the
-//! same schedule. That file says how to run them.
+//! Callgrind instruction counts for the Rust cases in `benchmarks/README.md`.
 
 mod common;
 
 use std::hint::black_box;
+use std::ops::RangeInclusive;
 
 use gungraun::prelude::*;
 use gungraun::{Callgrind, EventKind};
 use jiff::civil::{date, Date};
 use jiff::{SignedDuration, Timestamp};
-use workclock::{Error, Roll, Schedule};
+use workclock::{CombinedSchedule, Error, HolidayRules, Roll, Schedule, Status};
 
-use common::{at, office, pairs};
+use common::{
+    at, combination_window, england_holiday_rules, new_york_office, office, pairs, LUNCH_BREAK,
+    ONE_YEAR, OPEN, THIRTY_YEARS,
+};
 
 // The inputs are leaked so that dropping them is not counted.
 
@@ -73,6 +75,58 @@ fn add_business_days((schedule, d): (&Schedule, Date)) -> Result<Date, Error> {
     black_box(schedule.add_business_days(black_box(d), 20, Roll::Following))
 }
 
+fn at_instant(t: &str) -> (&'static Schedule, Timestamp) {
+    (Box::leak(Box::new(office())), at(t))
+}
+
+#[library_benchmark(setup = at_instant)]
+#[bench::open(OPEN)]
+#[bench::closed(LUNCH_BREAK)]
+fn status((schedule, t): (&Schedule, Timestamp)) -> Status {
+    black_box(schedule.status(black_box(t)))
+}
+
+#[library_benchmark(setup = at_instant)]
+#[bench::open(OPEN)]
+#[bench::closed(LUNCH_BREAK)]
+fn next_change((schedule, t): (&Schedule, Timestamp)) -> Option<Timestamp> {
+    black_box(schedule.next_change(black_box(t)))
+}
+
+#[library_benchmark(setup = at_instant)]
+#[bench::open(OPEN)]
+#[bench::closed(LUNCH_BREAK)]
+fn previous_change((schedule, t): (&Schedule, Timestamp)) -> Option<Timestamp> {
+    black_box(schedule.previous_change(black_box(t)))
+}
+
+fn holiday_input(years: RangeInclusive<i16>) -> (&'static HolidayRules, RangeInclusive<i16>) {
+    (Box::leak(Box::new(england_holiday_rules())), years)
+}
+
+#[library_benchmark(setup = holiday_input)]
+#[bench::one_year(ONE_YEAR)]
+#[bench::thirty_years(THIRTY_YEARS)]
+fn expand((rules, years): (&HolidayRules, RangeInclusive<i16>)) {
+    drop(black_box(rules.expand(black_box(years))));
+}
+
+fn combined_input(
+    combine: fn(&Schedule, &Schedule) -> CombinedSchedule,
+) -> (&'static CombinedSchedule, Timestamp, Timestamp) {
+    let combined = combine(&office(), &new_york_office());
+    let (a, b) = combination_window();
+    (Box::leak(Box::new(combined)), a, b)
+}
+
+#[library_benchmark(setup = combined_input)]
+#[bench::intersection(|a, b| a.intersect(b))]
+#[bench::union(|a, b| a.union(b))]
+#[bench::difference(|a, b| a.minus(b))]
+fn combined_between((schedule, a, b): (&CombinedSchedule, Timestamp, Timestamp)) -> SignedDuration {
+    black_box(schedule.between(black_box(a), black_box(b)))
+}
+
 library_benchmark_group!(
     name = per_call,
     config = LibraryBenchmarkConfig::default()
@@ -87,4 +141,20 @@ library_benchmark_group!(
     benchmarks = [is_business_day, business_days, add_business_days]
 );
 
-main!(library_benchmark_groups = per_call, many, dates);
+library_benchmark_group!(
+    name = core_operations,
+    benchmarks = [
+        status,
+        next_change,
+        previous_change,
+        expand,
+        combined_between
+    ]
+);
+
+main!(
+    library_benchmark_groups = per_call,
+    many,
+    dates,
+    core_operations
+);

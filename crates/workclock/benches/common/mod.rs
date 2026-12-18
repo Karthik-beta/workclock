@@ -3,9 +3,18 @@
 
 //! The schedule and inputs shared by the Rust benchmarks.
 
-use jiff::civil::{date, time};
+use std::ops::RangeInclusive;
+
+use jiff::civil::{date, time, Weekday::Monday};
 use jiff::{SignedDuration, Timestamp};
-use workclock::{Break, Holidays, Schedule, Weekdays, WorkDay};
+use workclock::{
+    Break, HolidayRules, Holidays, Observed, RecurringHoliday, Schedule, Weekdays, WorkDay,
+};
+
+pub const OPEN: &str = "2026-03-10T10:15:00Z";
+pub const LUNCH_BREAK: &str = "2026-03-10T12:30:00Z";
+pub const ONE_YEAR: RangeInclusive<i16> = 2027..=2027;
+pub const THIRTY_YEARS: RangeInclusive<i16> = 2027..=2056;
 
 pub fn office() -> Schedule {
     let holidays = [
@@ -38,6 +47,36 @@ pub fn office() -> Schedule {
 
 pub fn at(text: &str) -> Timestamp {
     text.parse().unwrap()
+}
+
+pub fn new_york_office() -> Schedule {
+    Schedule::builder()
+        .time_zone("America/New_York")
+        .rule(WorkDay::new(
+            time(9, 0, 0, 0),
+            time(17, 0, 0, 0),
+            Weekdays::MON_TO_FRI,
+        ))
+        .build()
+        .unwrap()
+}
+
+pub fn combination_window() -> (Timestamp, Timestamp) {
+    (at("2026-03-23T00:00:00Z"), at("2026-03-30T00:00:00Z"))
+}
+
+pub fn england_holiday_rules() -> HolidayRules {
+    HolidayRules::new([
+        RecurringHoliday::fixed(1, 1).unwrap(),
+        RecurringHoliday::easter(-2).unwrap(),
+        RecurringHoliday::easter(1).unwrap(),
+        RecurringHoliday::nth_weekday(5, 1, Monday).unwrap(),
+        RecurringHoliday::last_weekday(5, Monday).unwrap(),
+        RecurringHoliday::last_weekday(8, Monday).unwrap(),
+        RecurringHoliday::fixed(12, 25).unwrap(),
+        RecurringHoliday::fixed(12, 26).unwrap(),
+    ])
+    .observed(Observed::Next)
 }
 
 /// Pair `i` starts `i * 7919 mod 525600` minutes into 2026 and lasts

@@ -1,6 +1,6 @@
 # Benchmarks
 
-The Rust, Python and JavaScript suites measure the same three cases, all with
+The Rust, Python and JavaScript suites share three cases, all with
 one schedule: Europe/London, Monday to Friday 09:00–17:00, a 12:00–13:00
 break, and the bank holidays of England in 2026 and 2027. The 2027 ones are
 there because businesstimedelta 1.0.1 raises `TypeError` for instants after
@@ -13,6 +13,23 @@ its last holiday (upstream issue 8).
 | `batch` | `between` for 1,000,000 pairs: pair `i` starts `i * 7919 mod 525600` minutes into 2026 and lasts `i * 104729 mod 10080` minutes |
 
 Building the schedule and the pairs is not timed.
+
+## Rust core operations
+
+Criterion measures wall-clock time and Gungraun counts instructions for the
+following Rust cases. Schedule, combination and holiday-rule construction runs
+before measurement.
+
+| Group | Calls and inputs |
+|---|---|
+| `changes` | `status`, `next_change` and `previous_change` on the London schedule at 10:15 (open) and 12:30 (lunch break) UTC on Tuesday 2026-03-10. All transitions are within the same workweek. |
+| `holiday_expansion` | `HolidayRules::expand` for 2027 alone and for 2027–2056 inclusive. The eight England and Wales rules use next-free-day observance and include fixed dates, Easter offsets and weekday rules. Each measurement includes freeing the expanded dates. |
+| `combinations` | `between` for 2026-03-23 to 2026-03-30 UTC on the intersection, union and London-minus-New York difference. The New York schedule works 09:00–17:00 on weekdays. The interval crosses London's spring clock change. |
+
+The transition cases give typical single-week costs with a reused schedule.
+The engine currently rebuilds working blocks for each query. Verifying the
+cached-week target in [#311](https://github.com/Karthik-beta/workclock/issues/311)
+requires a cached query path.
 
 ## Standard-library baselines
 
@@ -77,6 +94,10 @@ cargo bench -p workclock --bench instructions
 Each run compares itself with the previous one. To compare two commits, run
 the first with `-- --save-baseline=base` and the second with
 `-- --baseline=base`; a regression makes the run exit with status 3.
+The new core operations initially report instruction counts without a
+regression threshold. The existing `single` and `year` gates compare
+against the pull request base. A release comparison against v0.4.1 still
+needs measurements on the same runner and toolchain.
 
 ### Python
 
