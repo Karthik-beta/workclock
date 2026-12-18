@@ -1,0 +1,1 @@
+- Add schedule format v1, a JSON Schema and a bounded Rust parser for rule and combined schedules.

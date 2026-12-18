@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Karthik-beta/workclock/main/spec/schedule-v1.schema.json",
+  "title": "workclock schedule v1",
+  "type": "object",
+  "required": ["spec", "schedule"],
+  "additionalProperties": false,
+  "properties": {
+    "spec": { "const": 1 },
+    "schedule": { "$ref": "#/$defs/schedule" }
+  },
+  "$defs": {
+    "schedule": {
+      "oneOf": [
+        { "$ref": "#/$defs/rules" },
+        { "$ref": "#/$defs/combined" }
+      ]
+    },
+    "rules": {
+      "type": "object",
+      "required": ["type", "zone"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "rules" },
+        "zone": { "type": "string" },
+        "workdays": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/hours" } },
+        "breaks": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/hours" } },
+        "holidays": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/holiday" } },
+        "specialdays": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/special" } },
+        "holiday_rules": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/holiday_group" } }
+      }
+    },
+    "combined": {
+      "type": "object",
+      "required": ["type", "left", "op", "right"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "combined" },
+        "left": { "$ref": "#/$defs/schedule" },
+        "op": { "enum": ["intersect", "union", "minus"] },
+        "right": { "$ref": "#/$defs/schedule" }
+      }
+    },
+    "zone_override": { "type": ["string", "null"] },
+    "time": {
+      "type": "string",
+      "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\\.[0-9]{1,9})?)?(?![\\s\\S])"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^(?:[0-9]{4}|-00(?!0000)[0-9]{4})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])(?![\\s\\S])"
+    },
+    "dates": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/date" } },
+    "date_range": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "$ref": "#/$defs/date" }
+    },
+    "day": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
+    "days": { "type": "array", "maxItems": 7, "items": { "$ref": "#/$defs/day" } },
+    "hours": {
+      "type": "object",
+      "required": ["start", "end", "days"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "$ref": "#/$defs/time" },
+        "end": { "$ref": "#/$defs/time" },
+        "days": { "$ref": "#/$defs/days" },
+        "zone": { "$ref": "#/$defs/zone_override" }
+      }
+    },
+    "holiday": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dates": { "$ref": "#/$defs/dates" },
+        "ranges": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/date_range" } },
+        "zone": { "$ref": "#/$defs/zone_override" }
+      }
+    },
+    "special": {
+      "type": "object",
+      "required": ["start", "end", "dates"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "$ref": "#/$defs/time" },
+        "end": { "$ref": "#/$defs/time" },
+        "dates": { "$ref": "#/$defs/dates" },
+        "zone": { "$ref": "#/$defs/zone_override" }
+      }
+    },
+    "holiday_group": {
+      "type": "object",
+      "required": ["holidays", "years"],
+      "additionalProperties": false,
+      "properties": {
+        "holidays": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/recurring" } },
+        "years": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/year" }
+        },
+        "observed": { "enum": ["none", "nearest", "next", "previous"], "default": "none" },
+        "weekend": { "anyOf": [{ "$ref": "#/$defs/days" }, { "type": "null" }] },
+        "zone": { "$ref": "#/$defs/zone_override" }
+      }
+    },
+    "year": { "type": "integer", "minimum": -9999, "maximum": 9999 },
+    "month": { "type": "integer", "minimum": 1, "maximum": 12 },
+    "day_of_month": { "type": "integer", "minimum": 1, "maximum": 31 },
+    "recurring": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "first_year": { "anyOf": [{ "$ref": "#/$defs/year" }, { "type": "null" }] },
+        "last_year": { "anyOf": [{ "$ref": "#/$defs/year" }, { "type": "null" }] }
+      },
+      "oneOf": [
+        {
+          "required": ["month", "day"],
+          "properties": {
+            "type": { "const": "fixed" },
+            "month": { "$ref": "#/$defs/month" },
+            "day": { "$ref": "#/$defs/day_of_month" }
+          }
+        },
+        {
+          "required": ["month", "n", "weekday"],
+          "properties": {
+            "type": { "const": "nth_weekday" },
+            "month": { "$ref": "#/$defs/month" },
+            "n": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "weekday": { "$ref": "#/$defs/day" }
+          }
+        },
+        {
+          "required": ["month", "weekday"],
+          "properties": {
+            "type": { "const": "last_weekday" },
+            "month": { "$ref": "#/$defs/month" },
+            "weekday": { "$ref": "#/$defs/day" }
+          }
+        },
+        {
+          "required": ["month", "day", "weekday"],
+          "properties": {
+            "type": { "enum": ["weekday_before", "weekday_after"] },
+            "month": { "$ref": "#/$defs/month" },
+            "day": { "$ref": "#/$defs/day_of_month" },
+            "weekday": { "$ref": "#/$defs/day" }
+          }
+        },
+        {
+          "required": ["offset"],
+          "properties": {
+            "type": { "enum": ["easter", "orthodox_easter"] },
+            "offset": { "type": "integer", "minimum": -100, "maximum": 100 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}
