@@ -93,9 +93,14 @@ instants. A missing change is JSON `null`.
 for no cutoff. `hours_on` through `business_date_of` require a rule schedule.
 `periods` returns a limit error when the result would exceed 8,192 periods.
 Holiday expansion applies the same rules, year and candidate-date limits as
-a document with a single recurring holiday group. Engine work can still grow
-with the requested range or amount. Hosts accepting untrusted requests should
-bound ranges and durations for their workload.
+a document with a single recurring holiday group.
+
+These limits do not bound execution time. A sparse schedule can require a
+long scan even when the result contains few periods. Hosts accepting
+untrusted requests should cap date ranges, durations and business-day
+counts. For period and change searches, restrict schedule complexity and
+the number of holiday and special dates, which increase the search bound.
+The ABI has no per-call work budget or cancellation mechanism.
 
 ## Errors
 
