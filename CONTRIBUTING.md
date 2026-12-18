@@ -18,7 +18,9 @@ Thanks for helping. By participating you agree to the
 
 - **No fix without a failing test.** A bug fix starts with a test that fails on
   the current code. Upstream businesstimedelta issues are first reproduced
-  against businesstimedelta 1.0.1.
+  against businesstimedelta 1.0.1. Include the issue number in the regression
+  test name so a failure points back to the report. For example, a Python
+  test for issue #123 could be named `test_issue_123_skips_a_holiday`.
 - **New functionality comes with tests.** A new feature adds its DESIGN.md
   examples to the shared fixture and tests in every binding it reaches, in
   the same pull request.
