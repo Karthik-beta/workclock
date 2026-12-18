@@ -10,8 +10,8 @@ import { NoWorkingTimeError } from "workclock";
 import moment from "workclock/moment-business-days";
 
 afterEach(() => {
-  moment.updateLocale("workclock-test", undefined);
   moment.locale("en");
+  moment.defineLocale("workclock-test", null);
 });
 
 describe("workclock business date semantics", () => {
@@ -39,7 +39,8 @@ describe("workclock business date semantics", () => {
     expect(friday.businessAdd(1).toISOString()).toBe("2026-12-06T18:30:00.000Z");
     expect(friday.businessAdd(2).format("YYYY-MM-DD")).toBe("2026-12-14");
     moment.updateLocale("workclock-test", { workingWeekdays: [5] });
-    expect(friday.isBusinessDay()).toBe(true);
+    expect(friday.isBusinessDay()).toBe(false);
+    expect(moment.utc("2026-12-04T18:30:00Z").isBusinessDay()).toBe(true);
   });
 
   it("preserves wall time, fixed offsets, and upstream copy and mutation behavior", () => {
