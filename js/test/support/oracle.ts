@@ -6,9 +6,9 @@
 //
 // It decides for every minute separately whether that minute is working time,
 // and never builds or merges intervals. That makes it slow but easy to check
-// against the spec by reading. Every instant, duration and rule time it is
-// given must be a whole number of minutes. Instants and durations are
-// milliseconds; time zones come from `Intl`, not from the engine's database.
+// against the spec by reading. Range and duration arithmetic uses whole
+// minutes. Change searches allow sub-minute queries on minute-aligned rules.
+// Instants and durations are milliseconds, and time zones come from `Intl`.
 // Dates are `YYYY-MM-DD` strings outside and days since 1970-01-01 inside.
 
 import type { Roll } from "../../node.js";
@@ -167,17 +167,22 @@ export class Oracle {
 
   /** The first minute after `t` whose status differs from the one before. */
   nextChange(t: number): number | null {
-    for (let x = t; x - t < this.searchLimit && x + MINUTE <= LAST; x += MINUTE) {
-      if (this.isWorking(x + MINUTE) !== this.isWorking(x)) {
-        return x + MINUTE;
+    const first = (Math.floor(t / MINUTE) + 1) * MINUTE;
+    let previous = this.isWorking(t);
+    for (let x = first; x - t <= this.searchLimit && x <= LAST; x += MINUTE) {
+      const working = this.isWorking(x);
+      if (working !== previous) {
+        return x;
       }
+      previous = working;
     }
     return null;
   }
 
   /** The last minute up to `t` whose status differs from the one before. */
   previousChange(t: number): number | null {
-    for (let x = t; t - x <= this.searchLimit && x - MINUTE >= FIRST; x -= MINUTE) {
+    const first = Math.floor(t / MINUTE) * MINUTE;
+    for (let x = first; t - x <= this.searchLimit && x - MINUTE >= FIRST; x -= MINUTE) {
       if (this.isWorking(x - MINUTE) !== this.isWorking(x)) {
         return x;
       }
