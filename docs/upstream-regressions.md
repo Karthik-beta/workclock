@@ -17,6 +17,7 @@ fixture. Some rows translate the report into workclock's own API.
 | [moment-business-days #67](https://github.com/eduolalo/moment-business-days/issues/67) | `moment-business-days-67` | With Mondays only and Apr 8 2019 closed, one business day back from Apr 10 finds Apr 1. |
 | [moment-business-days #84](https://github.com/eduolalo/moment-business-days/issues/84), [#88](https://github.com/eduolalo/moment-business-days/issues/88) | `moment-business-days-84`, `moment-business-days-88` | The week of Labor Day 2015 contains four business dates, and the configured Jan 1 2021 holiday is excluded. These assert holiday membership and counts. Grouping dates into month/week arrays is outside these cases. |
 | [moment-business-days #114](https://github.com/eduolalo/moment-business-days/issues/114) | `moment-business-days-114` | May 24 through May 31 2025, with May 31 excluded, contains five business dates. |
+| [moment-business-time #17](https://github.com/lennym/moment-business-time/issues/17) | `moment-business-time-17` | Sunday evening to Monday 06:00 gives zero working time on a weekday office schedule. The timestamps come from the maintainer's [minimal regression test](https://github.com/lennym/moment-business-time/commit/368c992) for the hang. |
 | [moment-business-time #24](https://github.com/lennym/moment-business-time/issues/24) | `moment-business-time-24` | Eight working hours from Thu Feb 26 2015 at noon in Amsterdam end Mon Mar 2 at noon, skipping the Friday holiday. The case makes the report's local-time interpretation explicit. |
 | [moment-business-time #34](https://github.com/lennym/moment-business-time/issues/34) | `moment-business-time-34` | A single noon-to-04:00 window spans 16 hours. This gives the requested overnight behavior. |
 | [moment-business-time #52](https://github.com/lennym/moment-business-time/issues/52) | `moment-business-time-52` | Adding 121 working minutes from Wed Mar 23 at 22:00 reaches Thu Mar 24 at 16:01 when each weekday closes at midnight. |
@@ -43,15 +44,16 @@ fixture. Some rows translate the report into workclock's own API.
 ## Remaining gaps
 
 - [dayjs-business-time #7](https://github.com/rankmyapp/dayjs-business-time/issues/7)
-  reports an extra day. The written report omits a complete schedule and input.
+  reports an extra day. The screenshot identifies the branch after the final
+  business segment, but provides no schedule, input timestamp or intended result.
 - [moment-business-days #98](https://github.com/eduolalo/moment-business-days/issues/98)
   gives no reproduction. [#84](https://github.com/eduolalo/moment-business-days/issues/84)
   and [#88](https://github.com/eduolalo/moment-business-days/issues/88) still need
   separate coverage if a migration guide claims month/week grouping behavior.
-- [moment-business-time #17](https://github.com/lennym/moment-business-time/issues/17)
-  depends on machine-local settings and an unstated work schedule.
-  [#41](https://github.com/lennym/moment-business-time/issues/41) uses a working
-  month, which has no equivalent duration in the shared fixture.
+- The later offset-specific example in [moment-business-time #17](https://github.com/lennym/moment-business-time/issues/17)
+  expects a working hour on a Sunday with Sunday disabled. The fixture covers
+  the maintainer's reproduced hang. [#41](https://github.com/lennym/moment-business-time/issues/41)
+  uses a working month, which has no equivalent duration in the shared fixture.
 - [luxon-business-days #35](https://github.com/amaidah/luxon-business-days/issues/35)
   is about the returned object's zone. The shared fixture compares instants
   and dates. [#70](https://github.com/amaidah/luxon-business-days/issues/70)
