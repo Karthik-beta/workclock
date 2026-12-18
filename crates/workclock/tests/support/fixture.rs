@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use jiff::civil::{Date, Time};
 use jiff::Timestamp;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::spec::ScheduleSpec;
 
@@ -32,7 +32,7 @@ pub struct Case {
     pub expect: Expect,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
     Between {
@@ -82,12 +82,12 @@ pub enum Op {
     AddBusinessDays {
         date: String,
         n: i64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         roll: Option<String>,
     },
     BusinessDateOf {
         t: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         cutoff: Option<String>,
     },
     Build,

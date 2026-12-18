@@ -15,31 +15,14 @@ from zoneinfo import ZoneInfo
 import holidays
 import numpy as np
 import pytest
+from support.expansion import build_holiday_rules
 from support.fixture import PATH
 from workclock import HolidayRules, Holidays, RecurringHoliday, Schedule, WorkDay
 
-DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 EXPANSIONS = json.loads(PATH.read_text(encoding="utf-8"))["expansions"]
 
 JAN, FEB, MAY, JUN, JUL, AUG, SEP, OCT, NOV, DEC = 1, 2, 5, 6, 7, 8, 9, 10, 11, 12
 MON, THU = 0, 3
-
-
-def build(spec: dict[str, Any]) -> HolidayRules:
-    def holiday(fields: dict[str, Any]) -> RecurringHoliday:
-        kwargs = dict(fields)
-        if "weekday" in kwargs:
-            kwargs["weekday"] = DAYS.index(kwargs["weekday"])
-        made = getattr(RecurringHoliday, kwargs.pop("type"))(**kwargs)
-        assert isinstance(made, RecurringHoliday)
-        return made
-
-    options = {}
-    if "observed" in spec:
-        options["observed"] = spec["observed"]
-    if "weekend" in spec:
-        options["weekend"] = [DAYS.index(day) for day in spec["weekend"]]
-    return HolidayRules(map(holiday, spec["holidays"]), **options)
 
 
 @pytest.mark.parametrize("case", EXPANSIONS, ids=[c["id"] for c in EXPANSIONS])
@@ -48,10 +31,10 @@ def test_expansions_match_every_design_example(case: dict[str, Any]) -> None:
     if "error" in case["expect"]:
         assert case["expect"]["error"] == "invalid_holiday_rule"
         with pytest.raises(ValueError, match="invalid holiday rule: "):
-            build(case)
+            build_holiday_rules(case)
         return
     expected = {date.fromisoformat(d) for d in case["expect"]["dates"]}
-    assert build(case).expand(range(first, last + 1)) == Holidays(expected)
+    assert build_holiday_rules(case).expand(range(first, last + 1)) == Holidays(expected)
 
 
 def test_us_federal_holidays_match_python_holidays() -> None:

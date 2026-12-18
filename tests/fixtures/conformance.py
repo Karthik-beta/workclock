@@ -1,0 +1,125 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
+"""Export the shared fixture and check byte-identical replay transcripts."""
+
+import argparse
+import json
+import shutil
+from datetime import UTC, datetime
+from itertools import zip_longest
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).parent
+
+
+def json_line(record: object) -> bytes:
+    return (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def utc(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stamp = datetime.fromisoformat(value).astimezone(UTC)
+    return stamp.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def normalize(expected: dict[str, Any]) -> dict[str, Any]:
+    if "instant" in expected:
+        return {"instant": utc(expected["instant"])}
+    if "period" in expected:
+        return {"period": [utc(stamp) for stamp in expected["period"]]}
+    if "periods" in expected:
+        return {"periods": [[utc(a), utc(b)] for a, b in expected["periods"]]}
+    if "status" in expected:
+        status = expected["status"]
+        return {"status": {**status, "change": utc(status["change"])}}
+    if "change" in expected:
+        return {"change": utc(expected["change"])}
+    return expected
+
+
+def flatten(directory: Path) -> None:
+    fixture = json.loads((HERE / "design_examples.json").read_text(encoding="utf-8"))
+
+    def schedule(name: str) -> dict[str, Any]:
+        if name in fixture["combined_schedules"]:
+            left, operator, right = fixture["combined_schedules"][name]
+            return {"spec": 1, "combine": [schedule(left), operator, schedule(right)]}
+        return {"spec": 1, **fixture["schedules"][name]}
+
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "workclock-conformance.jsonl").open("wb") as stream:
+        for case in fixture["cases"] + fixture["combinations"]:
+            fields = dict(case)
+            record = {
+                "id": fields.pop("id"),
+                "schedule": schedule(fields.pop("schedule")),
+                "op": fields.pop("op"),
+                "expected": normalize(fields.pop("expect")),
+                "input": fields,
+            }
+            stream.write(json_line(record))
+        for case in fixture["expansions"]:
+            fields = dict(case)
+            record = {
+                "id": fields.pop("id"),
+                "schedule": None,
+                "op": "expand_holidays",
+                "expected": fields.pop("expect"),
+                "input": fields,
+            }
+            stream.write(json_line(record))
+    shutil.copyfile(HERE / "conformance.md", directory / "workclock-conformance.md")
+
+
+def check(stream: Path, transcripts: list[Path], count: int | None) -> None:
+    records = stream.read_bytes().splitlines(keepends=True)
+    if not records or (count is not None and len(records) != count):
+        required = count if count is not None else "at least one"
+        raise SystemExit(f"{stream}: expected {required} case(s), got {len(records)}")
+    expected = []
+    ids = set()
+    for line in records:
+        record = json.loads(line)
+        if record["id"] in ids:
+            raise SystemExit(f"{stream}: duplicate case {record['id']}")
+        ids.add(record["id"])
+        expected.append(json_line({"id": record["id"], "result": record["expected"]}))
+    for path in transcripts:
+        actual = path.read_bytes().splitlines(keepends=True)
+        for index, (want, got) in enumerate(zip_longest(expected, actual)):
+            if want != got:
+                case = (
+                    records[index].decode().rstrip()
+                    if index < len(records)
+                    else "<extra row>"
+                )
+                raise SystemExit(
+                    f"{path}:{index + 1}: transcript differs\n"
+                    f"case: {case}\nexpected bytes: {want!r}\nactual bytes:   {got!r}"
+                )
+    print(
+        f"{len(transcripts)} transcripts match all {len(records)} cases byte for byte."
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    export = commands.add_parser("flatten")
+    export.add_argument("directory", type=Path)
+    compare = commands.add_parser("check")
+    compare.add_argument("stream", type=Path)
+    compare.add_argument("transcripts", type=Path, nargs="+")
+    compare.add_argument("--count", type=int)
+    args = parser.parse_args()
+    if args.command == "flatten":
+        flatten(args.directory)
+    else:
+        check(args.stream, args.transcripts, args.count)
+
+
+if __name__ == "__main__":
+    main()

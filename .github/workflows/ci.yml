@@ -519,6 +519,7 @@ jobs:
         working-directory: website
       - run: npm run build
         working-directory: website
+      - run: python3 tests/fixtures/conformance.py flatten website/out/conformance
       - run: npm run check:agents
         working-directory: website
       - run: npx playwright install --with-deps chromium
@@ -669,11 +670,14 @@ jobs:
       - run: python3 .github/scripts/changelog.py check
       - run: python3 .github/scripts/changelog_test.py
 
+  conformance:
+    uses: ./.github/workflows/conformance.yml
+
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz-targets, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
+    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz-targets, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog, conformance]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
