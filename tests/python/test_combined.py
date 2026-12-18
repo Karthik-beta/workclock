@@ -121,9 +121,18 @@ def test_numpy_batches() -> None:
 
 def test_a_combined_schedule_has_no_operations_on_dates() -> None:
     both = LONDON & NEW_YORK
-    dated = [n for n in dir(Schedule) if "business" in n or n == "hours_on"]
-    assert len(dated) == 8
-    assert not [n for n in dated if hasattr(both, n)]
+    for name in (
+        "add_business_days",
+        "add_business_days_many",
+        "business_date_of",
+        "business_days",
+        "business_days_many",
+        "hours_on",
+        "is_business_day",
+        "is_business_day_many",
+    ):
+        assert callable(getattr(Schedule, name)), name
+        assert not hasattr(both, name), name
 
 
 @pytest.mark.parametrize("operation", OPERATORS.values())
