@@ -1,0 +1,48 @@
+---
+title: Migrating from moment-business-time
+description: Move working hours from the Moment locale into a workclock Schedule and migrate working-time arithmetic, overnight shifts and opening checks.
+---
+
+Replace `t.addWorkingTime(n, "hours")` with `schedule.add(t.toDate(), n * 3_600_000)` after moving the business hours into a `Schedule`. This guide uses the [moment-business-time 2.0.0 API](https://www.npmjs.com/package/moment-business-time/v/2.0.0) and its [published implementation](https://github.com/lennym/moment-business-time/blob/b3da1f96ca62ef9fa38303d25a7da3d414ce85b2/lib/business-hours.js).
+
+## Replace each call
+
+| moment-business-time | workclock | Notes |
+|---|---|---|
+| Locale `workinghours` and exact `holidays` | `workday`, `break` and `holidays` rules on a `Schedule` | Set the business's IANA time zone on the schedule. |
+| `t.addWorkingTime(n, "hours")` | `schedule.add(t.toDate(), n * 3_600_000)` | Use the returned `Date`. The Moment method edits `t`. |
+| `t.subtractWorkingTime(n, "hours")` | `schedule.sub(t.toDate(), n * 3_600_000)` | Use the returned `Date`. |
+| `end.workingDiff(start, "hours", true)` | `schedule.between(start.toDate(), end.toDate()) / 3_600_000` | Pass the start first. For a whole-hour result, truncate toward zero. |
+| `t.isWorkingTime()` | `schedule.isWorking(t.toDate())` | At closing time, workclock reports closed. |
+| `t.nextTransitionTime()` | `schedule.status(t.toDate())` | From 0.5, read `closesAt` when `isOpen` is true and `opensAt` otherwise. See [Open now](/docs/guides/open-now/). |
+
+Use the arithmetic rows for working durations. For calls that move by calendar business days, use the [business-day guide](/docs/guides/business-days/) and decide how you want to handle the original time of day. For recurring holiday patterns, see [Holiday calendars](/docs/guides/holiday-calendars/).
+
+## Move the working hours into a schedule
+
+For an office open Monday to Friday from 09:00 to 17:00 with a lunch break, the locale's two daily segments become one workday and one break. These examples use the lunch schedule in shared fixture cases K2, K3 and K5.
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  timeZone: "UTC",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+  ],
+});
+
+office.add("2026-01-05T11:30:00Z", 3_600_000); // Date 2026-01-05T13:30:00.000Z
+office.sub("2026-01-05T13:30:00Z", 3_600_000); // Date 2026-01-05T11:30:00.000Z
+office.between("2026-01-05T12:30:00Z", "2026-01-05T14:00:00Z"); // 3_600_000 ms
+```
+
+## What changes
+
+- **Overnight shifts.** A single `workday` rule from 22:00 to 06:00 covers Monday night through Tuesday morning. In UTC, that is eight hours (O1). The upstream request describes the need for a shift that runs past midnight. [moment-business-time #34](https://github.com/lennym/moment-business-time/issues/34)
+- **Split shifts.** With working periods from 08:00 to 12:00 and from 13:00 to 17:00, `between` from 08:00 to 09:00 counts one hour (K6). The upstream report describes a difference calculation that also counted the later segment. [moment-business-time #42](https://github.com/lennym/moment-business-time/issues/42)
+- **Repeated local times.** For a shift covering both occurrences of 02:00 in Amsterdam on 30 October 2022, adding one working hour to 02:00 with offset `+02:00` gives 02:00 with offset `+01:00` (D13). The upstream report observed the starting instant returned unchanged. [moment-business-time #58](https://github.com/lennym/moment-business-time/issues/58)
+- **Closing boundaries.** The plugin's `isWorkingTime()` includes the end of a segment. workclock excludes it, so the office in the example is closed from 12:00 through the break and reopens at 13:00 (W3, ST11). [JavaScript status tests](https://github.com/Karthik-beta/workclock/blob/main/js/test/schedule.test.ts)
+
+The case IDs refer to the [shared test fixture](https://github.com/Karthik-beta/workclock/blob/main/tests/fixtures/design_examples.json), exercised by Rust, Python and JavaScript.

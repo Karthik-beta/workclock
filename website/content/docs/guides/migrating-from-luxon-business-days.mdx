@@ -1,0 +1,45 @@
+---
+title: Migrating from luxon-business-days
+description: Replace Luxon business-day arithmetic with workclock calendar dates and per-schedule working weeks and holidays.
+---
+
+Replace `dt.plusBusiness({ days: n })` with `schedule.addBusinessDays(dt.toISODate(), n)` for a valid Luxon `DateTime` and a nonzero whole number of days. Keep Luxon for any date-time handling you still need. The examples below use [luxon-business-days 3.0.1](https://www.npmjs.com/package/luxon-business-days/v/3.0.1) and its [published implementation](https://github.com/amaidah/luxon-business-days/blob/f5d875c5993d6a6b6008dc50992899eb5d7379f0/src/index.js).
+
+## Replace each call
+
+| luxon-business-days | workclock | Notes |
+|---|---|---|
+| `dt.setupBusiness({ businessDays })` | `days` on a `workday` rule | Translate ISO weekday numbers 1–7 to `"mon"` through `"sun"`. |
+| `dt.setupBusiness({ holidayMatchers })` | A `holidays` rule with explicit dates | Supply the dates your calendar observes. See [Holiday calendars](/docs/guides/holiday-calendars/) for recurring rules. |
+| `dt.isBusinessDay() && !dt.isHoliday()` | `schedule.isBusinessDay(dt.toISODate())` | The plugin's `isBusinessDay()` checks weekdays alone. workclock applies the schedule's holiday rules as part of the check. |
+| `dt.plusBusiness({ days: n })` | `schedule.addBusinessDays(dt.toISODate(), n)` | Pass a whole number. Supply `1` for `dt.plusBusiness()`. |
+| `dt.minusBusiness({ days: n })` | `schedule.addBusinessDays(dt.toISODate(), -n)` | Supply `-1` for `dt.minusBusiness()`. |
+
+Use the calendar date from the zone your application uses for business days when you call `toISODate()`. The result of `addBusinessDays` is a `YYYY-MM-DD` string. Keep the time of day and zone separately if your caller needs a date-time result.
+
+## Set up the schedule
+
+This office works Monday to Friday and closes on Wednesday 7 January. Set the holidays explicitly to carry over the ones your application uses, including any default matchers you relied on.
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  timeZone: "UTC",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-01-07"] },
+  ],
+});
+
+office.isBusinessDay("2026-01-07"); // false
+office.addBusinessDays("2026-01-06", 1); // "2026-01-08"
+```
+
+## What changes
+
+- **Holiday dates apply throughout the day.** An older upstream report showed a built-in Thanksgiving matcher missing the holiday at 01:00 because it compared instants. The 3.0.1 matcher [compares calendar fields](https://github.com/amaidah/luxon-business-days/blob/f5d875c5993d6a6b6008dc50992899eb5d7379f0/src/holidays.js). In workclock, supplying the date directly closes the weekday and skips it in business-day addition, as in the example above (BD5 and AD6). [luxon-business-days #60](https://github.com/amaidah/luxon-business-days/issues/60)
+- **Working weeks belong to schedules.** `setupBusiness` sets the weekday list for all plugin instances. In workclock you can give each region its own `Schedule`, with its own weekday list. [luxon-business-days #62](https://github.com/amaidah/luxon-business-days/issues/62), [JavaScript weekday tests](https://github.com/Karthik-beta/workclock/blob/main/js/test/schedule.test.ts)
+- **Zero and fractions.** The plugin leaves the date-time in place for zero and rounds a fractional magnitude. workclock rolls a non-business date forward by default when `n` is zero (RL1), and rejects fractional counts. If zero should preserve the input date, return that date before calling workclock. [JavaScript business-day tests](https://github.com/Karthik-beta/workclock/blob/main/js/test/business-days.test.ts)
+
+The case IDs refer to the [shared test fixture](https://github.com/Karthik-beta/workclock/blob/main/tests/fixtures/design_examples.json). See [Business days](/docs/concepts/business-days/) for other roll conventions.

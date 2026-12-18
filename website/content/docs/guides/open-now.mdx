@@ -1,0 +1,42 @@
+---
+title: Open now
+description: Use status to show whether a business is open now and when it next opens or closes.
+---
+
+Use `schedule.status(now)` in workclock 0.5 to display the current state and the next opening or closing time. Pass the current instant when rendering a live sign. Pass a fixed instant when testing it.
+
+## Show the current state
+
+This office opens from 09:00 to 17:00 in London and closes for lunch. The two queries use fixed instants so you can see what happens exactly at the start of the break.
+
+```js
+import { Schedule } from "workclock";
+
+const office = new Schedule({
+  timeZone: "Europe/London",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "break", start: "12:00", end: "13:00" },
+  ],
+});
+
+const beforeLunch = office.status("2026-01-05T10:00:00Z");
+// { isOpen: true, closesAt: Date 2026-01-05T12:00:00.000Z }
+
+const lunch = office.status("2026-01-05T12:00:00Z");
+// { isOpen: false, opensAt: Date 2026-01-05T13:00:00.000Z }
+```
+
+For a live view in JavaScript, call `office.status(new Date())`. Choose the label from `isOpen`. When the corresponding boundary is `null`, show just “Open” or “Closed”. A missing boundary means there is no change within the search bound and the supported date range. If you display a boundary, format it in the business's time zone.
+
+## Cases worth testing
+
+| Schedule | What the sign should show | Shared fixture |
+|---|---|---|
+| Weekday shifts with lunch | Closed at the start of lunch, with 13:00 as the next opening | ST11 and the [JavaScript status tests](https://github.com/Karthik-beta/workclock/blob/main/js/test/schedule.test.ts) |
+| A weekday holiday | Closed during regular hours, with the next day's opening | ST16 |
+| A Monday 22:00–06:00 shift | Open at 02:00 Tuesday, with 06:00 as the closing time | ST12 |
+| Two shifts that touch | Open straight through to the end of the second shift | ST14 |
+| A round-the-clock schedule | Open with no closing time | ST20 |
+
+The [shared test fixture](https://github.com/Karthik-beta/workclock/blob/main/tests/fixtures/design_examples.json) covers these cases in Rust, Python and JavaScript. See [Periods](/docs/concepts/periods/#open-now-and-until-when) for Rust and Python examples, the search bound and the methods for finding the next or previous change on its own.

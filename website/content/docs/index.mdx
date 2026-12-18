@@ -37,6 +37,7 @@ Not in 0.4: converting a duration into business days or weeks ([DESIGN.md: Scope
 
 ## Use cases
 
+- **Opening hours.** Is the business open right now, and when does it next open or close? Use `status` ([Open now](/docs/guides/open-now/)).
 - **Support-ticket SLAs.** When is a ticket due, and how much of its SLA has elapsed? Use `add` and `between` ([Adding time](/docs/concepts/adding-time/)).
 - **Payroll and overtime.** How many hours of a shift fell inside contracted time? Use `between` ([Measuring time](/docs/concepts/measuring-time/)).
 - **Staff rosters, including overnight shifts.** When does the next shift start and end, and which shifts fall in a week? Use `next_period` and `periods` ([Periods](/docs/concepts/periods/)). A 22:00–06:00 shift is one rule ([Rules](/docs/concepts/rules/)).

@@ -1,6 +1,6 @@
 ---
 name: workclock
-description: Business-time arithmetic in Rust, Python or JavaScript with the workclock library. Use when code must count working hours between two timestamps, add working time to a timestamp (SLA due dates, delivery ETAs, payroll hours), check whether an instant is within business hours, or list working periods, taking breaks, holidays, overnight shifts and time zones into account. Also use when migrating from businesstimedelta.
+description: Business-time arithmetic in Rust, Python or JavaScript with the workclock library. Use when code must count working hours between two timestamps, add working time to a timestamp (SLA due dates, delivery ETAs, payroll hours), show whether a business is open and when its status changes, or list working periods, taking breaks, holidays, overnight shifts and time zones into account. Also use when migrating from businesstimedelta, dayjs-business-time, moment-business-days, moment-business-time or luxon-business-days.
 ---
 
 # workclock
@@ -92,11 +92,17 @@ support.isWorking(new Date());
 
 From 0.5, `status(t)` says whether it is open and until when, in one call
 (`is_open`, `closes_at`, `opens_at` in Python; `isOpen`, `closesAt`, `opensAt`
-in JavaScript).
+in JavaScript). See the [Open now guide](https://workclock.karthik.nz/docs/guides/open-now/).
 
 Other methods: `sub`, `periods`, `nextPeriod`, `previousPeriod`, `betweenMany`,
 `addMany`, `subMany`. In a browser without a bundler, import the default
 `init` from `workclock/web` and `await init()` first.
+
+For migration examples, see
+[dayjs-business-time](https://workclock.karthik.nz/docs/guides/migrating-from-dayjs-business-time/),
+[moment-business-days](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-days/),
+[moment-business-time](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-time/),
+and [luxon-business-days](https://workclock.karthik.nz/docs/guides/migrating-from-luxon-business-days/).
 
 ## Rust
 

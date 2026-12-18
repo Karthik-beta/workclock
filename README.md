@@ -174,9 +174,9 @@ The errors each binding raises are listed in
 
 `is_working` (`isWorking` in JavaScript) tells whether an instant is working
 time. From 0.5, `status` also says when it closes, or when it next opens.
-`periods` lists the periods of working time in a range, such as the shifts of a
-week. See
-[Periods](https://workclock.karthik.nz/docs/concepts/periods/).
+See [Open now](https://workclock.karthik.nz/docs/guides/open-now/) for an
+opening-hours display. To list working time in a range, such as the shifts of a
+week, use [periods](https://workclock.karthik.nz/docs/concepts/periods/).
 
 ### Special days
 
@@ -185,6 +185,13 @@ Christmas Eve: `SpecialDay` in Rust and Python, `{ type: "specialday", ... }`
 in JavaScript. It replaces the `WorkDay` shifts that start on those dates, and
 breaks and holidays still apply. See
 [Rules](https://workclock.karthik.nz/docs/concepts/rules/#specialday).
+
+## Migration guides
+
+- [dayjs-business-time](https://workclock.karthik.nz/docs/guides/migrating-from-dayjs-business-time/)
+- [moment-business-days](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-days/)
+- [moment-business-time](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-time/)
+- [luxon-business-days](https://workclock.karthik.nz/docs/guides/migrating-from-luxon-business-days/)
 
 ## Use with AI coding agents
 

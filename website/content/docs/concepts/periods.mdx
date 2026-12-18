@@ -205,6 +205,8 @@ support.isWorking("2026-12-28T11:00:00Z"); // false, a holiday
 
 From 0.5, `status(t)` answers both in one call: open with the instant it closes, or closed with the instant it opens. `next_change(t)` returns just that instant, and `previous_change(t)` when the current status began; JavaScript names them `nextChange` and `previousChange`.
 
+For an opening-hours display, see [Open now](/docs/guides/open-now/).
+
 - A change is the start or end of a period. Where shifts touch or overlap there is no change, because working time continues.
 - `next_change(t)` is always after `t`. `previous_change(t)` is `t` itself when a period starts or ends at `t`.
 - A change further away than the [search bound](#long-periods-and-errors) is absent rather than an error: `None` in Rust and Python, `null` in JavaScript. A round-the-clock desk is open and never closes.
@@ -230,7 +232,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sign = match support.status(&now) {
         Status::Open { closes_at: Some(t) } => format!("Open until {t}"),
         Status::Closed { opens_at: Some(t) } => format!("Closed until {t}"),
-        Status::Open { closes_at: None } => "Always open".to_owned(),
+        Status::Open { closes_at: None } => "Open".to_owned(),
         Status::Closed { opens_at: None } => "Closed".to_owned(),
     };
     assert_eq!(sign, "Open until 2026-12-24T17:00:00Z");

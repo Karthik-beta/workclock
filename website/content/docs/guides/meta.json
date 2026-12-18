@@ -1,5 +1,6 @@
 {
   "pages": [
+    "open-now",
     "support-slas",
     "payroll-and-overtime",
     "overnight-shifts",
@@ -11,6 +12,8 @@
     "migrating-from-businesstimedelta",
     "migrating-from-date-fns",
     "migrating-from-dayjs-business-time",
-    "migrating-from-moment-business-days"
+    "migrating-from-moment-business-days",
+    "migrating-from-moment-business-time",
+    "migrating-from-luxon-business-days"
   ]
 }
