@@ -10,7 +10,7 @@ from the Hypothesis profile set up in ``conftest.py``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import TypeVar
 
 import pytest
@@ -185,6 +185,29 @@ def test_add_business_days_matches_oracle(
     schedule, oracle = pair
     assert outcome(lambda: schedule.add_business_days(d, n, roll=roll)) == outcome(
         lambda: oracle.add_business_days(d, n, roll)
+    )
+
+
+@given(
+    spec=schedules,
+    t=moments,
+    cutoff=st.builds(time, st.integers(0, 23), st.integers(0, 59)),
+)
+def test_business_date_of_matches_oracle(
+    spec: ScheduleSpec, t: datetime, cutoff: time
+) -> None:
+    pair = both(spec)
+    if pair is None:
+        return
+    schedule, oracle = pair
+    assert outcome(lambda: schedule.business_date_of(t)) == outcome(
+        lambda: oracle.business_date_of(t, None)
+    )
+    assert outcome(lambda: schedule.business_date_of(t, cutoff=time.min)) == outcome(
+        lambda: oracle.business_date_of(t, time.min)
+    )
+    assert outcome(lambda: schedule.business_date_of(t, cutoff=cutoff)) == outcome(
+        lambda: oracle.business_date_of(t, cutoff)
     )
 
 
