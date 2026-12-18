@@ -254,14 +254,29 @@ jobs:
           tool: cargo-semver-checks@0.51.0
       - run: cargo semver-checks -p workclock
 
+  fuzz-targets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          targets=$(python3 fuzz/seed_corpus.py --list-targets)
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
   # A minute per target; fuzz.yml runs them longer every night.
   fuzz:
+    needs: fuzz-targets
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        target: [operations, business_days]
+        target: ${{ fromJSON(needs.fuzz-targets.outputs.targets) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -634,7 +649,7 @@ jobs:
   # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
+    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz-targets, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

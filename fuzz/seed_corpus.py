@@ -5,6 +5,7 @@
 
 import argparse
 import json
+import tomllib
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, time
 from pathlib import Path
@@ -107,14 +108,22 @@ def main() -> None:
     """Check fixture seeds and populate the working corpora."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--update", action="store_true")
+    parser.add_argument("--list-targets", action="store_true")
     args = parser.parse_args()
+    manifest = tomllib.loads((FUZZ / "Cargo.toml").read_text(encoding="utf-8"))
+    targets = [binary["name"] for binary in manifest["bin"]]
+    if not targets or not all(name.isidentifier() for name in targets):
+        parser.error("expected fuzz target names to be identifiers")
+    if args.list_targets:
+        print(json.dumps(targets))
+        return
     fixture = FUZZ.parent / "tests/fixtures/design_examples.json"
     examples = json.loads(fixture.read_text(encoding="utf-8"))
     cases = {case["id"]: case for case in examples["cases"]}
-    for target, ids in CASES.items():
+    for target in targets:
         sources = FUZZ / "corpus" / target
         sources.mkdir(parents=True, exist_ok=True)
-        for case_id in ids:
+        for case_id in CASES.get(target, ()):
             case = cases[case_id]
             payload = _schedule(examples["schedules"][case["schedule"]]) + _arguments(
                 target, case
@@ -129,6 +138,8 @@ def main() -> None:
 
         evolved = FUZZ / "evolved" / target
         evolved.mkdir(parents=True, exist_ok=True)
+        for source in sources.glob("*.json"):
+            (evolved / source.name).write_bytes(source.read_bytes())
         for source in sources.glob("*.hex"):
             (evolved / source.stem).write_bytes(
                 bytes.fromhex(source.read_text(encoding="ascii"))

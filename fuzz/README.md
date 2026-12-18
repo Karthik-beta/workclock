@@ -18,7 +18,9 @@ Pull requests and pushes to `main` fuzz each target for 60 seconds. The
 nightly and saves the evolved corpus after a successful run. The Sunday run
 minimizes the evolved corpus before saving it. PR jobs restore the cache
 without saving to it. Checked-in seeds are loaded even after a cache miss.
-When adding a target, update both workflow matrices and the seed script.
+Both workflows read target names from the `[[bin]]` entries in
+`fuzz/Cargo.toml`. JSON targets can check in `corpus/<target>/*.json`
+directly. The seed script copies these documents byte for byte.
 
 Each run caps RSS at 2,048 MB and starts with a 10-second per-input timeout.
 Use the slow-input messages and replay timings from the instrumented build
