@@ -5,8 +5,8 @@
 //!
 //! It decides for every minute separately whether that minute is working time,
 //! and never builds or merges intervals. That makes it slow but easy to check
-//! against the spec by reading. Every instant, duration and rule time it is
-//! given must be a whole number of minutes.
+//! against the spec by reading. Range and duration arithmetic uses whole
+//! minutes. Change searches allow sub-minute queries on minute-aligned rules.
 
 use std::collections::BTreeSet;
 use std::ops::Range;
@@ -227,13 +227,17 @@ impl Oracle {
     /// The first minute after `t` whose status differs from the one before.
     #[allow(dead_code, reason = "only some tests look for changes")]
     pub fn next_change(&self, t: Timestamp) -> Option<Timestamp> {
-        let mut x = t;
-        while x.duration_since(t) < self.search_limit {
-            let next = x.checked_add(MINUTE).ok()?;
-            if self.is_working(next) != self.is_working(x) {
-                return Some(next);
+        let minute = MINUTE.as_nanos();
+        let first = (t.as_nanosecond().div_euclid(minute) + 1) * minute;
+        let mut x = Timestamp::from_nanosecond(first).ok()?;
+        let mut previous = self.is_working(t);
+        while x.duration_since(t) <= self.search_limit {
+            let working = self.is_working(x);
+            if working != previous {
+                return Some(x);
             }
-            x = next;
+            previous = working;
+            x = x.checked_add(MINUTE).ok()?;
         }
         None
     }
@@ -241,7 +245,9 @@ impl Oracle {
     /// The last minute up to `t` whose status differs from the one before.
     #[allow(dead_code, reason = "only some tests look for changes")]
     pub fn previous_change(&self, t: Timestamp) -> Option<Timestamp> {
-        let mut x = t;
+        let minute = MINUTE.as_nanos();
+        let last = t.as_nanosecond().div_euclid(minute) * minute;
+        let mut x = Timestamp::from_nanosecond(last).ok()?;
         while t.duration_since(x) <= self.search_limit {
             let previous = x.checked_sub(MINUTE).ok()?;
             if self.is_working(previous) != self.is_working(x) {

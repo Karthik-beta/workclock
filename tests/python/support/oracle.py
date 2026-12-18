@@ -5,8 +5,8 @@
 
 It decides for every minute separately whether that minute is working time,
 and never builds or merges intervals. That makes it slow but easy to check
-against the spec by reading. Every instant, duration and rule time it is given
-must be a whole number of minutes.
+against the spec by reading. Range and duration arithmetic uses whole minutes.
+Change searches allow sub-minute queries on minute-aligned rules.
 """
 
 from collections.abc import Callable
@@ -170,16 +170,21 @@ class Oracle:
 
     def next_change(self, t: datetime) -> datetime | None:
         """The first minute after ``t`` whose status differs from the one before."""
-        x = t = t.astimezone(UTC)
-        while x - t < self.search_limit and x + MINUTE <= LAST:
-            if self.is_working(x + MINUTE) != self.is_working(x):
-                return x + MINUTE
+        t = t.astimezone(UTC)
+        x = t.replace(second=0, microsecond=0) + MINUTE
+        previous = self.is_working(t)
+        while x - t <= self.search_limit and x <= LAST:
+            working = self.is_working(x)
+            if working != previous:
+                return x
+            previous = working
             x += MINUTE
         return None
 
     def previous_change(self, t: datetime) -> datetime | None:
         """The last minute up to ``t`` whose status differs from the one before."""
-        x = t = t.astimezone(UTC)
+        t = t.astimezone(UTC)
+        x = t.replace(second=0, microsecond=0)
         while t - x <= self.search_limit and x - MINUTE >= FIRST:
             if self.is_working(x - MINUTE) != self.is_working(x):
                 return x

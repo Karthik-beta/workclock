@@ -434,7 +434,7 @@ which the status differs from the status just before it.
 - Changes are the starts and ends of periods, so there is none where shifts
   touch or overlap (ST14, ST15).
 - A change further from `t` than the search bound is absent, not an error;
-  one exactly at the bound is returned (ST20–ST27).
+  one exactly at the bound is returned (ST20–ST27, ST30–ST33).
 - The ends of the supported range are not changes, so a change that would lie
   beyond them is absent too (ST28, ST29).
 
@@ -480,8 +480,13 @@ in JavaScript.
 | ST27 | same | `previous_change(Fri 2021-01-01 00:00)` | absent |
 | ST28 | 9–17 Mon–Fri | `status(Thu 9999-12-30 18:00)` | closed, never opens |
 | ST29 | 00–00 Mon–Sun | `next_change(Thu 9999-12-30 20:00)` | absent |
+| ST30 | 00–00 Mon–Sun, holiday Thu 2027-01-14 | `next_change(2026-01-06 00:00:01)` | Thu 2027-01-14 00:00 (373 days minus 1 second) |
+| ST31 | same | `next_change(2026-01-05 23:59:59)` | absent (373 days plus 1 second away) |
+| ST32 | same | `previous_change(2028-01-22 23:59:59)` | Fri 2027-01-15 00:00 (373 days minus 1 second) |
+| ST33 | same | `previous_change(2028-01-23 00:00:01)` | absent (373 days plus 1 second away) |
 
-In ST22–ST25 the holiday makes the bound 373 days. ST26's schedule is that of
+In ST22–ST25 and ST30–ST33 the holiday makes the bound 373 days. The changes
+are midnight at the start and end of the holiday. ST26's schedule is that of
 P22.
 
 `status_many`, `next_change_many` and `previous_change_many` (`statusMany`,
@@ -685,6 +690,9 @@ the bound. Rust takes a `Roll`, Python a
 | RL5 | same | `add_business_days(Sat 2026-01-10, 0, modified following)` | Mon 2026-01-12 |
 | RL6 | same | `add_business_days(Wed 2026-01-07, 0, preceding)` | Wed 2026-01-07 |
 | RL7 | same | `add_business_days(Sat 2026-01-31, 1, preceding)` | Mon 2026-02-02 |
+| RL8 | same | `add_business_days(Sun 2032-02-29, 0, following)` | Mon 2032-03-01 |
+| RL9 | same | `add_business_days(Sun 2032-02-29, 0, modified following)` | Fri 2032-02-27 |
+| RL10 | same | `add_business_days(Thu 2024-02-29, 0, modified following)` | Thu 2024-02-29 |
 
 #### business_date_of(t, cutoff)
 
@@ -708,6 +716,10 @@ are those of `add_business_days`. `business_date_of` in Rust and Python,
 | BO4 | same | `business_date_of(Sat 2026-01-10 10:00 EST)` | Mon 2026-01-12 |
 | BO5 | same | `business_date_of(2026-01-06T03:00Z)` (Monday 22:00 in New York) | Mon 2026-01-05 |
 | BO6 | same | `business_date_of(Mon 2026-01-05 15:00 EST, cutoff 15:00)` | Tue 2026-01-06 |
+| BO7 | 22–06 every day America/New_York | `business_date_of(2026-03-08T06:59:59Z, cutoff 02:30)` (01:59:59 EST) | Sun 2026-03-08 |
+| BO8 | same | `business_date_of(2026-03-08T07:00:00Z, cutoff 02:30)` (03:00 EDT) | Mon 2026-03-09 |
+| BO9 | same | `business_date_of(2026-11-01T05:45:00Z, cutoff 01:30)` (01:45 EDT) | Mon 2026-11-02 |
+| BO10 | same | `business_date_of(2026-11-01T06:15:00Z, cutoff 01:30)` (01:15 EST) | Sun 2026-11-01 |
 
 #### Dates in each binding
 
@@ -824,6 +836,13 @@ Sunday 2026-03-08 and back on Sunday 2026-11-01.
 | D7 | 00–00 every day, holiday 2026-03-08 | `between(Sat 2026-03-07 00:00, Tue 2026-03-10 00:00)` | 48h |
 | D8 | 02:30–03:00 Sun | working time on 2026-03-08 | none, 0h |
 | D9 | 02:00–02:30 Sun | working time on 2026-03-08 | 03:00–03:30 EDT, 0.5h |
+| D10 | 03:00–04:30 Sun, Pacific/Chatham | `next_period(2026-09-26T13:00Z)` | Sun 2026-09-27 04:00–04:30 (+13:45), 30min |
+| D11 | 03:00–04:00 Sun, Pacific/Chatham | `next_period(2026-04-04T12:00Z)` | Sun 2026-04-05 03:00 (+13:45)–04:00 (+12:45), 2h |
+| D12 | 00:05–00:30 Wed, Asia/Kathmandu | `next_period(1985-12-31T18:00Z)` | Wed 1986-01-01 00:20–00:30 (+05:45), 10min |
+
+In Chatham, clocks advance from 02:45 to 03:45 in September and return
+from 03:45 to 02:45 in April. Kathmandu's 15-minute gap came from a change
+in standard time at midnight on 1986-01-01.
 
 ## Inputs and precision
 
@@ -901,9 +920,10 @@ Library code does not panic.
   ([seppemans/businesstimedelta#8](https://github.com/seppemans/businesstimedelta/issues/8),
   [#10](https://github.com/seppemans/businesstimedelta/issues/10)).
 - **Out of range.** A result outside jiff's timestamp range
-  (`-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00Z`) is an error, and so
-  is a business-day result outside jiff's date range (`-009999-01-01` to
-  `9999-12-31`).
+  (`-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00.999999999Z`) is an
+  error, as is a business-day result outside jiff's date range
+  (`-009999-01-01` to `9999-12-31`). Python's `datetime` cannot represent
+  years before 1. E11 starts at midnight UTC on 0001-01-01.
 - **Unknown zone.** An unknown IANA name is an error when the schedule is
   built.
 
@@ -917,6 +937,9 @@ Library code does not panic.
 | E6 | zone `Mars/Olympus_Mons` | build | unknown-zone error |
 | E7 | 9–17 Mondays only, holidays every Monday from 2026-01-12 to 2027-03-15 (62 dates) | `add(Tue 2026-01-06 00:00, 1h)` | Mon 2027-03-22 10:00 |
 | E8 | same | `sub(Mon 2027-03-22 09:00, 1h)` | Mon 2026-01-05 16:00 |
+| E9 | 00–00 Mon–Sun | `add(9999-12-30 21:59, 1min)` | 9999-12-30 22:00:00 (last whole second) |
+| E10 | same | `add(9999-12-30 21:59, 2min)` | out-of-range error |
+| E11 | same | `between(0001-01-01 00:00, 0001-01-01 00:01)` | 1min |
 
 ### Error types
 
