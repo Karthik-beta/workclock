@@ -103,6 +103,28 @@ def test_issue_295_empty_windows_preserve_invalid_ranges() -> None:
         )
 
 
+def test_business_duration_issue_7_outside_overnight_shift() -> None:
+    start = datetime(2021, 11, 15, 2)
+    end = datetime(2021, 11, 15, 4, 48)
+    assert businessDuration(start, end, time(17), time(1), unit="hour") == 0
+
+
+def test_business_duration_issue_8_full_day_after_holiday_weekend() -> None:
+    start = datetime(2021, 1, 1, 11, 10, 43)
+    end = datetime(2021, 1, 5, 10, 45, 41)
+    assert (
+        businessDuration(
+            start,
+            end,
+            time(0),
+            time(23, 59, 59),
+            holidaylist=[start.date()],
+            unit="sec",
+        )
+        == 125_141
+    )
+
+
 def test_exact_midnight_and_fractional_seconds() -> None:
     start, end = datetime(2026, 1, 5, 23, 59, 58), datetime(2026, 1, 5, 23, 59, 59)
     assert upstream.businessDuration(start, end, unit="sec") == 2
