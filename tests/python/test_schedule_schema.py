@@ -31,7 +31,11 @@ def test_schedule_schema_covers_the_shared_fixture() -> None:
         assert validator.is_valid({"spec": 1, "schedule": node(name)}), name
     for entry in fixture["expansions"]:
         if "dates" in entry["expect"]:
-            group = {k: v for k, v in entry.items() if k not in ("expect", "id")}
+            group = {
+                k: v
+                for k, v in entry.items()
+                if k not in ("expect", "id", "upstream_issue")
+            }
             schedule = {**node("mf_9_17"), "holiday_rules": [group]}
             assert validator.is_valid({"spec": 1, "schedule": schedule}), entry["id"]
 

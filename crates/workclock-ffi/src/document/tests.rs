@@ -117,6 +117,7 @@ fn fixture_recurring_holidays_expand_as_expected() {
         let mut group = entry.as_object().unwrap().clone();
         let id = group.remove("id").unwrap();
         let expect = group.remove("expect").unwrap();
+        group.remove("upstream_issue");
         let mut with_holidays = node();
         with_holidays["holiday_rules"] = json!([group]);
         let document = document(with_holidays);
