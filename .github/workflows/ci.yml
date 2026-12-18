@@ -131,10 +131,8 @@ jobs:
         with:
           toolchain: nightly-2026-11-01
           components: miri, rust-src
-      # Schedule construction reads the runner's time zone database via jiff.
-      - run: cargo miri test -p workclock-ffi --locked --lib abi::tests
-        env:
-          MIRIFLAGS: -Zmiri-disable-isolation
+      # Jiff skips system time zone databases under Miri.
+      - run: cargo miri test -p workclock-ffi --locked --features jiff/tzdb-bundle-always --lib abi::tests
 
   ffi-asan:
     runs-on: ubuntu-latest
