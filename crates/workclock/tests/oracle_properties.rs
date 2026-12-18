@@ -4,11 +4,12 @@
 //! Invariants the oracle must satisfy on random schedules. They check the
 //! oracle and the generators before the engine is compared against them.
 //!
-//! The oracle is slow by design, so the case count is kept low; set
-//! `PROPTEST_CASES` for a deeper run.
+//! The oracle is slow by design, so each property defaults to 32 cases.
+//! Set `PROPTEST_CASES` to override that count.
 
 mod support {
     pub mod oracle;
+    pub mod proptest_config;
     pub mod spec;
     pub mod strategies;
 }
@@ -17,12 +18,34 @@ use jiff::SignedDuration;
 use proptest::prelude::*;
 
 use support::oracle::{Oracle, OracleError};
+use support::proptest_config::property_config;
 use support::strategies::{day, duration, moment, schedule, span};
 
 const MINUTE: SignedDuration = SignedDuration::from_mins(1);
 
-fn config() -> ProptestConfig {
-    ProptestConfig::with_cases(32)
+#[test]
+fn property_case_count() {
+    let cases = std::env::var("PROPTEST_CASES");
+    if cases.as_deref() == Ok("5000") {
+        assert_eq!(property_config(32).cases, 5_000);
+        return;
+    }
+    if matches!(cases, Err(std::env::VarError::NotPresent)) {
+        assert_eq!(property_config(32).cases, 32);
+    }
+
+    // Give Proptest a fresh process so it reads the override on initialization.
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "property_case_count"])
+        .env("PROPTEST_CASES", "5000")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "property case count check failed: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
 }
 
 /// Builds the oracle, skipping schedules that have no working time.
@@ -35,7 +58,7 @@ fn oracle(spec: &support::spec::ScheduleSpec) -> Option<Oracle> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(property_config(32))]
 
     #[test]
     fn between_is_antisymmetric(spec in schedule(), (a, b) in span(3)) {
