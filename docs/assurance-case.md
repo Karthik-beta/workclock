@@ -24,7 +24,14 @@ database that has been tampered with.
 2. **The binding layer.** Python and JavaScript values are converted to the
    engine's types in `crates/workclock-py` and `crates/workclock-wasm`; the
    engine itself only sees validated, typed values.
-3. **The release pipeline.** Code crosses from the repository to crates.io,
+3. **The C ABI.** The caller owns pointer validity and the lifetime of each
+   handle and result buffer. Raw-pointer access and ownership transfers are
+   confined to `crates/workclock-ffi/src/abi.rs`. Schedule and request byte
+   limits are checked before the ABI borrows input. Safe Rust then validates
+   and decodes JSON before calling the engine. The
+   [contract](../spec/contract-v1.md#ownership-and-safety) defines the caller's
+   obligations for memory, concurrency and unloading the library.
+4. **The release pipeline.** Code crosses from the repository to crates.io,
    PyPI and npm only through `release.yml`.
 
 ## Secure design principles applied
@@ -50,7 +57,7 @@ database that has been tampered with.
 
 | Weakness | Countermeasure |
 |---|---|
-| Memory safety (CWE-119, CWE-416) | The engine is safe Rust: `#![forbid(unsafe_code)]`. The PyO3 and wasm-bindgen glue uses `unsafe` inside those libraries. |
+| Memory safety (CWE-119, CWE-416) | The engine is safe Rust (`#![forbid(unsafe_code)]`). The PyO3 and wasm-bindgen glue uses `unsafe` inside those libraries. The C ABI encapsulates pointer conversion and uses the same allocator for allocation and deallocation. |
 | Uncontrolled resource consumption, infinite loops (CWE-400, CWE-835) | Every loop ends: a search for working time gives up after 366 days plus seven per holiday and special date without any, and no walk goes past the supported date range. Work still grows with the range or amount asked for, and `periods` in Python and JavaScript returns every period at once, so callers limit untrusted ranges ([security review](security-review-2026-12.md)). |
 | Integer overflow (CWE-190) | Durations and instants use jiff's checked arithmetic, and results outside the supported range return `OutOfRange`. |
 | Panics as denial of service | The crate documents that no operation panics, and the review found no input-driven `unwrap`, indexing or unchecked arithmetic. Fuzz targets run generated rule sets (up to six zones, holidays and special days, within ±60 days) against the time functions and the business-day functions on every pull request and nightly. In Python and JavaScript, fuzz tests pass arbitrary arguments to every public entry point and accept only the documented exceptions. |
@@ -63,5 +70,11 @@ database that has been tampered with.
 - CI on every pull request: tests in three languages against the shared
   examples, property tests against a brute-force oracle, fuzzing, `cargo deny`,
   clippy (pedantic), CodeQL and a 90% line coverage floor.
+- C ABI CI builds the header and runs a C client against the static and shared
+  libraries. Miri checks Rust calls across the ABI boundary, including shared
+  handles, and AddressSanitizer instruments the static Rust library and C
+  client together. Fuzzing exercises the schedule and request JSON decoders.
+  Full byte-identical C conformance replay is tracked in
+  [#296](https://github.com/Karthik-beta/workclock/issues/296).
 - [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
   and the [OpenSSF Best Practices badge](https://www.bestpractices.dev/projects/17767).

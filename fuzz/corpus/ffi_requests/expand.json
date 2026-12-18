@@ -1,0 +1,1 @@
+{"op":"expand_holidays","input":{"years":[2026,2030],"holidays":[{"type":"fixed","month":12,"day":25}],"observed":"next"}}

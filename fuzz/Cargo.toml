@@ -38,3 +38,10 @@ path = "fuzz_targets/schedule_build.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "ffi_requests"
+path = "fuzz_targets/ffi_requests.rs"
+test = false
+doc = false
+bench = false

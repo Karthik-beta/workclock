@@ -1,12 +1,15 @@
 [package]
 name = "workclock-ffi"
-description = "Versioned JSON schedule parser for workclock bindings"
+description = "Versioned JSON schedule parser and C ABI for workclock bindings"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
 
 [lints]
 workspace = true

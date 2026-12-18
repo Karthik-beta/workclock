@@ -1,16 +1,27 @@
 // SPDX-FileCopyrightText: 2026 Karthik P
 // SPDX-License-Identifier: MIT
 
-//! Parses [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md).
+//! Parses [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md)
+//! and implements the [C ABI v1](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md).
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code, unsafe_op_in_unsafe_fn)]
 #![deny(missing_docs)]
 
 use std::fmt;
 
 use workclock::{CombinedSchedule, Schedule};
 
+#[allow(unsafe_code)]
+mod abi;
 mod document;
+mod request;
+
+pub use abi::{
+    workclock_abi_version, workclock_buffer_free, workclock_call, workclock_schedule_free,
+    workclock_schedule_new, WorkclockSchedule,
+};
+#[doc(hidden)]
+pub use request::execute_request;
 
 /// The maximum length of a schedule document in bytes.
 pub const MAX_DOCUMENT_BYTES: usize = 65_536;

@@ -72,6 +72,11 @@ workclock computes with the schedules and instants it is given. It:
 - never panics or loops without end: every search is bounded, and the Rust
   engine forbids `unsafe` code.
 
+The [C ABI contract](spec/contract-v1.md#ownership-and-safety) requires callers
+to provide valid pointers and manage handle and buffer lifetimes. The ABI
+limits JSON inputs and the number of periods in a response, and catches
+unwinding panics during schedule construction and request evaluation.
+
 It does not sandbox the host program, check that holiday dates are correct,
 or protect against a malicious time zone database on the host. Work grows
 with the range or amount asked for, so a program that passes untrusted
