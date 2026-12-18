@@ -32,6 +32,7 @@ cat > package-lock.json <<EOF
 }
 EOF
 npm ci --no-audit --no-fund
+test ! -e node_modules/moment
 
 cat > check.mjs <<'EOF'
 import { readFileSync } from "node:fs";
@@ -61,7 +62,7 @@ node --input-type=module --eval '
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const root = new URL("node_modules/workclock/", pathToFileURL(process.cwd() + "/"));
-for (const file of ["README.md", "node.d.ts", "bundler.js", "dayjs.d.ts", "pkg/bundler/package.json", "pkg/bundler/workclock.js", "pkg/bundler/workclock_bg.js", "pkg/bundler/workclock_bg.wasm"]) {
+for (const file of ["README.md", "node.d.ts", "bundler.js", "dayjs.d.ts", "moment-business-days.js", "moment-business-days.d.ts", "pkg/bundler/package.json", "pkg/bundler/workclock.js", "pkg/bundler/workclock_bg.js", "pkg/bundler/workclock_bg.wasm"]) {
   if (!existsSync(new URL(file, root))) throw new Error(`missing ${file}`);
 }'
 

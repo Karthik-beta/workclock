@@ -999,6 +999,18 @@ Every difference is listed in `MIGRATING.md`.
 | C8 | 9–17 Mon–Fri UTC, `HolidayRule(holidays.US())` | `difference(Fri 2026-07-03 09:00, 17:00)` (Independence Day, observed) | 0h | 0h |
 | C9 | same | `difference(Mon 2101-07-04 09:00, 17:00)` (outside the window) | 8h | `TypeError` |
 
+### Moment Business Days
+
+The `workclock/moment-business-days` subpath in [ADR 0019](docs/adr/0019-drop-in-compatibility-modules.md)
+uses the business-day engine with a calendar built from each Moment's locale.
+Moment owns the return value's wall time and offset. The adapter keeps the
+original's signed/absolute difference option, zero-add copy and mutation of
+next/previous operations. A forced date overrides a regular holiday.
+ISO week groups use the same business days as the month listing. The
+[migration guide](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-days/)
+covers the API, the engine's bounded search and differences from the pinned
+upstream suite.
+
 ## Performance
 
 [benchmarks/](benchmarks/) measures three cases from every language: one short

@@ -1,13 +1,45 @@
 ---
 title: Migrating from moment-business-days
-description: Replace moment-business-days isBusinessDay, businessAdd, businessDiff, nextBusinessDay and locale holidays with workclock 0.4 business days, and the behaviour that changes.
+description: Migrate moment-business-days to the workclock Moment adapter, or move to explicit schedules and civil dates.
 ---
 
-Your JavaScript code uses [moment-business-days](https://github.com/eduolalo/moment-business-days) 1.2.0 for business days on Moment: `isBusinessDay`, `businessAdd`, `businessSubtract`, `businessDiff`, `nextBusinessDay` and `prevBusinessDay`, with holidays and working weekdays set through `moment.updateLocale`. This guide maps each to a `Schedule` method in workclock 0.4 and lists where the results differ. It is for JavaScript only.
+Workclock 0.5 adds `workclock/moment-business-days`, a replacement for the main business-date methods in [moment-business-days](https://github.com/eduolalo/moment-business-days) 1.2.0. For applications moving away from Moment, the second half of this guide shows how to use a `Schedule` directly.
 
-Moment describes itself as a legacy project in maintenance mode ([Moment.js docs](https://momentjs.com/docs/)), and moment-business-days 1.2.0 was released in April 2020. The behaviour described here is read from the 1.2.0 [README](https://github.com/eduolalo/moment-business-days#readme) and from `index.js` in the published package.
+## Change the import
 
-## What changes
+Install `workclock` and its optional `moment` peer, then replace `import moment from "moment-business-days"` with the subpath import. CommonJS on Node 22.12 or later can use `const moment = require("workclock/moment-business-days")`.
+
+```js
+import moment from "workclock/moment-business-days";
+
+moment.updateLocale("en", {
+  workingWeekdays: [1, 2, 3, 4, 5],
+  holidays: ["12-25-2026", "12-28-2026"],
+  forcedBusinessDays: ["12-26-2026"],
+  holidayFormat: "MM-DD-YYYY",
+});
+
+moment("2026-12-24T10:30:00").businessAdd(1).format("YYYY-MM-DD HH:mm");
+// "2026-12-26 10:30"
+```
+
+The subpath extends the shared Moment instance with `isBusinessDay`, `businessAdd`, `businessSubtract`, `businessDiff`, `nextBusinessDay`, `prevBusinessDay`, `monthBusinessDays` and `monthBusinessWeeks`. Weekdays use Moment's Sunday-first numbering. A forced date takes precedence over a holiday and the weekly pattern. Omitting `holidayFormat` selects `YYYY-MM-DD` for both lists.
+
+`businessAdd` and `businessSubtract` return a copy, including for zero. Fractional amounts round to the nearest whole day, with ties away from zero as in published 1.2.0. `nextBusinessDay` and `prevBusinessDay` mutate the receiver. `businessDiff` defaults to an absolute count and accepts `true` for a signed count.
+
+### Differences from moment-business-days 1.2.0
+
+| Area | Workclock adapter |
+|---|---|
+| Date counts | `businessDiff` uses the receiver's locale rules and counts from the earlier civil date through the day before the later one. It reads the date shown by each Moment and ignores the time of day. [Upstream #52](https://github.com/eduolalo/moment-business-days/issues/52) |
+| Holidays and weeks | `monthBusinessWeeks(fromToday?)` groups working dates by Monday–Sunday weeks and omits empty weeks. Holidays and forced dates apply throughout. `monthBusinessDays(partialEndDate?)` keeps the result in the receiver's month. [Upstream #84](https://github.com/eduolalo/moment-business-days/issues/84), [#88](https://github.com/eduolalo/moment-business-days/issues/88), [#112](https://github.com/eduolalo/moment-business-days/issues/112) |
+| Search limits | `nextBusinessDay` and `prevBusinessDay` use the engine's bounded search. Remove locale limit settings. A search without an eligible result raises `NoWorkingTimeError`. [Upstream #67](https://github.com/eduolalo/moment-business-days/issues/67) |
+| Amounts and units | Use `day`, `days` or `d`. Other units and non-finite or unsafe amounts throw `RangeError`. For business hours, use `Schedule.add` or `Schedule.sub` with actual working hours. [Upstream #36](https://github.com/eduolalo/moment-business-days/issues/36), [#55](https://github.com/eduolalo/moment-business-days/issues/55), [#80](https://github.com/eduolalo/moment-business-days/issues/80) |
+| Time zones | The adapter reads each Moment's local civil date and moves by calendar days. Moment keeps control of the zone, offset and DST handling. For IANA zones, create the value with Moment Timezone using the same Moment instance. [Upstream #22](https://github.com/eduolalo/moment-business-days/issues/22) |
+| Holiday callbacks | Supply full dates through `holidays` and `forcedBusinessDays`. For recurring or computed holidays, use a `Schedule` with `HolidayRules` or supply a generated date list. The upstream callback test is recorded as a difference. [Upstream #14](https://github.com/eduolalo/moment-business-days/issues/14) |
+| Other helpers | `isHoliday`, `businessDaysIntoMonth`, `businessWeeksBetween`, `monthNaturalDays` and `monthNaturalWeeks` are outside the adapter API. Use `monthBusinessDays()` to list or count workdays within a month, `Schedule.businessDays` for range counts, and Moment's calendar operations for natural days and weeks. The upstream tests for those helpers are recorded as differences. [Upstream #97](https://github.com/eduolalo/moment-business-days/issues/97), [#78](https://github.com/eduolalo/moment-business-days/issues/78) |
+
+## Move to an explicit schedule
 
 - **A schedule instead of the locale.** moment-business-days reads `workingWeekdays` and `holidays` from the global Moment locale. workclock reads them from a `Schedule`, so two teams with different holidays are two schedules in one program.
 - **Dates, not moments.** moment-business-days takes and returns moments and keeps the time of day. workclock's business-day methods take `YYYY-MM-DD` strings or `Temporal.PlainDate`s and return `YYYY-MM-DD` strings. A `Date` throws `TypeError`, because its date depends on a time zone.
@@ -84,7 +116,7 @@ office.isBusinessDay("2015-01-31"); // false
 ### Adding zero or a fraction of a day
 
 - **Zero.** `businessAdd(0)` returns the same date, even on a weekend. workclock's `addBusinessDays(d, 0)` rolls a date that is not a business day to the next one, or by the roll you pass: `"preceding"`, `"modifiedFollowing"` or `"modifiedPreceding"`.
-- **Fractions.** `businessAdd` rounds the amount with `Math.round`, so 1.5 adds 2. workclock throws `RangeError` for an amount that is not a whole number.
+- **Fractions.** `businessAdd` rounds to the nearest whole day, with ties away from zero, so 1.5 adds 2. `Schedule.addBusinessDays` throws `RangeError` for an amount that is not a whole number.
 
 For whole amounts other than zero, both skip the start date: one business day after Saturday 10 January 2026 is Monday 12 January in both.
 
@@ -111,7 +143,7 @@ The README's example, `moment('05-15-2017').businessDiff(moment('05-08-2017'))`,
 
 ### Searching for the next business day
 
-`nextBusinessDay` and `prevBusinessDay` look at most a limited number of days ahead or back: 7 by default, set with `nextBusinessDayLimit` and `prevBusinessDayLimit` in the locale. workclock's `addBusinessDays` searches up to 366 days, plus seven per holiday date and per special date, and throws `NoWorkingTimeError` if it finds no business day. So a long closure, such as a holiday list covering two weeks, needs no setting.
+The original `nextBusinessDay` and `prevBusinessDay` check up to six dates under the default locale limit of 7. Workclock's `addBusinessDays` searches up to 366 days, plus seven per holiday date and per special date, and throws `NoWorkingTimeError` if it finds no business day. A long closure, such as a holiday list covering two weeks, needs no setting.
 
 ### Time zones
 

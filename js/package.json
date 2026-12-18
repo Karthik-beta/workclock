@@ -50,6 +50,10 @@
       "types": "./dayjs.d.ts",
       "default": "./dayjs.js"
     },
+    "./moment-business-days": {
+      "types": "./moment-business-days.d.ts",
+      "default": "./moment-business-days.js"
+    },
     "./package.json": "./package.json"
   },
   "types": "./node.d.ts",
@@ -64,6 +68,8 @@
     "dayjs.d.ts",
     "errors.js",
     "errors.d.ts",
+    "moment-business-days.js",
+    "moment-business-days.d.ts",
     "pkg/*/package.json",
     "pkg/*/workclock.js",
     "pkg/*/workclock.d.ts",
@@ -75,16 +81,21 @@
     "NOTICE"
   ],
   "sideEffects": [
-    "./pkg/bundler/workclock.js"
+    "./pkg/bundler/workclock.js",
+    "./moment-business-days.js"
   ],
   "engines": {
     "node": ">=22"
   },
   "peerDependencies": {
-    "dayjs": "^1.10.4"
+    "dayjs": "^1.10.4",
+    "moment": "^2.30.1"
   },
   "peerDependenciesMeta": {
     "dayjs": {
+      "optional": true
+    },
+    "moment": {
       "optional": true
     }
   },
@@ -104,6 +115,8 @@
     "dayjs": "^1.11.23",
     "dayjs-business-time": "1.0.4",
     "fast-check": "^4.10.2",
+    "moment": "^2.30.1",
+    "moment-business-days": "1.2.0",
     "tinybench": "^6.2.2",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
