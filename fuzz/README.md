@@ -2,7 +2,8 @@
 
 The `operations` target checks business-time operations and period
 invariants. The `business_days` target checks business-date counting,
-rolling, and cutoffs. Both use cargo-fuzz and libFuzzer.
+rolling, and cutoffs. The `schedule_build` target parses versioned JSON
+schedule documents. All targets use cargo-fuzz and libFuzzer.
 
 ## Seeds and CI
 
@@ -60,3 +61,4 @@ reproducible findings before counting the release gate as passed.
 | --- | --- | --- | ---: | ---: | --- |
 | 0.5.0 candidate | `operations` | Pending | Pending | Pending | Pending candidate run |
 | 0.5.0 candidate | `business_days` | Pending | Pending | Pending | Pending candidate run |
+| 0.5.0 candidate | `schedule_build` | Pending | Pending | Pending | Pending candidate run |
