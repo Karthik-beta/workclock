@@ -98,6 +98,69 @@ jobs:
       # The gate runs last so the summary and artifact exist when it fails.
       - run: cargo llvm-cov report -p workclock --fail-under-lines 90
 
+  ffi-c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - run: cargo install --locked cbindgen@0.29.4
+      - name: Build both library forms and run the C client against them
+        run: |
+          cargo build -p workclock-ffi --locked
+          cbindgen --config crates/workclock-ffi/cbindgen.toml --crate workclock-ffi --output target/workclock.h
+          cc -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/tests/client.c \
+            -L target/debug -lworkclock_ffi -o target/ffi-c-shared
+          LD_LIBRARY_PATH="$PWD/target/debug" target/ffi-c-shared
+          cc -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/tests/client.c \
+            target/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-static
+          target/ffi-c-static
+
+  ffi-miri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: nightly-2026-11-01
+          components: miri, rust-src
+      # Schedule construction reads the runner's time zone database via jiff.
+      - run: cargo miri test -p workclock-ffi --locked --lib abi::tests
+        env:
+          MIRIFLAGS: -Zmiri-disable-isolation
+
+  ffi-asan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: nightly-2026-11-01
+          components: rust-src
+      - run: cargo install --locked cbindgen@0.29.4
+      - name: Run the instrumented C client and Rust library
+        env:
+          RUSTFLAGS: -Zsanitizer=address -Zexternal-clangrt
+          ASAN_OPTIONS: detect_leaks=1
+        run: |
+          cargo rustc -p workclock-ffi --locked --lib --crate-type staticlib \
+            -Zbuild-std --target x86_64-unknown-linux-gnu
+          cbindgen --config crates/workclock-ffi/cbindgen.toml --crate workclock-ffi --output target/workclock.h
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address -fno-omit-frame-pointer \
+            -I target crates/workclock-ffi/tests/client.c \
+            target/x86_64-unknown-linux-gnu/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-asan
+          target/ffi-c-asan
+
   # Counts instructions under Valgrind (benchmarks/README.md). On a pull
   # request, base and head run in this one job with one toolchain, and more
   # than 3% extra instructions in `single` or `year` fails it.
@@ -694,7 +757,7 @@ jobs:
   # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [fmt, clippy, test, coverage, instructions, docs, msrv, fuzz-targets, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
+    needs: [fmt, clippy, test, coverage, ffi-c, ffi-miri, ffi-asan, instructions, docs, msrv, fuzz-targets, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

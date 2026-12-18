@@ -1,0 +1,1 @@
+- Add a versioned C ABI with static and shared libraries, a generated `workclock.h` header, and a JSON contract for reusable schedule handles.

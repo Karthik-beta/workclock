@@ -125,7 +125,7 @@ struct Special {
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(serde::Serialize))]
 #[serde(deny_unknown_fields)]
-struct HolidayGroup {
+pub(super) struct HolidayGroup {
     holidays: Vec<Object<Recurring>>,
     years: [i16; 2],
     #[serde(default)]
@@ -291,6 +291,19 @@ impl Holiday {
 }
 
 impl HolidayGroup {
+    pub(super) fn expand_request(self) -> Result<Holidays, ParseError> {
+        if self.zone.is_some() {
+            return Err(ParseError::Invalid(
+                "holiday expansion does not take a zone",
+            ));
+        }
+        self.build(&mut Budget {
+            nodes: MAX_NODES,
+            rules: MAX_RULES - 1,
+            dates: MAX_DATES,
+        })
+    }
+
     fn build(self, budget: &mut Budget) -> Result<Holidays, ParseError> {
         let [first, last] = self.years;
         check_year(first)?;
@@ -361,7 +374,7 @@ fn dates(values: &[String], budget: &mut Budget) -> Result<Vec<Date>, ParseError
     values.iter().map(|value| date(value)).collect()
 }
 
-fn date(value: &str) -> Result<Date, ParseError> {
+pub(super) fn date(value: &str) -> Result<Date, ParseError> {
     const INVALID_DATE: &str = "expected a calendar date in YYYY-MM-DD or -YYYYYY-MM-DD form";
     let date: Date = value
         .parse()
@@ -372,7 +385,7 @@ fn date(value: &str) -> Result<Date, ParseError> {
     Ok(date)
 }
 
-fn time(value: &str) -> Result<Time, ParseError> {
+pub(super) fn time(value: &str) -> Result<Time, ParseError> {
     const INVALID_TIME: &str = "expected a wall-clock time in HH:MM or HH:MM:SS[.fraction] form";
     let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
     let shape = match whole.as_bytes() {
