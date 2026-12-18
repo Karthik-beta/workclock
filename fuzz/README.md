@@ -1,0 +1,60 @@
+# Fuzzing workclock
+
+The `operations` target checks business-time operations and period
+invariants. The `business_days` target checks business-date counting,
+rolling, and cutoffs. Both use cargo-fuzz and libFuzzer.
+
+## Seeds and CI
+
+`corpus/<target>/*.hex` holds the checked-in seeds. The filenames of fixture
+seeds match case IDs in [design_examples.json](../tests/fixtures/design_examples.json).
+The seed script checks those bytes against the fixture and decodes all seeds
+into `evolved/<target>/`, where libFuzzer also writes new inputs. Run
+`python3 fuzz/seed_corpus.py --update` after changing a selected case or
+updating the fuzz input layout.
+
+Pull requests and pushes to `main` fuzz each target for 60 seconds. The
+[Fuzz workflow](../.github/workflows/fuzz.yml) runs each target for 15 minutes
+nightly and saves the evolved corpus after a successful run. The Sunday run
+minimizes the evolved corpus before saving it. PR jobs restore the cache
+without saving to it. Checked-in seeds are loaded even after a cache miss.
+When adding a target, update both workflow matrices and the seed script.
+
+Each run caps RSS at 2,048 MB and starts with a 10-second per-input timeout.
+Use the slow-input messages and replay timings from the instrumented build
+to review the timeout on the runner. [ADR 0018](../docs/adr/0018-fuzzing-limits-and-release-hours.md)
+sets it to ten times the slowest legitimate seed, rounded up to seconds,
+with a 10-second minimum.
+
+## Findings
+
+Failed jobs upload any saved inputs as `fuzz-findings-<target>`. Replay the
+input on Linux or macOS with nightly Rust and cargo-fuzz.
+
+```sh
+cargo +nightly fuzz run operations /path/to/input -- -timeout=10 -rss_limit_mb=2048
+```
+
+For each reproducible crash, timeout, or out-of-memory finding, add a
+regression test and commit a hex encoding of the minimized input to the
+target's corpus in the fixing PR.
+
+## Release evidence
+
+Dispatch **Fuzz** on the release candidate tag with `release_run=true`.
+Each target gets a four-hour wall-time budget per dispatch. Wait for the run
+to finish before dispatching again so the next run can restore its corpus.
+Use the same candidate tag and verify the reported commit for every run.
+
+For each target, sum the successful runs' user and system CPU seconds
+reported by **Fuzz and record CPU time**, then divide by 3,600. Continue
+until the total reaches at least 24 CPU hours and the logs show flat
+`cov:` for at least the last quarter of the measured time. Whole runs
+whose initial and final coverage match can establish that interval. Record
+the final `cov:`, the linked runs, and any findings below. Resolve
+reproducible findings before counting the release gate as passed.
+
+| Release | Target | Commit | CPU hours | Final coverage | Findings and run links |
+| --- | --- | --- | ---: | ---: | --- |
+| 0.5.0 candidate | `operations` | Pending | Pending | Pending | Pending candidate run |
+| 0.5.0 candidate | `business_days` | Pending | Pending | Pending | Pending candidate run |
