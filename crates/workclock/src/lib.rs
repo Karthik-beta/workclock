@@ -70,6 +70,31 @@ pub use status::Status;
 pub use weekdays::Weekdays;
 pub use workday::{Break, WorkDay};
 
+#[cfg(test)]
+const _: () = {
+    const fn assert_send_sync<T: Send + Sync>() {}
+    const fn assert_std_error<T: std::error::Error + 'static>() {}
+
+    assert_send_sync::<Break>();
+    assert_send_sync::<CombinedSchedule>();
+    assert_send_sync::<Error>();
+    assert_send_sync::<HolidayRules>();
+    assert_send_sync::<Holidays>();
+    assert_send_sync::<Observed>();
+    assert_send_sync::<Periods<'static>>();
+    assert_send_sync::<RecurringHoliday>();
+    assert_send_sync::<Roll>();
+    assert_send_sync::<Rule>();
+    assert_send_sync::<Schedule>();
+    assert_send_sync::<ScheduleBuilder>();
+    assert_send_sync::<SpecialDay>();
+    assert_send_sync::<Status>();
+    assert_send_sync::<Weekdays>();
+    assert_send_sync::<WorkDay>();
+
+    assert_std_error::<Error>();
+};
+
 #[doc = include_str!("../README.md")]
 #[cfg(doctest)]
 pub struct ReadmeDoctests;

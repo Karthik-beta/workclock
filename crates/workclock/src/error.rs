@@ -76,12 +76,6 @@ mod tests {
     use super::Error;
 
     #[test]
-    fn is_a_thread_safe_std_error() {
-        fn check<E: std::error::Error + Send + Sync + 'static>() {}
-        check::<Error>();
-    }
-
-    #[test]
     fn is_hashable() {
         let errors: std::collections::HashSet<Error> = [
             Error::NoWorkingTime,
