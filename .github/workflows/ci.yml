@@ -477,8 +477,8 @@ jobs:
       # slowly enough that github.com does not answer 503. It skips the
       # CHANGELOG's release links, which exist only once the tag is pushed,
       # and npmjs.com, which answers automated requests with 403. Links to
-      # ADRs on main are checked against the checkout, so a pull request can
-      # link to an ADR it adds.
+      # ADRs and Python tests on main are checked against the checkout so
+      # a pull request can link to files it adds.
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
@@ -491,6 +491,7 @@ jobs:
             --index-files index.html
             --remap 'https://workclock\.karthik\.nz/(.*) file://${{ github.workspace }}/website/out/$1'
             --remap 'https://github\.com/Karthik-beta/workclock/blob/main/docs/adr/([0-9a-z-]+\.md) file://${{ github.workspace }}/docs/adr/$1'
+            --remap '^https://github\.com/Karthik-beta/workclock/blob/main/tests/python/((?:[a-z0-9_]+/)*test_[a-z0-9_]+\.py)(#L[0-9]+)?$ file://${{ github.workspace }}/tests/python/$1$2'
             --exclude '^https://(claude\.ai|chatgpt\.com|www\.npmjs\.com)/'
             --exclude '^https://github\.com/Karthik-beta/workclock/(compare|releases/tag)/'
             'website/out/**/*.html' 'website/out/**/*.md' 'website/out/**/*.txt'
