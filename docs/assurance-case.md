@@ -8,9 +8,10 @@ Why workclock meets the security expectations in
 workclock is a library. It runs inside the host program with that program's
 privileges and holds no secrets. The realistic threats are:
 
-- **Hostile inputs.** Schedules, instants, durations and dates that come from
-  users of the host program, for example an SLA set up in a web form. They
-  could try to crash the host, hang it or exhaust its memory.
+- **Hostile inputs.** Users of the host program can supply schedules,
+  instants, durations and dates, including raw JSON. Malformed inputs can
+  reach decoders, and expensive valid inputs can consume CPU or memory in
+  the host.
 - **Supply chain.** A compromised dependency, build step or release that ships
   code the maintainer did not write.
 
@@ -19,19 +20,26 @@ database that has been tampered with.
 
 ## Trust boundaries
 
-1. **The public API** of each language. Everything that crosses it is
+1. **The public API** of each language. User-controlled values are
    untrusted.
 2. **The binding layer.** Python and JavaScript values are converted to the
    engine's types in `crates/workclock-py` and `crates/workclock-wasm`; the
    engine itself only sees validated, typed values.
-3. **The C ABI.** The caller owns pointer validity and the lifetime of each
-   handle and result buffer. Raw-pointer access and ownership transfers are
-   confined to `crates/workclock-ffi/src/abi.rs`. Schedule and request byte
-   limits are checked before the ABI borrows input. Safe Rust then validates
-   and decodes JSON before calling the engine. The
-   [contract](../spec/contract-v1.md#ownership-and-safety) defines the caller's
-   obligations for memory, concurrency and unloading the library.
-4. **The release pipeline.** Code crosses from the repository to crates.io,
+3. **The JSON boundary.** The schedule and request decoders in
+   `crates/workclock-ffi` cap input bytes before decoding. Safe Rust
+   checks the wire shape and values and applies aggregate schedule limits
+   before construction and expansion. The engine resolves zone names
+   through the host time zone database. Hosts accepting untrusted queries
+   are responsible for workload limits.
+4. **The C ABI.** The caller supplies valid, initialized memory and owns
+   the lifetime of each handle and result buffer. Raw-pointer access and
+   ownership transfers are confined to `crates/workclock-ffi/src/abi.rs`.
+   The ABI checks nulls and input byte counts before borrowing input.
+   Live handles can be shared by concurrent readers. The owning caller
+   waits for those readers before freeing the handle. The
+   [contract](../spec/contract-v1.md#ownership-and-safety) specifies alignment,
+   non-overlap, matching deallocation and library lifetime.
+5. **The release pipeline.** Code crosses from the repository to crates.io,
    PyPI and npm only through `release.yml`.
 
 ## Secure design principles applied
@@ -57,11 +65,11 @@ database that has been tampered with.
 
 | Weakness | Countermeasure |
 |---|---|
-| Memory safety (CWE-119, CWE-416) | The engine is safe Rust (`#![forbid(unsafe_code)]`). The PyO3 and wasm-bindgen glue uses `unsafe` inside those libraries. The C ABI encapsulates pointer conversion and uses the same allocator for allocation and deallocation. |
-| Uncontrolled resource consumption, infinite loops (CWE-400, CWE-835) | Every loop ends: a search for working time gives up after 366 days plus seven per holiday and special date without any, and no walk goes past the supported date range. Work still grows with the range or amount asked for, and `periods` in Python and JavaScript returns every period at once, so callers limit untrusted ranges ([security review](security-review-2026-12.md)). |
+| Memory safety (CWE-119, CWE-416) | The engine is safe Rust (`#![forbid(unsafe_code)]`). The PyO3 and wasm-bindgen glue uses `unsafe` inside those libraries. The C ABI checks nulls and byte limits, borrows input for a call and pairs Rust allocations with their corresponding free functions. Pointer validity and live ownership remain caller obligations. |
+| Uncontrolled resource consumption, infinite loops (CWE-400, CWE-835) | Engine walks stay within the supported date range and searches use schedule-dependent bounds. Python and JavaScript collect every period when asked for a list ([engine and binding review](security-review-2026-12.md)). The C ABI caps JSON inputs, schedule growth and the `periods` result count. Query work can still grow with range, amount and search cost, so hosts limit untrusted workloads ([JSON and C ABI review](security-review-2026-12-ffi.md#findings)). |
 | Integer overflow (CWE-190) | Durations and instants use jiff's checked arithmetic, and results outside the supported range return `OutOfRange`. |
-| Panics as denial of service | The crate documents that no operation panics, and the review found no input-driven `unwrap`, indexing or unchecked arithmetic. Fuzz targets run generated rule sets (up to six zones, holidays and special days, within ±60 days) against the time functions and the business-day functions on every pull request and nightly. In Python and JavaScript, fuzz tests pass arbitrary arguments to every public entry point and accept only the documented exceptions. |
-| Improper input validation (CWE-20) | Rules, zones, dates and durations are validated against what the engine can represent, and rejected otherwise. |
+| Panics as denial of service | The 0.4.1 review found no input-driven panic in its scope. Fuzz targets exercise generated rule sets (up to six zones, holidays and special days, within ±60 days) against the time and business-day functions on pull requests and nightly. In Python and JavaScript, fuzz tests pass arbitrary arguments to public entry points and accept documented exceptions. The C constructor and request evaluation catch unwinding panics and return null. Aborting panics and allocation failure can terminate the host. |
+| Improper input validation (CWE-20) | JSON decoders validate object shape, fields and value types. Construction checks the schedule version, aggregate tree, rule and date budgets, and the number of recurring holiday candidates before expansion. Typed rules, zones, dates, instants and durations are validated against what the engine can represent. |
 | Vulnerable dependencies (CWE-1395) | `cargo deny` checks RustSec advisories on every pull request; Dependabot alerts and security updates are on. |
 | Compromised CI or releases | Actions are pinned by commit SHA and checked by zizmor; CodeQL and OpenSSF Scorecard run on the repository; release tags are signed and verified, and release files carry build provenance signed by a reusable build workflow and checked before publishing (SLSA Build Level 3 from 0.5). |
 
@@ -70,11 +78,13 @@ database that has been tampered with.
 - CI on every pull request: tests in three languages against the shared
   examples, property tests against a brute-force oracle, fuzzing, `cargo deny`,
   clippy (pedantic), CodeQL and a 90% line coverage floor.
-- C ABI CI builds the header and runs a C client against the static and shared
-  libraries. Miri checks Rust calls across the ABI boundary, including shared
-  handles, and AddressSanitizer instruments the static Rust library and C
-  client together. Fuzzing exercises the schedule and request JSON decoders.
-  Full byte-identical C conformance replay is tracked in
-  [#296](https://github.com/Karthik-beta/workclock/issues/296).
+- C ABI CI is configured to generate the header and exercise the static and
+  shared libraries with a C client on Linux. The Miri job covers Rust calls
+  across the ABI boundary, including shared handles. AddressSanitizer is
+  configured for the static Rust library and C client together. The two
+  fuzz targets exercise the schedule parser and request decoder. See the
+  [JSON and C ABI review](security-review-2026-12-ffi.md#follow-up) for
+  check status at the reviewed revisions, fuzz integration, and the open
+  C conformance and release evidence.
 - [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
   and the [OpenSSF Best Practices badge](https://www.bestpractices.dev/projects/17767).
