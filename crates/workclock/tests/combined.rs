@@ -9,6 +9,7 @@ mod support {
     pub mod engine;
     #[allow(dead_code, reason = "only the combined cases are read here")]
     pub mod fixture;
+    pub mod proptest_config;
     pub mod spec;
     #[allow(dead_code, reason = "combined schedules have no operations on dates")]
     pub mod strategies;
@@ -23,6 +24,7 @@ use workclock::{CombinedSchedule, Error, Schedule, Status};
 
 use support::engine::{build, error_name};
 use support::fixture::{self, instant, Case, Op, Outcome};
+use support::proptest_config::property_config;
 use support::spec::{ScheduleSpec, SpecialDaySpec};
 use support::strategies::{duration, moment, schedule, span};
 
@@ -244,6 +246,8 @@ fn found<T>(result: Result<T, Error>) -> Option<T> {
 }
 
 proptest! {
+    #![proptest_config(property_config(256))]
+
     #[test]
     fn combined_schedules_match_the_model(
         expression in expression(),

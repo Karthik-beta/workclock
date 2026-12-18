@@ -226,8 +226,13 @@ uvx maturin build --release --locked --features abi3t --interpreter "$(uv python
 ```
 
 Tests marked `slow` are deselected by default, and property tests run 40
-examples each. CI runs neither the slow tests nor the deep profile; run them
-when changing the engine or the oracle:
+examples each on pull requests. The [deep property workflow](.github/workflows/deep-properties.yml)
+runs nightly at 03:43 UTC and can also be started from the Actions tab. It runs
+ten times the usual case count in Rust, 500 examples per property in Python,
+and 1,000 runs per property in JavaScript. Changes to the workflow or the
+profile configuration also trigger a run on pull requests. Counterexamples
+appear in the failed job's log. To run the slow Python tests or the deep
+profile locally:
 
 ```sh
 uv run pytest -m slow

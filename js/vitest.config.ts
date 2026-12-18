@@ -11,6 +11,8 @@ export default defineConfig({
         test: {
           name: "workclock",
           include: ["test/**/*.test.ts"],
+          setupFiles:
+            process.env.WORKCLOCK_DEEP_PROPERTIES === "1" ? ["./test/support/deep-properties.ts"] : [],
           // The oracle checks minute by minute; E4 alone walks ten years.
           testTimeout: 30_000,
         },

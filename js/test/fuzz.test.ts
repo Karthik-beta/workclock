@@ -188,7 +188,7 @@ test("any input throws only documented errors", () => {
         for (const call of sequence) attempt(() => call(schedule));
       },
     ),
-    { numRuns: 500 },
+    { numRuns: fc.readConfigureGlobal().numRuns ?? 500 },
   );
   expect(built).toBeGreaterThan(150);
 });

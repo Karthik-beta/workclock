@@ -31,7 +31,12 @@ fn property_case_count() {
         return;
     }
     if matches!(cases, Err(std::env::VarError::NotPresent)) {
-        assert_eq!(property_config(32).cases, 32);
+        let expected = if std::env::var("WORKCLOCK_DEEP_PROPERTIES").as_deref() == Ok("1") {
+            320
+        } else {
+            32
+        };
+        assert_eq!(property_config(32).cases, expected);
     }
 
     // Give Proptest a fresh process so it reads the override on initialization.
