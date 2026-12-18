@@ -6,6 +6,7 @@
 //! `periods`, whether it is working time.
 
 mod support {
+    pub mod combined;
     pub mod engine;
     #[allow(dead_code, reason = "only the combined cases are read here")]
     pub mod fixture;
@@ -22,46 +23,12 @@ use jiff::{SignedDuration, Timestamp};
 use proptest::prelude::*;
 use workclock::{CombinedSchedule, Error, Schedule, Status};
 
+use support::combined::{combine, run};
 use support::engine::{build, error_name};
-use support::fixture::{self, instant, Case, Op, Outcome};
+use support::fixture::{self, instant, Case};
 use support::proptest_config::property_config;
 use support::spec::{ScheduleSpec, SpecialDaySpec};
 use support::strategies::{duration, moment, schedule, span};
-
-fn run(schedule: &CombinedSchedule, op: &Op) -> Result<Outcome, Error> {
-    Ok(match op {
-        Op::Between { a, b } => {
-            Outcome::Seconds(schedule.between(instant(a), instant(b)).as_secs())
-        }
-        Op::Add { t, seconds } => {
-            Outcome::Instant(schedule.add(instant(t), SignedDuration::from_secs(*seconds))?)
-        }
-        Op::Sub { t, seconds } => {
-            Outcome::Instant(schedule.sub(instant(t), SignedDuration::from_secs(*seconds))?)
-        }
-        Op::NextPeriod { t } => Outcome::Period(schedule.next_period(instant(t))?),
-        Op::PreviousPeriod { t } => Outcome::Period(schedule.previous_period(instant(t))?),
-        Op::Status { t } => match schedule.status(instant(t)) {
-            Status::Open { closes_at } => Outcome::Status(true, closes_at),
-            Status::Closed { opens_at } => Outcome::Status(false, opens_at),
-        },
-        Op::NextChange { t } => Outcome::Change(schedule.next_change(instant(t))),
-        Op::PreviousChange { t } => Outcome::Change(schedule.previous_change(instant(t))),
-        Op::Periods { a, b } => {
-            Outcome::Periods(schedule.periods(instant(a), instant(b)).collect())
-        }
-        other => panic!("no combined schedule has {other:?}"),
-    })
-}
-
-fn combine(left: &CombinedSchedule, operator: &str, right: &CombinedSchedule) -> CombinedSchedule {
-    match operator {
-        "intersect" => left.intersect(right),
-        "union" => left.union(right),
-        "minus" => left.minus(right),
-        other => panic!("unknown operator {other:?}"),
-    }
-}
 
 fn find(
     name: &str,

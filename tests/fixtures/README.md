@@ -1,5 +1,8 @@
 # Shared test fixtures
 
+[Workclock conformance stream](conformance.md) documents the JSON Lines export
+of the design examples and how to replay it across bindings.
+
 `design_examples.json` holds every engine-level example from
 [DESIGN.md](../../DESIGN.md) (the N and C examples are binding-specific and
 live in the Python and JavaScript suites). The Rust, Python and JavaScript test

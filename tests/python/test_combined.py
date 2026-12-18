@@ -14,26 +14,13 @@ from typing import Any
 
 import numpy as np
 import pytest
-from support.fixture import (
-    Add,
-    Between,
-    Case,
-    GetStatus,
-    NextChange,
-    NextPeriod,
-    Op,
-    Periods,
-    PreviousChange,
-    PreviousPeriod,
-    Sub,
-    load,
-)
-from support.typed import build, error_kind
+from support.fixture import Case, load
+from support.operations import run
+from support.typed import build
 from workclock import (
     CombinedSchedule,
     NoWorkingTimeError,
     Schedule,
-    WorkclockError,
     WorkDay,
 )
 
@@ -58,33 +45,11 @@ def find(name: str) -> Schedule | CombinedSchedule:
     return combined
 
 
-METHODS: dict[type[Op], str] = {
-    Between: "between",
-    Add: "add",
-    Sub: "sub",
-    NextPeriod: "next_period",
-    PreviousPeriod: "previous_period",
-    NextChange: "next_change",
-    PreviousChange: "previous_change",
-    Periods: "periods",
-}
-
-
-def run(schedule: Schedule | CombinedSchedule, op: Op) -> object:
-    try:
-        if isinstance(op, GetStatus):
-            status = schedule.status(op.t)
-            return status.is_open, status.closes_at or status.opens_at
-        return getattr(schedule, METHODS[type(op)])(*vars(op).values())
-    except WorkclockError as e:
-        return error_kind(e)
-
-
 @pytest.mark.parametrize(
     "case", FIXTURE.combinations, ids=[c.id for c in FIXTURE.combinations]
 )
 def test_matches_design_example(case: Case) -> None:
-    assert run(find(case.schedule), case.op) == case.expect
+    assert run(lambda: find(case.schedule), case.op) == case.expect
 
 
 def test_batch_methods_match_the_single_ones() -> None:

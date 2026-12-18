@@ -67,12 +67,15 @@ export type Expect =
 export type Case = Op & { id: string; schedule: string; expect: Expect };
 
 /** A set of recurring holidays, its `[first, last]` years and its dates. */
-export interface Expansion {
-  id: string;
+export interface ExpansionInput {
   holidays: ({ type: string } & Record<string, unknown>)[];
   observed?: HolidayRulesOptions["observed"];
   weekend?: Weekday[];
   years: [number, number];
+}
+
+export interface Expansion extends ExpansionInput {
+  id: string;
   expect: { dates: string[] } | { error: "invalid_holiday_rule" };
 }
 
@@ -136,7 +139,7 @@ export function scheduleOptions(spec: ScheduleSpec): ScheduleOptions {
 
 const camelCase = (name: string) => name.replace(/_(.)/g, (_, letter: string) => letter.toUpperCase());
 
-export function holidayRulesOptions(spec: Expansion): HolidayRulesOptions {
+export function holidayRulesOptions(spec: ExpansionInput): HolidayRulesOptions {
   return {
     holidays: spec.holidays.map(
       (holiday) =>

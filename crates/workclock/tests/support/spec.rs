@@ -6,9 +6,9 @@
 use std::collections::BTreeSet;
 
 use jiff::civil::{Date, Time, Weekday};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ScheduleSpec {
     pub zone: String,
     #[serde(default)]
@@ -21,31 +21,31 @@ pub struct ScheduleSpec {
     pub specialdays: Vec<SpecialDaySpec>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RuleSpec {
     pub start: String,
     pub end: String,
     pub days: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct HolidaySpec {
     #[serde(default)]
     pub dates: Vec<String>,
     #[serde(default)]
     pub ranges: Vec<[String; 2]>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SpecialDaySpec {
     pub start: String,
     pub end: String,
     pub dates: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<String>,
 }
 

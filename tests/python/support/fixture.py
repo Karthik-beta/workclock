@@ -213,7 +213,7 @@ def instant(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
-def _op(case: dict[str, Any]) -> Op:
+def parse_op(case: dict[str, Any]) -> Op:
     if case["op"] == "between":
         return Between(instant(case["a"]), instant(case["b"]))
     if case["op"] == "add":
@@ -287,7 +287,7 @@ def _expect(expect: dict[str, Any]) -> Expect:
 
 
 def _cases(cases: list[dict[str, Any]]) -> list[Case]:
-    return [Case(c["id"], c["schedule"], _op(c), _expect(c["expect"])) for c in cases]
+    return [Case(c["id"], c["schedule"], parse_op(c), _expect(c["expect"])) for c in cases]
 
 
 def load() -> Fixture:
