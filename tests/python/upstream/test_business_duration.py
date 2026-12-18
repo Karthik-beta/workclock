@@ -18,7 +18,8 @@ from workclock.compat.business_duration import businessDuration
 def test_us_holidays_readme_example() -> None:
     start = pd.Timestamp(2017, 7, 1, 2, 2)
     end = pd.Timestamp(2017, 7, 7, 4, 48)
-    args = time(7), time(17), [5, 6], holidays.US(subdiv="CA"), "hour"
+    days_off = holidays.country_holidays("US", subdiv="CA")
+    args = time(7), time(17), [5, 6], days_off, "hour"
     assert upstream.businessDuration(start, end, *args) == 30
     assert businessDuration(start, end, *args) == 30
 
@@ -35,7 +36,7 @@ def test_pandas_map_readme_example() -> None:
     tickets = pd.DataFrame(
         {
             "created": pd.to_datetime(["2017-12-29 16:00", "2018-01-02 09:00"]),
-            "resolved": pd.to_datetime(["2018-01-02 10:00", None]),
+            "resolved": [pd.Timestamp("2018-01-02 10:00"), pd.NaT],
         },
         index=pd.Index(["a", "b"], name="ticket"),
     )
