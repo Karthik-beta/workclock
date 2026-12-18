@@ -316,6 +316,29 @@ describe("business days", () => {
     );
   });
 
+  test("businessDateOf agrees with the oracle", () => {
+    const cutoffTime = fc
+      .tuple(fc.integer({ min: 0, max: 23 }), fc.integer({ min: 0, max: 59 }))
+      .map(([h, m]) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+    fc.assert(
+      fc.property(spec, instant, cutoffTime, (s, t, cutoff) => {
+        const built = build(s);
+        if (built !== undefined) {
+          const { engine, oracle } = built;
+          const date = new Date(t);
+          expect(attempt(() => engine.businessDateOf(date))).toEqual(
+            attempt(() => oracle.businessDateOf(t)),
+          );
+          for (const localCutoff of ["00:00", cutoff]) {
+            expect(attempt(() => engine.businessDateOf(date, localCutoff))).toEqual(
+              attempt(() => oracle.businessDateOf(t, localCutoff)),
+            );
+          }
+        }
+      }),
+    );
+  });
+
   test("businessDays is antisymmetric and additive", () => {
     const offset = fc.integer({ min: -60, max: 60 });
     fc.assert(
