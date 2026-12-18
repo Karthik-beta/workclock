@@ -1,6 +1,6 @@
 ---
 name: workclock
-description: Business-time arithmetic in Rust, Python or JavaScript with the workclock library. Use when code must count working hours between two timestamps, add working time to a timestamp (SLA due dates, delivery ETAs, payroll hours), show whether a business is open and when its status changes, or list working periods, taking breaks, holidays, overnight shifts and time zones into account. Also use when migrating from businesstimedelta, dayjs-business-time, moment-business-days, moment-business-time or luxon-business-days.
+description: Business-time arithmetic in Rust, Python or JavaScript with the workclock library. Use when code must count working hours between two timestamps, add working time to a timestamp (SLA due dates, delivery ETAs, payroll hours), show whether a business is open and when its status changes, or list working periods, taking breaks, holidays, overnight shifts and time zones into account. Also use when migrating from business-duration, businesstimedelta, dayjs-business-time, moment-business-days, moment-business-time or luxon-business-days.
 ---
 
 # workclock
@@ -70,6 +70,8 @@ For many rows (pandas or NumPy), use `between_many`, `add_many` and
 
 Existing businesstimedelta code usually runs unchanged with
 `import workclock.compat as businesstimedelta`.
+For [business-duration](https://workclock.karthik.nz/docs/guides/migrating-from-business-duration/),
+use `from workclock.compat.business_duration import businessDuration`.
 
 ## JavaScript and TypeScript
 

@@ -188,6 +188,7 @@ breaks and holidays still apply. See
 
 ## Migration guides
 
+- [business-duration](https://workclock.karthik.nz/docs/guides/migrating-from-business-duration/)
 - [dayjs-business-time](https://workclock.karthik.nz/docs/guides/migrating-from-dayjs-business-time/)
 - [moment-business-days](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-days/)
 - [moment-business-time](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-time/)
