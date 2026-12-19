@@ -383,3 +383,46 @@ impl Iterator for Periods<'_> {
 }
 
 impl std::iter::FusedIterator for Periods<'_> {}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, Range, Search, SignedDuration, Timestamp, CHUNK};
+
+    #[test]
+    fn period_search_stops_when_the_period_ends_or_reaches_its_limit() {
+        struct WorkingPeriod {
+            chunk: Range<Timestamp>,
+            block: Block,
+        }
+
+        impl Search for WorkingPeriod {
+            fn working_time(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block> {
+                assert_eq!(lo..hi, self.chunk, "period search read another chunk");
+                vec![self.block]
+            }
+
+            fn repeats(&self, _at: Timestamp) -> bool {
+                false
+            }
+
+            fn search_limit(&self) -> SignedDuration {
+                CHUNK
+            }
+        }
+
+        let start: Timestamp = "2026-01-05T00:00:00Z".parse().unwrap();
+        let end = start + CHUNK;
+        let hour = SignedDuration::from_hours(1);
+        for period in [start..end, (start + hour)..(end - hour)] {
+            let search = WorkingPeriod {
+                chunk: start..end,
+                block: Block {
+                    start: period.start,
+                    end: period.end,
+                },
+            };
+            assert_eq!(search.next_period(start), Ok(period.clone()));
+            assert_eq!(search.previous_period(end), Ok(period));
+        }
+    }
+}
