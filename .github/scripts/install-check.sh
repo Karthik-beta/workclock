@@ -7,7 +7,7 @@
 # `uv add`, and checks that each import reports that version.
 set -euo pipefail
 index="$1"
-version="$2"
+version="${2/-rc./rc}"
 check='import workclock; print(workclock.__version__)'
 cd "$(mktemp -d)"
 

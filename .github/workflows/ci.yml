@@ -448,6 +448,7 @@ jobs:
           root="$(pwd -W 2>/dev/null || pwd)"
           wheel="$(ls "$root"/dist/*.whl)"
           expected="$(awk -F'"' '/^\[workspace.package\]/ {f = 1; next} /^\[/ {f = 0} f && /^version/ {print $2; exit}' Cargo.toml)"
+          expected="${expected/-rc./rc}"
           mkdir -p "$RUNNER_TEMP/fresh" "$RUNNER_TEMP/pip-check"
 
           cd "$RUNNER_TEMP/fresh"
