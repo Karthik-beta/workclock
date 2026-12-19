@@ -272,6 +272,22 @@ fn office(zone: &str) -> Schedule {
 }
 
 #[test]
+fn an_empty_schedule_can_reach_the_timestamp_limit_at_the_search_bound() {
+    let office = office("UTC");
+    let empty = office.minus(&office);
+    let bound = SignedDuration::from_hours(366 * 24);
+
+    assert_eq!(
+        empty.next_period(Timestamp::MAX - bound),
+        Err(Error::OutOfRange)
+    );
+    assert_eq!(
+        empty.previous_period(Timestamp::MIN + bound),
+        Err(Error::OutOfRange)
+    );
+}
+
+#[test]
 fn long_spans_match_the_sum_of_the_periods() {
     // Weeks that repeat are skipped, unless either zone changes its clocks.
     let shared = office("Europe/London").intersect(office("America/New_York"));
