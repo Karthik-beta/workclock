@@ -78,13 +78,13 @@ def row(case: str, implementation: str, seconds: list[float]) -> Row:
     )
 
 
-def rust() -> list[Row]:
+def rust(checkout: Path, cases: dict[str, list[str]]) -> list[Row]:
     rows = []
-    for case, paths in RUST_CASES.items():
+    for case, paths in cases.items():
         for path in paths:
             sample = json.loads(
                 (
-                    ROOT / "target" / "criterion" / path / "new" / "sample.json"
+                    checkout / "target" / "criterion" / path / "new" / "sample.json"
                 ).read_text()
             )
             seconds = [
@@ -249,4 +249,5 @@ def report(rows: list[Row]) -> str:
 if __name__ == "__main__":
     python_json, js_json = map(Path, sys.argv[1:3])
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
-    print(report(rust() + python(python_json) + javascript(js_json)), end="")
+    rows = rust(ROOT, RUST_CASES) + python(python_json) + javascript(js_json)
+    print(report(rows), end="")
