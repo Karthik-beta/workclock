@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0-rc.1] - 2026-12-19
+
 ### Added
 
 - `Schedule.iter_periods` in Python and `Schedule.iterPeriods` in JavaScript
@@ -14,8 +16,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   however long the range. `periods` still returns a list or array.
 - Each GitHub release attaches a CycloneDX SBOM for the Rust crate, the Python
   package and the npm package, covered by the release's provenance attestation.
+- `status(t)` tells whether it is open at an instant and until when: open with
+  the time it closes, or closed with the time it opens. `next_change(t)` and
+  `previous_change(t)` return when that next changes and when it last did
+  (`nextChange` and `previousChange` in JavaScript). Shifts that touch count as
+  one, and a change beyond the search bound is absent rather than an error.
+  Python and JavaScript have batch forms: `status_many`, `next_change_many` and
+  `previous_change_many`, or `statusMany`, `nextChangeMany` and
+  `previousChangeMany`.
+- `HolidayRules` describes holidays that come back every year, and
+  `expand(years)` turns them into `Holidays`. A `RecurringHoliday` is a month and
+  day, the nth or last weekday of a month, the weekday before or after a date,
+  or a number of days from Western or Orthodox Easter, with an optional first
+  and last year. Holidays on a weekend can be observed on the nearest, next or
+  previous free day, never two on one day.
+- Rust: `Holidays::dates` returns the dates of the rule, in order, and
+  `Error::InvalidHolidayRule` reports a recurring holiday that no year can have.
+- Schedules can be combined: the working time that two share, that of either, or
+  that of one outside the other. Rust and JavaScript have `intersect`, `union`
+  and `minus`, and Python has `&`, `|` and `-`. They are combined as instants,
+  so each keeps its own time zones. The result is a `CombinedSchedule`, which has
+  every operation on instants, none on dates, and can be combined again.
+- A source-build preview of the versioned C ABI and JSON contract for reusable
+  schedule handles. The workspace builds static and shared libraries and can
+  generate the `workclock.h` header.
+- JavaScript users can replace `dayjs-business-time` with the `workclock/dayjs`
+  plugin. It keeps the Day.js API and runs business-time arithmetic in the
+  workclock engine.
+- Python users can switch their `businessDuration` import to
+  `workclock.compat.business_duration`. Pass two pandas Series with the same
+  index to calculate business durations in a batch.
+- Download the shared conformance cases as JSON Lines and replay them to compare
+  results byte for byte across Rust, Python and JavaScript.
+- Added an Open now guide and JavaScript migration guides for
+  moment-business-time and luxon-business-days.
+- JavaScript adds `workclock/moment-business-days`, a Moment extension that
+  applies locale working weekdays, holidays and forced business dates using
+  workclock's business-day engine. Moment is an optional peer dependency.
+- Add schedule format v1, a JSON Schema and a bounded Rust parser for rule and combined schedules.
 
-### Fixed
+### Changed
 
 - JavaScript: holiday and special-day dates must be `YYYY-MM-DD`. A date-time
   such as `"2026-12-25T23:00-05:00"` or a compact date such as `"20261225"`
@@ -204,7 +244,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Examples in Rust, Python and JavaScript: when a support ticket is due and
   how much of its SLA has been used.
 
-[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.5.0-rc.1...HEAD
+[0.5.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0-rc.1
 [0.4.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.4.1
 [0.4.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.3.0
