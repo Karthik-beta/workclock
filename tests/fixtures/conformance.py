@@ -25,19 +25,19 @@ def utc(value: str | None) -> str | None:
     return stamp.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def normalize(expected: dict[str, Any]) -> dict[str, Any]:
-    if "instant" in expected:
-        return {"instant": utc(expected["instant"])}
-    if "period" in expected:
-        return {"period": [utc(stamp) for stamp in expected["period"]]}
-    if "periods" in expected:
-        return {"periods": [[utc(a), utc(b)] for a, b in expected["periods"]]}
-    if "status" in expected:
-        status = expected["status"]
-        return {"status": {**status, "change": utc(status["change"])}}
-    if "change" in expected:
-        return {"change": utc(expected["change"])}
-    return expected
+def normalize(result: dict[str, Any]) -> dict[str, Any]:
+    if "instant" in result:
+        return {**result, "instant": utc(result["instant"])}
+    if "period" in result:
+        return {**result, "period": [utc(stamp) for stamp in result["period"]]}
+    if "periods" in result:
+        return {**result, "periods": [[utc(a), utc(b)] for a, b in result["periods"]]}
+    if "status" in result:
+        status = result["status"]
+        return {**result, "status": {**status, "change": utc(status["change"])}}
+    if "change" in result:
+        return {**result, "change": utc(result["change"])}
+    return result
 
 
 def flatten(directory: Path) -> None:
