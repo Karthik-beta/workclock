@@ -31,6 +31,25 @@ The engine currently rebuilds working blocks for each query. Verifying the
 cached-week target in [#311](https://github.com/Karthik-beta/workclock/issues/311)
 requires a cached query path.
 
+## C ABI overhead
+
+The standalone **C ABI benchmark** workflow times `between` on an
+Ubuntu runner. The C client links the release shared library and sends a fixed
+JSON request to `workclock_call` on one reused schedule handle. Each call
+includes decoding, evaluation, producing the JSON response and freeing it with
+`workclock_buffer_free`. The release Rust control calls `Schedule::between`
+on the same weekday 09:00–17:00 UTC rules with timestamps parsed before timing.
+Both check for 5,400 working seconds on Monday 2026-01-05 from 09:00 to 10:30 UTC.
+
+The run summary reports the minimum, median and nearest-rank p95 of 21 batch
+averages in ns/call. Each batch makes 10,000 calls after one untimed warm-up
+batch. Schedule construction and the result check are outside the measurement.
+The difference estimates the extra cost of the C/JSON path on that runner.
+
+The workflow runs on pull requests that change the benchmark or its workflow
+and supports manual dispatch from the Actions tab once on the default branch.
+Timing is informational and has no threshold.
+
 ## Standard-library baselines
 
 Neither Python nor JavaScript can compute working time out of the box, so each

@@ -1,0 +1,53 @@
+name: C ABI benchmark
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/c-abi-benchmark.yml
+      - crates/workclock-ffi/benches/c_abi.c
+      - crates/workclock-ffi/examples/typed_between.rs
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - run: cargo install --locked cbindgen@0.29.4
+      - name: Build the shared library and benchmark drivers
+        run: |
+          cargo build --locked --release -p workclock-ffi --lib --example typed_between
+          cbindgen --config crates/workclock-ffi/cbindgen.toml --crate workclock-ffi --output target/workclock.h
+          cc -O3 -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/benches/c_abi.c \
+            -L target/release -lworkclock_ffi -o target/c-abi-benchmark
+      - name: Measure between and report batch statistics
+        shell: bash
+        run: |
+          {
+            echo '## C ABI and typed Rust between'
+            echo
+            printf 'Commit: `%s`\n\n' "$(git rev-parse HEAD)"
+            echo 'Each row summarizes 21 batch averages of 10,000 calls after one warm-up batch.'
+            echo
+            echo '| Path | Min (ns/call) | Median (ns/call) | p95 (ns/call) |'
+            echo '| --- | ---: | ---: | ---: |'
+            LD_LIBRARY_PATH="$PWD/target/release" target/c-abi-benchmark
+            target/release/examples/typed_between
+            echo
+            echo '```text'
+            uname -m
+            lscpu | grep '^Model name:'
+            rustc --version
+            cc --version | sed -n '1p'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
