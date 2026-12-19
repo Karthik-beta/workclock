@@ -55,12 +55,6 @@ and gives the same answer more slowly.
   window and one after when looking for holidays and special dates, and the
   blocks of a chunk are clipped to it, so an offset change outside the two
   chunks cannot change their working time.
-- `Search::next_period` and `Search::previous_period`: reverse the comparison
-  between a period's edge and its chunk's edge, or replace `||` with `&&` in the
-  guard that returns a found period. `Search::previous_period` can also replace
-  that guard with `false`. A period that stops inside the chunk cannot continue
-  into the next one. A period that has reached the search bound is capped at
-  that bound even if the search extends it.
 
 ## Rust: unreachable conditions
 
@@ -136,11 +130,6 @@ crates/workclock/src/schedule.rs: replace > with < in Schedule::advance
 crates/workclock/src/schedule.rs: replace Schedule::dates_repeat -> bool with false
 crates/workclock/src/search.rs: replace == with != in Search::between
 crates/workclock/src/search.rs: replace match guard whole && self.repeats(lo) with false in Search::between
-crates/workclock/src/search.rs: replace < with > in Search::next_period
-crates/workclock/src/search.rs: replace || with && in Search::next_period
-crates/workclock/src/search.rs: replace match guard period.start > lo || period.end.duration_since(period.start) >= self.search_limit() with false in Search::previous_period
-crates/workclock/src/search.rs: replace > with < in Search::previous_period
-crates/workclock/src/search.rs: replace || with && in Search::previous_period
 crates/workclock/src/search.rs: replace == with != in Search::forward
 crates/workclock/src/search.rs: replace += with -= in Search::forward
 crates/workclock/src/search.rs: replace == with != in Search::backward
