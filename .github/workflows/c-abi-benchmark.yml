@@ -36,7 +36,7 @@ jobs:
           {
             echo '## C ABI and typed Rust between'
             echo
-            printf 'Commit: `%s`\n\n' "$(git rev-parse HEAD)"
+            printf 'Commit: %s\n\n' "$(git rev-parse HEAD)"
             echo 'Each row summarizes 21 batch averages of 10,000 calls after one warm-up batch.'
             echo
             echo '| Path | Min (ns/call) | Median (ns/call) | p95 (ns/call) |'
