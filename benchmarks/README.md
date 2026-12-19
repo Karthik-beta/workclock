@@ -115,8 +115,8 @@ the first with `-- --save-baseline=base` and the second with
 `-- --baseline=base`; a regression makes the run exit with status 3.
 The new core operations initially report instruction counts without a
 regression threshold. The existing `single` and `year` gates compare
-against the pull request base. A release comparison against v0.4.1 still
-needs measurements on the same runner and toolchain.
+against the pull request base. The release comparison below uses wall-clock
+timings for both releases.
 
 ### Python
 
@@ -171,3 +171,26 @@ uv run pytest benchmarks/python --benchmark-json=python.json
 cd js && npm run build:node && node bench/bench.ts ../js.json && cd ..
 uv run python benchmarks/report.py python.json js.json > benchmarks/RESULTS.md
 ```
+
+### v0.5 release comparison
+
+```sh
+gh workflow run benchmarks.yml -f compare-v0-5-rc=true
+```
+
+This option runs the existing Criterion, pytest-benchmark and Tinybench suites
+sequentially on one hosted runner with the same Rust, Python, and Node.js
+toolchains. It checks out the exact v0.4.1 and v0.5.0-rc.1 preparation commits
+listed in the workflow and uses each revision's lockfiles. The run summary and
+the `release-benchmark-comparison` artifact include the commit SHAs, runner and
+toolchain versions, shared-case medians and RC / v0.4.1 ratios, and the absolute
+timings for RC-only cases. The artifact preserves both sets of suite outputs.
+Ratios above 1 indicate higher latency. Repeat the comparison before drawing a
+conclusion from small differences on a hosted runner.
+
+[#311](https://github.com/Karthik-beta/workclock/issues/311) still needs cache-hit
+timings for `status` and `next_change` once a cached-week path exists, Day.js and
+Moment drop-in overhead against matching direct Workclock calls, and C ABI call
+overhead for `workclock_call` on a reused schedule handle, including JSON and
+result-buffer handling. Review the release comparison before setting budgets and
+publishing measured results on the website.
