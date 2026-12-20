@@ -48,14 +48,6 @@ and gives the same answer more slowly.
 - `western_easter`: replace `+` with `-` in `+ 15`, which is followed by
   `rem_euclid(30)`, and 15 and -15 differ by 30.
 
-## Rust: margins that other code already covers
-
-- `REACH`: replace `*` with `+` (28 hours). `repeats` widens
-  its window by `REACH`, but `local_dates` already adds two dates before the
-  window and one after when looking for holidays and special dates, and the
-  blocks of a chunk are clipped to it, so an offset change outside the two
-  chunks cannot change their working time.
-
 ## Rust: unreachable conditions
 
 - `resolve`: replace `<` with `<=` in `date.year() < 0`. The year only picks
@@ -119,7 +111,6 @@ crates/workclock/src/combined.rs: replace <impl Search for CombinedSchedule>::re
 crates/workclock/src/engine.rs: replace < with <= in resolve
 crates/workclock/src/holiday.rs: replace HolidayDates::none_near -> bool with false
 crates/workclock/src/recurring.rs: replace + with - in western_easter
-crates/workclock/src/schedule.rs: replace * with +
 crates/workclock/src/schedule.rs: replace Schedule::builder -> ScheduleBuilder with Default::default()
 crates/workclock/src/schedule.rs: replace match guard week_end.is_some() && self.dates_repeat(start) with false in Schedule::business_days
 crates/workclock/src/schedule.rs: replace <impl Search for Schedule>::repeats -> bool with false

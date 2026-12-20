@@ -1042,6 +1042,19 @@ mod tests {
     }
 
     #[test]
+    fn week_reuse_checks_for_offset_changes_beyond_the_chunks() {
+        let schedule = Schedule::builder()
+            .time_zone("America/New_York")
+            .rule(office())
+            .build()
+            .unwrap();
+
+        // The spring transition is two days before the earlier chunk.
+        assert!(!schedule.repeats(at("2026-03-17T07:00:00Z")));
+        assert!(schedule.repeats(at("2026-03-29T07:00:00Z")));
+    }
+
+    #[test]
     fn between_is_signed_and_zero_on_equal_instants() {
         // B1, B4, B5
         let schedule = Schedule::builder().rule(office()).build().unwrap();
