@@ -47,7 +47,7 @@ jobs:
         if: inputs.compare-v0-5-rc
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: b48bf3a84185bfa52d38df8bf4f1ce11a918f954 # v0.5.0-rc.2
+          ref: b48bf3a84185bfa52d38df8bf4f1ce11a918f954 # RC2 preparation commit
           path: comparison/v0.5.0-rc.2
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master

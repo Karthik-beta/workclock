@@ -180,7 +180,7 @@ gh workflow run benchmarks.yml -f compare-v0-5-rc=true
 
 This option runs the existing Criterion, pytest-benchmark and Tinybench suites
 sequentially on one hosted runner with the same Rust, Python, and Node.js
-toolchains. It checks out the exact v0.4.1 and v0.5.0-rc.2 commits
+toolchains. It checks out the exact v0.4.1 and v0.5.0-rc.2 preparation commits
 listed in the workflow and uses each revision's lockfiles. The run summary and
 the `release-benchmark-comparison` artifact include the commit SHAs, runner and
 toolchain versions, shared-case medians and RC / v0.4.1 ratios, and the absolute
