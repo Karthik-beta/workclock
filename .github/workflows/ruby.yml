@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+name: Ruby
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, ruby: "3.3" }
+          - { os: ubuntu-latest, ruby: "4.0" }
+          - { os: macos-latest, ruby: "4.0" }
+          - { os: windows-latest, ruby: "4.0" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+      - run: cargo build -p workclock-ffi --locked
+      - name: Test and replay the shared fixture and generated cases
+        shell: bash
+        env:
+          CONFORMANCE_COUNT: "10000"
+          CONFORMANCE_SEED: ${{ github.run_id }}
+        run: |
+          python="$(command -v python3 || command -v python)"
+          directory="$RUNNER_TEMP/conformance"
+          fixed="$directory/workclock-conformance.jsonl"
+          generated="$directory/generated.jsonl"
+          "$python" tests/fixtures/conformance.py flatten "$directory"
+          CONFORMANCE_OUTPUT="$generated" \
+            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
+          ruby ruby/test/test.rb \
+            "$fixed" "$directory/fixed.ruby.jsonl" \
+            "$generated" "$directory/generated.ruby.jsonl"
+          "$python" tests/fixtures/conformance.py check "$fixed" "$directory/fixed.ruby.jsonl"
+          "$python" tests/fixtures/conformance.py check "$generated" "$directory/generated.ruby.jsonl" \
+            --count "$CONFORMANCE_COUNT"
+      - name: Build the gem
+        shell: bash
+        working-directory: ruby
+        run: gem build workclock.gemspec --output "$RUNNER_TEMP/workclock.gem"
