@@ -627,14 +627,15 @@ mod tests {
 
     #[test]
     fn long_walks_skip_whole_cycles() {
-        let early = at("0200-01-01T00:00:00Z");
-        let late = at("3800-01-01T00:00:00Z");
-        let cyclic = Cyclic::new(at("1800-01-01T00:00:00Z")..at("2301-01-01T00:00:00Z"));
+        let early = at("1000-01-01T00:00:00Z");
+        let late = at("3400-01-01T00:00:00Z");
+        // Shorter than a cycle, so that a walk can cross it within one.
+        let cyclic = Cyclic::new(at("2200-01-01T00:00:00Z")..at("2301-01-01T00:00:00Z"));
         let walked = Walked(Cyclic::new(Timestamp::MIN..Timestamp::MAX));
 
         for (a, b) in [
             (early, late),
-            (early, at("1700-01-01T00:00:00Z")),
+            (early, at("2200-01-01T00:00:00Z")),
             (at("2400-01-01T00:00:00Z"), late),
             (
                 at("2400-01-01T00:00:00Z"),
@@ -659,7 +660,7 @@ mod tests {
         ] {
             cyclic.reads.set(0);
             assert!(walk());
-            assert!(cyclic.reads.get() < years(2_500), "{}", cyclic.reads.get());
+            assert!(cyclic.reads.get() < years(1_900), "{}", cyclic.reads.get());
         }
     }
 

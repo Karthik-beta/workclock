@@ -42,6 +42,10 @@ and gives the same answer more slowly.
 - `Search::cyclic_after`: replace `<` with `<=`, and `Search::cyclic_before`:
   replace `>` with `>=`. At the one instant where the dates start or stop
   repeating, no cycle is skipped.
+- `Search::forward` and `Search::backward`, where a walk enters a cycle: replace
+  `<` with `<=` in `left < d`, or `>` with `>=` in `cyclic > CYCLE`. The first
+  enters before any work is found, with no gap, so `Cycle::skip` only skips
+  when the cycle ends in work. The second finds no whole cycle left to skip.
 - `Schedule::advance`: replace `+=` with `*=` in `count += 1`, which keeps
   the count at zero, and `>` with `<` in `count > 0`; either way no week is
   kept to skip.
@@ -151,8 +155,12 @@ crates/workclock/src/search.rs: replace == with != in Search::between
 crates/workclock/src/search.rs: replace match guard whole && self.repeats(lo) with false in Search::between
 crates/workclock/src/search.rs: replace == with != in Search::forward
 crates/workclock/src/search.rs: replace += with -= in Search::forward
+crates/workclock/src/search.rs: replace < with <= in Search::forward
+crates/workclock/src/search.rs: replace > with >= in Search::forward
 crates/workclock/src/search.rs: replace == with != in Search::backward
 crates/workclock/src/search.rs: replace += with -= in Search::backward
+crates/workclock/src/search.rs: replace < with <= in Search::backward
+crates/workclock/src/search.rs: replace > with >= in Search::backward
 crates/workclock/src/search.rs: replace < with <= in Search::cyclic_after
 crates/workclock/src/search.rs: replace > with >= in Search::cyclic_before
 crates/workclock/src/workday.rs: replace Shifts::steady -> bool with false
