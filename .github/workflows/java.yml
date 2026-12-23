@@ -53,7 +53,7 @@ jobs:
           "$python" tests/fixtures/conformance.py flatten "$directory"
           CONFORMANCE_OUTPUT="$generated" \
             cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
-          javac -d java/out $(find java/src -name '*.java')
+          find java/src -name '*.java' -exec javac -d java/out {} +
           java --enable-native-access=ALL-UNNAMED -Djava.library.path=target/debug \
             -cp java/out io.github.karthikbeta.workclock.WorkclockTest \
             "$fixed" "$directory/fixed.java.jsonl" \
