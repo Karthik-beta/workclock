@@ -39,6 +39,9 @@ and gives the same answer more slowly.
   repeat that chunk because the repetition check extends past the timestamp
   range. Replacing `+=` with `-=` in `time += length` makes each nonempty week's
   time negative, so the search keeps no week to skip.
+- `Search::cyclic_after`: replace `<` with `<=`, and `Search::cyclic_before`:
+  replace `>` with `>=`. At the one instant where the dates start or stop
+  repeating, no cycle is skipped.
 - `Schedule::advance`: replace `+=` with `*=` in `count += 1`, which keeps
   the count at zero, and `>` with `<` in `count > 0`; either way no week is
   kept to skip.
@@ -150,6 +153,8 @@ crates/workclock/src/search.rs: replace == with != in Search::forward
 crates/workclock/src/search.rs: replace += with -= in Search::forward
 crates/workclock/src/search.rs: replace == with != in Search::backward
 crates/workclock/src/search.rs: replace += with -= in Search::backward
+crates/workclock/src/search.rs: replace < with <= in Search::cyclic_after
+crates/workclock/src/search.rs: replace > with >= in Search::cyclic_before
 crates/workclock/src/workday.rs: replace Shifts::steady -> bool with false
 crates/workclock/src/workday.rs: replace > with == in Shifts::steady
 crates/workclock/src/workday.rs: replace > with >= in Shifts::steady

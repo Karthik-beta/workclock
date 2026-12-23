@@ -488,7 +488,7 @@ impl std::iter::FusedIterator for Periods<'_> {}
 mod tests {
     use std::cell::Cell;
 
-    use super::{Block, Error, Range, Search, SignedDuration, Timestamp, CHUNK, CYCLE};
+    use super::{Block, Cycle, Error, Range, Search, SignedDuration, Timestamp, CHUNK, CYCLE};
 
     #[test]
     fn period_search_stops_when_the_period_ends_or_reaches_its_limit() {
@@ -580,16 +580,57 @@ mod tests {
         }
     }
 
+    /// The same working time, never skipped.
+    struct Walked(Cyclic);
+
+    impl Search for Walked {
+        fn working_time(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block> {
+            self.0.working_time(lo, hi)
+        }
+
+        fn repeats(&self, _at: Timestamp) -> bool {
+            false
+        }
+
+        fn search_limit(&self) -> SignedDuration {
+            self.0.limit
+        }
+
+        fn irregular(&self) -> Range<Timestamp> {
+            Timestamp::MIN..Timestamp::MAX
+        }
+
+        fn cyclic_after(&self, _at: Timestamp) -> SignedDuration {
+            SignedDuration::ZERO
+        }
+
+        fn cyclic_before(&self, _at: Timestamp) -> SignedDuration {
+            SignedDuration::ZERO
+        }
+    }
+
     fn at(s: &str) -> Timestamp {
         s.parse().unwrap()
     }
 
     #[test]
+    fn a_gap_longer_than_on_the_way_in_stops_a_skip() {
+        let h = SignedDuration::from_hours;
+        let entered = Cycle {
+            at: at("2400-01-01T00:00:00Z"),
+            left: h(10),
+            gap: h(1),
+        };
+        assert_eq!(entered.skip(h(6), h(1), CYCLE * 3), Some((1, h(4))));
+        assert_eq!(entered.skip(h(6), h(2), CYCLE * 3), None);
+    }
+
+    #[test]
     fn long_walks_skip_whole_cycles() {
-        let early = at("-009000-01-01T00:00:00Z");
-        let late = at("9000-01-01T00:00:00Z");
+        let early = at("0200-01-01T00:00:00Z");
+        let late = at("3800-01-01T00:00:00Z");
         let cyclic = Cyclic::new(at("1800-01-01T00:00:00Z")..at("2301-01-01T00:00:00Z"));
-        let walked = Cyclic::new(Timestamp::MIN..Timestamp::MAX);
+        let walked = Walked(Cyclic::new(Timestamp::MIN..Timestamp::MAX));
 
         for (a, b) in [
             (early, late),
