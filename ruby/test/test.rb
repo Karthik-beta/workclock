@@ -67,9 +67,8 @@ def error_mapping
   raises(Workclock::Error::InvalidHolidayRule, "month 13") do
     Workclock::HolidayRules.expand('{"years":[2026,2026],"holidays":[{"type":"fixed","month":13,"day":1}]}')
   end
-  raises(Workclock::Error::OutOfRange, "negative year") do
-    Workclock::HolidayRules.expand('{"years":[-1,-1],"holidays":[{"type":"fixed","month":1,"day":1}]}')
-  end
+  dates = Workclock::HolidayRules.expand('{"years":[-1,-1],"holidays":[{"type":"fixed","month":1,"day":1}]}')
+  check(dates == [Date.new(-1, 1, 1, Date::GREGORIAN)], "negative year")
 
   node = JSON.generate(JSON.parse(OFFICE)["schedule"])
   with_schedule(%({"spec":1,"schedule":{"type":"combined","op":"union","left":#{node},"right":#{node}}})) do |combined|
