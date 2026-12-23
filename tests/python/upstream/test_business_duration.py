@@ -3,9 +3,11 @@
 
 """Compatibility cases from Gnaneshwar's business-duration 0.68 README."""
 
+import sys
+import time as clock
 from datetime import UTC, date, datetime, time
 from itertools import repeat
-from math import isnan
+from math import isnan, nan
 from zoneinfo import ZoneInfo
 
 import business_duration as upstream
@@ -175,3 +177,116 @@ def test_pandas_index_and_date_series() -> None:
         businessDuration(starts.iloc[:0], ends.iloc[:0]),
         pd.Series(dtype=float, index=starts.index[:0]),
     )
+
+
+def test_one_series_with_one_scalar_is_rejected() -> None:
+    start = datetime(2026, 1, 5, 9)
+    series = pd.Series([start, start])
+    for first, second in [(series, start), (start, series)]:
+        with pytest.raises(TypeError, match="pass two scalars or two pandas Series"):
+            businessDuration(first, second)  # type: ignore[call-overload]
+
+
+def test_missing_scalars_without_pandas(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(sys.modules, "pandas")
+    end = datetime(2026, 1, 5, 10)
+    for missing in (None, nan):
+        assert isnan(businessDuration(missing, end))
+        assert isnan(businessDuration(end, missing))
+
+
+def test_other_scalars_are_rejected() -> None:
+    end = datetime(2026, 1, 5, 10)
+    for first, second in [("2026-01-05", end), (end, "2026-01-05")]:
+        with pytest.raises(TypeError, match="must be dates or datetimes"):
+            businessDuration(first, second)  # type: ignore[call-overload]
+
+
+def test_nanoseconds_are_rejected_at_either_end() -> None:
+    start, end = pd.Timestamp(2026, 1, 5, 9), pd.Timestamp(2026, 1, 5, 10)
+    nanosecond = pd.Timedelta(1, unit="ns")
+    for first, second in [(start + nanosecond, end), (start, end + nanosecond)]:
+        with pytest.raises(
+            ValueError,
+            match="businessDuration does not support digits below a microsecond",
+        ):
+            businessDuration(first, second)
+
+
+def test_an_empty_range_is_zero() -> None:
+    start = datetime(2026, 1, 5, 9)
+    assert businessDuration(start, start) == 0
+
+
+@pytest.mark.skipif(not hasattr(clock, "tzset"), reason="needs time.tzset")
+def test_date_end_ignores_the_host_time_zone(monkeypatch: pytest.MonkeyPatch) -> None:
+    try:
+        with monkeypatch.context() as patch:
+            patch.setenv("TZ", "Etc/GMT-14")
+            clock.tzset()
+            start = datetime(2026, 1, 5, 23)
+            assert businessDuration(start, date(2026, 1, 5), unit="hour") == 1
+    finally:
+        clock.tzset()
+
+
+@pytest.mark.parametrize("days_off", [None, []])
+def test_the_start_zone_defines_the_daily_window(days_off: list[date] | None) -> None:
+    starts = [
+        datetime(2026, 1, 5, 8, tzinfo=ZoneInfo(zone))
+        for zone in ("America/New_York", "Asia/Kolkata")
+    ]
+    ends = [start.replace(hour=10) for start in starts]
+    args = time(9), time(17), [5, 6], days_off, "hour"
+    for start, end in zip(starts, ends, strict=True):
+        assert businessDuration(start, end, *args) == 1
+    pd.testing.assert_series_equal(
+        businessDuration(
+            pd.Series(starts, dtype=object), pd.Series(ends, dtype=object), *args
+        ),
+        pd.Series([1.0, 1.0]),
+    )
+
+
+def test_one_shot_holidays_apply_to_every_time_zone() -> None:
+    starts = pd.Series(
+        [
+            datetime(2026, 1, 5, 9, tzinfo=ZoneInfo(zone))
+            for zone in ("America/New_York", "Asia/Kolkata")
+        ],
+        dtype=object,
+    )
+    ends = pd.Series([start.replace(hour=10) for start in starts], dtype=object)
+    days_off = (day for day in [date(2026, 1, 5)])
+    pd.testing.assert_series_equal(
+        businessDuration(starts, ends, holidaylist=days_off), pd.Series([0.0, 0.0])
+    )
+
+
+def test_every_row_of_an_empty_window_is_zero() -> None:
+    starts = pd.Series([datetime(2026, 1, 5, 9), datetime(2026, 1, 6, 9)])
+    pd.testing.assert_series_equal(
+        businessDuration(starts, starts, time(9), time(9)), pd.Series([0.0, 0.0])
+    )
+
+
+def test_an_unknown_unit_keeps_the_index_and_float_dtype() -> None:
+    starts = pd.Series([datetime(2026, 1, 5, 9)] * 2, index=["x", "y"])
+    for series in (starts, starts.iloc[:0]):
+        pd.testing.assert_series_equal(
+            businessDuration(series, series, unit="hours"),
+            pd.Series(nan, index=series.index, dtype=float),
+        )
+
+
+def test_holiday_objects_are_filled_for_years_before_1970() -> None:
+    day = date(1969, 12, 25)
+    days_off = holidays.country_holidays("US")
+    assert businessDuration(day, day, holidaylist=days_off, unit="day") == 0
+
+
+def test_holiday_years_follow_the_start_zone() -> None:
+    start = datetime(2026, 12, 31, tzinfo=ZoneInfo("Asia/Kolkata"))
+    end = datetime(2026, 12, 31, 20, tzinfo=UTC)  # 1 January in Kolkata
+    days_off = holidays.country_holidays("US")
+    assert businessDuration(start, end, holidaylist=days_off, unit="hour") == 24

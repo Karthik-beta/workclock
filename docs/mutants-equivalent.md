@@ -78,6 +78,10 @@ and gives the same answer more slowly.
 - `_schedule._each`: `strict=True` replaced with `False`, `None` or nothing.
   The only call with two columns pairs results with the zones of the inputs
   they came from, so both have one length.
+- `_schedule._WorkingTime.status_many`, `business_duration._between_series` and
+  `business_duration._schedule`: the same change to a `zip`. Its inputs always
+  have one length: one result for each input, one column for each field of a
+  row, or two Series with the same index.
 
 ## Python: NumPy defaults
 
@@ -99,6 +103,27 @@ and gives the same answer more slowly.
   dict through the loop whose `get` only reads; and `date(year, 2, 1)` or
   `date(year, 1, 2)` for `date(year, 1, 1)`, since any date of a year makes
   python-holidays fill that year.
+
+## Python: the business-duration adapter
+
+- `business_duration.businessDuration`: `and` replaced with `or` in the test
+  for two missing times. With one time missing the unit is already unset, so
+  the result is NaN either way.
+- `business_duration._between_series`, for an unset unit: the list of NaNs
+  replaced with `None` or left out. pandas fills a float Series with NaN.
+- `business_duration._interval`: the `getattr` default `0` replaced with
+  `None`. Both are false.
+- `business_duration._schedule`: `last + 1` replaced with `last + 2`, which
+  fills one more year of holidays, after every range.
+
+## Python: error wording
+
+The tests check each error's type and message, not its exact ends.
+
+- `CombinedSchedule.__init__`, `business_duration.businessDuration` and
+  `business_duration._interval`: `"XX"` added around a message.
+- `business_duration._between_series`: `"XX"` added around the message for
+  different indexes, or `Series` written in lower case in it.
 
 ## Gate list
 
