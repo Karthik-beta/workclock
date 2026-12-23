@@ -99,8 +99,8 @@ pub(crate) struct HolidayDates {
 }
 
 impl HolidayDates {
-    pub(crate) fn len(&self) -> usize {
-        self.dates.len()
+    pub(crate) fn dates(&self) -> &BTreeSet<Date> {
+        &self.dates
     }
 
     /// Whether no holiday falls near `[lo, hi)`.
@@ -186,7 +186,7 @@ mod tests {
     fn duplicates_are_ignored() {
         let holidays = Holidays::new([date(2026, 1, 1), date(2026, 1, 1)]);
         assert_eq!(holidays, Holidays::new([date(2026, 1, 1)]));
-        assert_eq!(holidays.resolve(TimeZone::UTC).len(), 1);
+        assert_eq!(holidays.resolve(TimeZone::UTC).dates().len(), 1);
     }
 
     #[test]
