@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       compare-v0-5-rc:
-        description: Compare v0.4.1 and v0.5.0-rc.1 on one runner
+        description: Compare v0.4.1 and v0.5.0-rc.2 on one runner
         type: boolean
         default: false
   # Not `release: published`: release.yml creates the release with
@@ -43,12 +43,12 @@ jobs:
           ref: 68bb66f81789f3e06eae27ec6490f4853acf51b3 # v0.4.1
           path: comparison/v0.4.1
           persist-credentials: false
-      - name: Check out v0.5.0-rc.1
+      - name: Check out v0.5.0-rc.2
         if: inputs.compare-v0-5-rc
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: d45e92ee987b03715e292c3d517a9237d25aa1a2 # RC1 preparation commit
-          path: comparison/v0.5.0-rc.1
+          ref: b48bf3a84185bfa52d38df8bf4f1ce11a918f954 # v0.5.0-rc.2
+          path: comparison/v0.5.0-rc.2
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
@@ -74,7 +74,7 @@ jobs:
         run: |
           checkouts=(.)
           if [ "$COMPARE_RC" = true ]; then
-            checkouts=(comparison/v0.4.1 comparison/v0.5.0-rc.1)
+            checkouts=(comparison/v0.4.1 comparison/v0.5.0-rc.2)
           fi
           python_args=()
           if [ "$SLOW_BATCH" != true ]; then
@@ -103,8 +103,8 @@ jobs:
       - name: Report release comparison
         if: inputs.compare-v0-5-rc
         run: |
-          uv run --locked --project comparison/v0.5.0-rc.1 \
-            python benchmarks/compare_releases.py comparison/v0.4.1 comparison/v0.5.0-rc.1 \
+          uv run --locked --project comparison/v0.5.0-rc.2 \
+            python benchmarks/compare_releases.py comparison/v0.4.1 comparison/v0.5.0-rc.2 \
             > COMPARISON.md
           cat COMPARISON.md >> "$GITHUB_STEP_SUMMARY"
 
