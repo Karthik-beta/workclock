@@ -21,3 +21,4 @@ lcov.info
 /ruby/native/
 /ruby/LICENSE
 /ruby/*.gem
+/java/out/
