@@ -31,7 +31,7 @@ export const siteStructuredData = (description: string) => ({
       operatingSystem: 'Linux, macOS, Windows',
       programmingLanguage: ['Rust', 'Python', 'JavaScript'],
       codeRepository: repoUrl,
-      license: 'https://opensource.org/licenses/MIT',
+      license: `${repoUrl}/blob/main/LICENSE`,
       isAccessibleForFree: true,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       author,
