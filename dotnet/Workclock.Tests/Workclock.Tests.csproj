@@ -1,0 +1,20 @@
+<!-- SPDX-FileCopyrightText: 2026 Karthik P -->
+<!-- SPDX-License-Identifier: MIT -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Workclock/Workclock.csproj" />
+  </ItemGroup>
+  <!-- The native library from "cargo build -p workclock-ffi". -->
+  <ItemGroup>
+    <None Include="../../target/debug/*workclock_ffi.dll;../../target/debug/*workclock_ffi.so;../../target/debug/*workclock_ffi.dylib"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
