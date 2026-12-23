@@ -47,7 +47,8 @@ target's corpus in the fixing PR.
 ## Release evidence
 
 Dispatch **Fuzz** on the release candidate tag with `release_run=true`.
-Each target gets a four-hour wall-time budget per dispatch. Wait for the run
+Each target gets a four-hour wall-time budget per dispatch, on every core of
+the runner. Wait for the run
 to finish before dispatching again so the next run can restore its corpus.
 Use the same candidate tag and verify the reported commit for every run.
 
