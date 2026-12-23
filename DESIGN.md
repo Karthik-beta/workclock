@@ -919,6 +919,12 @@ Library code does not panic.
   different zones whose DST changes keep them apart for longer than a year,
   or, in theory, for decades of holidays that all fall on the only working
   day.
+- **Long walks.** The calendar repeats every 400 years, which is 20,871 whole
+  weeks. Offsets repeat with it before 1800 and from 2100 on, because the time
+  zone database lists no single changes there. `add`, `sub` and `between`
+  evaluate one cycle outside those years, and outside the span of the holidays
+  and special dates, and skip the rest, so the result is the same as walking
+  every week.
 - **Past the last holiday.** Holidays are a finite set; searching beyond the
   last date simply finds no more time off
   ([seppemans/businesstimedelta#8](https://github.com/seppemans/businesstimedelta/issues/8),

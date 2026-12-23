@@ -469,6 +469,17 @@ impl Search for CombinedSchedule {
     fn search_limit(&self) -> SignedDuration {
         self.search_limit
     }
+
+    fn irregular(&self) -> Range<Timestamp> {
+        self.steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Operand(schedule) => Some(schedule.irregular()),
+                Step::Combine(_) => None,
+            })
+            .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end))
+            .unwrap_or(Timestamp::MIN..Timestamp::MAX)
+    }
 }
 
 impl From<Schedule> for CombinedSchedule {
