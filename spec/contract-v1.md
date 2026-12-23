@@ -25,6 +25,11 @@ For static linking, `cargo rustc -p workclock-ffi --locked --release --lib
 libraries to link. The [C client](../crates/workclock-ffi/tests/client.c) shows
 the call sequence and runs against both forms on Linux in CI.
 
+The `C package` workflow packs the header, both libraries and a pkg-config file
+into one archive per platform and keeps them as workflow artifacts. They are
+not part of a release yet; see
+[ADR 0024](../docs/adr/0024-language-packages.md).
+
 ## Entry points
 
 | Call | Arguments and result |
