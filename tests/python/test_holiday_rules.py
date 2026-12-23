@@ -79,7 +79,8 @@ def test_first_and_last_year_bound_every_rule(
     make: Callable[..., RecurringHoliday], numbers: tuple[int, ...]
 ) -> None:
     rules = HolidayRules([make(*numbers, first_year=2027, last_year=2028)])
-    assert [d.year for d in rules.expand(range(2026, 2030)).dates] == [2027, 2028]
+    years = sorted(d.year for d in rules.expand(range(2026, 2030)).dates)
+    assert years == [2027, 2028]
 
 
 def test_orthodox_easter_defaults_to_easter_sunday() -> None:
