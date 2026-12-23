@@ -18,3 +18,4 @@ lcov.info
 /fuzz/coverage
 /dotnet/**/bin/
 /dotnet/**/obj/
+/java/out/
