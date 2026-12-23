@@ -1,0 +1,146 @@
+name: C package
+
+# Builds the C and C++ archive for each platform and tests the unpacked
+# archive (ADR 0024). It publishes nothing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/c-package.yml
+      - crates/workclock-ffi/**
+      - Cargo.lock
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu image sets the oldest glibc the library runs on.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            shared: libworkclock_ffi.so
+            link_arg: -Wl,-soname,libworkclock_ffi.so
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            shared: libworkclock_ffi.so
+            link_arg: -Wl,-soname,libworkclock_ffi.so
+          # The default install name is the path on the build machine.
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            shared: libworkclock_ffi.dylib
+            link_arg: -Wl,-install_name,@rpath/libworkclock_ffi.dylib
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            shared: workclock_ffi.dll
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      SHARED: ${{ matrix.shared }}
+      LINK_ARG: ${{ matrix.link_arg }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - run: cargo install --locked cbindgen@0.29.4
+      - name: Build the archive
+        env:
+          # Keeps macOS metadata files out of the archive.
+          COPYFILE_DISABLE: "1"
+        run: |
+          args=(--print native-static-libs=target/native-static-libs)
+          if [ -n "$LINK_ARG" ]; then args+=(-C "link-arg=$LINK_ARG"); fi
+          cargo rustc -p workclock-ffi --locked --release --lib -- "${args[@]}"
+
+          id="$(cargo pkgid -p workclock-ffi)"
+          version="${id##*[@#]}"
+          name="workclock-c-$version-$TARGET"
+          package="dist/$name"
+          mkdir -p "$package/include" "$package/lib/pkgconfig"
+          cp LICENSE "$package/"
+          cbindgen --config crates/workclock-ffi/cbindgen.toml --crate workclock-ffi --output "$package/include/workclock.h"
+          native="$(cat target/native-static-libs)"
+          test -n "$native"
+          sed -e "s|@VERSION@|$version|" -e "s|@NATIVE_STATIC_LIBS@|$native|" \
+            crates/workclock-ffi/workclock.pc.in > "$package/lib/pkgconfig/workclock.pc"
+          if [ "$RUNNER_OS" = Windows ]; then
+            # -lworkclock_ffi must find the import library, as it finds the
+            # shared library elsewhere.
+            mkdir "$package/bin"
+            cp target/release/workclock_ffi.dll "$package/bin/"
+            cp target/release/workclock_ffi.dll.lib "$package/lib/workclock_ffi.lib"
+            cp target/release/workclock_ffi.lib "$package/lib/workclock_ffi_static.lib"
+          else
+            cp "target/release/$SHARED" target/release/libworkclock_ffi.a "$package/lib/"
+          fi
+          tar -czf "$package.tar.gz" --no-xattrs -C dist "$name"
+      - name: Unpack the archive and remove the build tree
+        run: |
+          mkdir unpacked
+          tar -xzf dist/*.tar.gz -C unpacked --strip-components=1
+          rm -r dist/*/
+          cargo clean
+          find unpacked -type f
+      - name: Compile and run the C client (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          export PKG_CONFIG_PATH="$PWD/unpacked/lib/pkgconfig"
+          client=(cc -std=c11 -Wall -Wextra -Werror crates/workclock-ffi/tests/client.c)
+          read -ra shared <<< "$(pkg-config --cflags --libs workclock)"
+          "${client[@]}" "${shared[@]}" "-Wl,-rpath,$PWD/unpacked/lib" -o client-shared
+          ./client-shared
+
+          read -ra cflags <<< "$(pkg-config --cflags workclock)"
+          echo '#include <workclock.h>' | c++ -std=c++11 -Wall -Wextra -Werror "${cflags[@]}" -fsyntax-only -x c++ -
+
+          # Without the shared library, -lworkclock_ffi finds the static one.
+          mv "unpacked/lib/$SHARED" .
+          read -ra static <<< "$(pkg-config --static --cflags --libs workclock)"
+          "${client[@]}" "${static[@]}" -o client-static
+          ./client-static
+          mv "$SHARED" unpacked/lib/
+      - name: Compile and run the C client (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd # zizmor: ignore[misfeature] vcvars64.bat sets up cl only for cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          for /f "tokens=1* delims=:" %%a in ('findstr /b "Libs.private:" unpacked\lib\pkgconfig\workclock.pc') do set "NATIVE=%%b"
+          set "CLIENT=cl /nologo /std:c11 /W4 /WX /MD /Iunpacked\include crates\workclock-ffi\tests\client.c"
+          %CLIENT% /Fe:client-shared.exe /link /LIBPATH:unpacked\lib workclock_ffi.lib || exit /b 1
+          set "PATH=%CD%\unpacked\bin;%PATH%"
+          .\client-shared.exe || exit /b 1
+          %CLIENT% /Fe:client-static.exe /link /LIBPATH:unpacked\lib workclock_ffi_static.lib %NATIVE% || exit /b 1
+          .\client-static.exe || exit /b 1
+      - name: Replay the conformance stream through the shared library
+        run: |
+          library="$(find unpacked -name "$SHARED")"
+          python=(uv run --no-project --python 3.13 python)
+          "${python[@]}" tests/fixtures/conformance.py flatten conformance
+          stream=conformance/workclock-conformance.jsonl
+          "${python[@]}" tests/fixtures/replay_c_abi.py "$library" "$stream" conformance/c-abi.jsonl
+          "${python[@]}" tests/fixtures/conformance.py check "$stream" conformance/c-abi.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: c-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
