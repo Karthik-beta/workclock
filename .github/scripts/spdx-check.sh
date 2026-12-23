@@ -4,7 +4,7 @@
 # Fails when a tracked source file has no SPDX license identifier.
 set -euo pipefail
 # REUSE-IgnoreStart
-missing="$(git ls-files -z '*.rs' '*.py' '*.pyi' '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.sh' \
+missing="$(git ls-files -z '*.rs' '*.py' '*.pyi' '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.cs' '*.sh' \
   | xargs -0 grep -L 'SPDX-License-Identifier: MIT' || true)"
 # REUSE-IgnoreEnd
 if [ -n "$missing" ]; then
