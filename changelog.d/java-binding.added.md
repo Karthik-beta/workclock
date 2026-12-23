@@ -1,0 +1,1 @@
+- Java: a first binding of the C ABI for JDK 25, under `java/`. It is not yet published to Maven Central.
