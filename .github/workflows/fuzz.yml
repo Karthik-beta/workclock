@@ -68,6 +68,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           SECONDS_PER_RUN: ${{ inputs.release_run && 14400 || 900 }}
+          ALL_CORES: "true"
           MINIMIZE: ${{ github.event.schedule == '17 3 * * 0' }}
         run: bash fuzz/run.sh "$TARGET" "$SECONDS_PER_RUN"
       - if: github.ref == 'refs/heads/main' || inputs.release_run
