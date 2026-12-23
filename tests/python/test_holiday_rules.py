@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 import pickle
+from collections.abc import Callable
 from datetime import date, time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -61,6 +62,29 @@ def test_us_federal_holidays_match_python_holidays() -> None:
     # python-holidays also lists the weekend date of a holiday that moved.
     published = {d for d in holidays.country_holidays("US", years=years)}
     assert rules.expand(years).dates == {d for d in published if d.weekday() < 5}
+
+
+@pytest.mark.parametrize(
+    ("make", "numbers"),
+    [
+        (RecurringHoliday.nth_weekday, (MAY, 1, MON)),
+        (RecurringHoliday.last_weekday, (MAY, MON)),
+        (RecurringHoliday.weekday_before, (JUN, 1, MON)),
+        (RecurringHoliday.weekday_after, (JUN, 1, MON)),
+        (RecurringHoliday.easter, ()),
+        (RecurringHoliday.orthodox_easter, ()),
+    ],
+)
+def test_first_and_last_year_bound_every_rule(
+    make: Callable[..., RecurringHoliday], numbers: tuple[int, ...]
+) -> None:
+    rules = HolidayRules([make(*numbers, first_year=2027, last_year=2028)])
+    assert [d.year for d in rules.expand(range(2026, 2030)).dates] == [2027, 2028]
+
+
+def test_orthodox_easter_defaults_to_easter_sunday() -> None:
+    rules = HolidayRules([RecurringHoliday.orthodox_easter()])
+    assert rules.expand(2026).dates == {date(2026, 4, 12)}
 
 
 def test_expanded_holidays_are_a_rule() -> None:
