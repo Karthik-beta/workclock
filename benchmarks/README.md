@@ -188,9 +188,7 @@ timings for RC-only cases. The artifact preserves both sets of suite outputs.
 Ratios above 1 indicate higher latency. Repeat the comparison before drawing a
 conclusion from small differences on a hosted runner.
 
+[RESULTS.md](RESULTS.md#050-release-candidate) has the candidate's results,
+including the drop-in and C ABI overhead.
 [#311](https://github.com/Karthik-beta/workclock/issues/311) still needs cache-hit
-timings for `status` and `next_change` once a cached-week path exists, Day.js and
-Moment drop-in overhead against matching direct Workclock calls, and C ABI call
-overhead for `workclock_call` on a reused schedule handle, including JSON and
-result-buffer handling. Review the release comparison before setting budgets and
-publishing measured results on the website.
+timings for `status` and `next_change` once a cached-week path exists.
