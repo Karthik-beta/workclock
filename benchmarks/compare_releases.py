@@ -34,7 +34,7 @@ def comparison(baseline: Path, candidate: Path) -> str:
     before = read_rows(baseline, BASELINE_CASES)
     after = read_rows(candidate, RUST_CASES)
     lines = [
-        "# v0.4.1 to v0.5.0-rc.1 benchmark comparison",
+        "# v0.4.1 to v0.5.0-rc.2 benchmark comparison",
         "",
         "| Run detail | |",
         "|---|---|",
