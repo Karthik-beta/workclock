@@ -58,77 +58,84 @@ Cases and commands are in [README.md](https://github.com/Karthik-beta/workclock/
 
 ## 0.5.0 release candidate
 
-Measured on 2026-12-19 and 2026-12-20, before the 0.5.0 release. The tables
-above are from 2026-10-26. Rust times in the next two tables are Criterion's
-point estimate, not the median used above. The logs of these two runs do not
-print the CPU or memory.
+Measured between 2026-12-19 and 2026-12-23, before the 0.5.0 release. The
+tables above are from 2026-10-26, on another runner.
 
 ### v0.4.1 comparison
 
 | Detail | |
 |---|---|
-| Date | 2026-12-19 |
-| Run | [50511045458](https://github.com/Karthik-beta/workclock/actions/runs/50511045458) |
+| Date | 2026-12-23 |
+| Run | [51283372563](https://github.com/Karthik-beta/workclock/actions/runs/51283372563) |
 | v0.4.1 | [`68bb66f`](https://github.com/Karthik-beta/workclock/commit/68bb66f81789f3e06eae27ec6490f4853acf51b3) |
-| Release candidate | [`d45e92e`](https://github.com/Karthik-beta/workclock/commit/d45e92ee987b03715e292c3d517a9237d25aa1a2), the RC1 preparation commit |
+| Release candidate | [`b48bf3a`](https://github.com/Karthik-beta/workclock/commit/b48bf3a84185bfa52d38df8bf4f1ce11a918f954), the RC2 preparation commit |
 | Runner | GitHub-hosted ubuntu-26.04, image 20261214.36.1 |
+| CPU | Intel Xeon Platinum 8573C, 4 logical cores |
+| Memory | 16 GiB |
 | Rust | rustc 1.100.1 (20ddd0171 2026-11-25) |
 | Python | 3.15.3 |
 | Node.js | v26.15.0 |
 
-Ratios divide the RC time by the v0.4.1 time. Above 1.000 is slower.
+Ratios divide the RC median by the v0.4.1 median. Above 1.000 is slower.
 
-| Case | Implementation | v0.4.1 | RC | RC / v0.4.1 |
+A single `between` call in JavaScript is a few percent slower: 1.054 here and
+1.035 in [a repeat](https://github.com/Karthik-beta/workclock/actions/runs/51293518459)
+on another CPU, about 0.1 µs a call. No other workclock case was more than 3%
+slower in either run.
+
+| Case | Implementation | v0.4.1 median | RC median | RC / v0.4.1 |
 |---|---|---:|---:|---:|
-| single | Rust | 1.09 µs | 1.09 µs | 1.001 |
-| year | Rust | 75.5 µs | 75.4 µs | 0.999 |
-| batch | Rust | 1.77 s | 1.76 s | 0.997 |
-| business_days | Rust, is_business_day | 784 ns | 774 ns | 0.988 |
-| business_days | Rust, year | 110 µs | 109 µs | 0.992 |
-| business_days | Rust, add_20 | 14.7 µs | 14.6 µs | 0.991 |
-| batch | Python, workclock | 3.84 s | 3.82 s | 0.996 |
-| batch | Python, workclock.compat | 6.4 s | 6.38 s | 0.997 |
-| batch | Python, stdlib | 7.72 s | 7.67 s | 0.993 |
-| single | Python, stdlib | 2.92 µs | 2.88 µs | 0.990 |
-| single | Python, workclock | 3.2 µs | 3.21 µs | 1.000 |
-| single | Python, workclock.compat | 5.28 µs | 5.24 µs | 0.992 |
-| single_python_holidays | Python, compat | 5.3 µs | 5.27 µs | 0.994 |
-| single | Python, businesstimedelta | 121 µs | 121 µs | 0.997 |
-| single_python_holidays | Python, btd | 145 µs | 144 µs | 0.994 |
-| year | Python, workclock | 78.4 µs | 78.1 µs | 0.996 |
-| year | Python, workclock.compat | 80.9 µs | 80.5 µs | 0.995 |
-| year | Python, stdlib | 509 µs | 507 µs | 0.997 |
-| year | Python, businesstimedelta | 39 ms | 37.2 ms | 0.954 |
-| single | JavaScript | 1.81 µs | 1.83 µs | 1.011 |
-| single | JavaScript, stdlib | 7.23 µs | 7.16 µs | 0.990 |
-| year | JavaScript | 93.2 µs | 92.8 µs | 0.996 |
-| year | JavaScript, stdlib | 1.38 ms | 1.37 ms | 0.990 |
-| batch | JavaScript, between in a loop | 2.64 s | 2.64 s | 1.002 |
-| batch | JavaScript, betweenMany, Dates | 2.59 s | 2.57 s | 0.993 |
-| batch | JavaScript, betweenMany, Float64Array | 2.22 s | 2.21 s | 0.996 |
-| batch | JavaScript, stdlib | 27.6 s | 27.8 s | 1.008 |
+| single | Rust | 1.07 µs | 1.06 µs | 0.996 |
+| year | Rust | 77.5 µs | 77.9 µs | 1.005 |
+| batch | Rust | 1.85 s | 1.85 s | 1.000 |
+| business_days | Rust, is_business_day | 781 ns | 767 ns | 0.982 |
+| business_days | Rust, year | 115 µs | 114 µs | 0.996 |
+| business_days | Rust, add_20 | 15 µs | 15 µs | 1.002 |
+| single | Python, workclock | 3.52 µs | 3.57 µs | 1.016 |
+| single | Python, workclock.compat | 6.49 µs | 6.6 µs | 1.017 |
+| single | Python, businesstimedelta | 150 µs | 147 µs | 0.978 |
+| single | Python, stdlib | 3.5 µs | 3.54 µs | 1.009 |
+| single | Python, workclock.compat, python-holidays | 6.62 µs | 6.68 µs | 1.008 |
+| single | Python, businesstimedelta, python-holidays | 173 µs | 174 µs | 1.007 |
+| year | Python, workclock | 81.2 µs | 82.8 µs | 1.020 |
+| year | Python, workclock.compat | 84.4 µs | 85.9 µs | 1.017 |
+| year | Python, businesstimedelta | 47.1 ms | 46.5 ms | 0.987 |
+| year | Python, stdlib | 618 µs | 604 µs | 0.978 |
+| batch | Python, workclock | 4.24 s | 4.23 s | 0.997 |
+| batch | Python, workclock.compat | 7.98 s | 7.9 s | 0.990 |
+| batch | Python, stdlib | 9.31 s | 9.17 s | 0.985 |
+| batch | Python, workclock between_many | 3.18 s | 3.21 s | 1.009 |
+| batch | Python, workclock between_many, NumPy | 2.05 s | 2.07 s | 1.010 |
+| single | JavaScript | 1.96 µs | 2.07 µs | 1.054 |
+| single | JavaScript, stdlib | 9.6 µs | 9.69 µs | 1.010 |
+| year | JavaScript | 109 µs | 112 µs | 1.024 |
+| year | JavaScript, stdlib | 1.78 ms | 1.81 ms | 1.016 |
+| batch | JavaScript, between in a loop | 3.06 s | 3.09 s | 1.009 |
+| batch | JavaScript, betweenMany, Dates | 3.06 s | 3.07 s | 1.002 |
+| batch | JavaScript, betweenMany, Float64Array | 2.62 s | 2.65 s | 1.009 |
+| batch | JavaScript, stdlib | 37.8 s | 37.4 s | 0.989 |
 
 ### New operations
 
 The same run, release candidate only.
 
-| Group | Call | Time |
+| Case | Implementation | RC median |
 |---|---|---:|
-| changes | status_open | 4.51 µs |
-| changes | next_change_open | 3.5 µs |
-| changes | previous_change_open | 3.97 µs |
-| changes | status_closed | 3.49 µs |
-| changes | next_change_closed | 2.48 µs |
-| changes | previous_change_closed | 3.51 µs |
-| holiday_expansion | one_year | 1.73 µs |
-| holiday_expansion | thirty_years | 21.5 µs |
-| combinations | intersection | 3.39 µs |
-| combinations | union | 3.43 µs |
-| combinations | difference | 3.34 µs |
+| changes | Rust, status_open | 4.53 µs |
+| changes | Rust, status_closed | 3.53 µs |
+| changes | Rust, next_change_open | 3.53 µs |
+| changes | Rust, next_change_closed | 2.51 µs |
+| changes | Rust, previous_change_open | 4.01 µs |
+| changes | Rust, previous_change_closed | 3.55 µs |
+| holiday_expansion | Rust, one_year | 2.07 µs |
+| holiday_expansion | Rust, thirty_years | 24.5 µs |
+| combinations | Rust, intersection | 3.55 µs |
+| combinations | Rust, union | 3.53 µs |
+| combinations | Rust, difference | 3.49 µs |
 
 ### Drop-in adapter overhead
 
-JavaScript, from a later run than the comparison. Each adapter call is set
+JavaScript, from a separate run on RC1. Each adapter call is set
 against the direct workclock call that gives the same answer.
 
 | Detail | |
