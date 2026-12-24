@@ -16,3 +16,5 @@ lcov.info
 /fuzz/evolved/
 /fuzz/artifacts
 /fuzz/coverage
+/dotnet/**/bin/
+/dotnet/**/obj/
