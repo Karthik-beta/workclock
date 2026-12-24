@@ -114,7 +114,7 @@
     "@types/node": "^26.6.5",
     "dayjs": "^1.11.23",
     "dayjs-business-time": "1.0.4",
-    "fast-check": "^4.10.2",
+    "fast-check": "^5.0.1",
     "moment": "^2.30.1",
     "moment-business-days": "1.2.0",
     "tinybench": "^6.2.2",
