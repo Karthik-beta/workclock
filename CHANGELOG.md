@@ -7,15 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.0-rc.2] - 2026-12-23
-
-### Fixed
-
-- `add`, `sub` and `between` are several times faster over thousands of years.
-  A schedule with a few working minutes a week could take seconds to reach a
-  result millennia away; whole 400-year calendar cycles are now skipped.
-
-## [0.5.0-rc.1] - 2026-12-19
+## [0.5.0] - 2026-12-27
 
 ### Added
 
@@ -69,6 +61,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such as `"2026-12-25T23:00-05:00"` or a compact date such as `"20261225"`
   was accepted before, keeping only its date; it now throws a `RangeError`
   like every other malformed date.
+
+### Fixed
+
+- `add`, `sub` and `between` are several times faster over thousands of years.
+  A schedule with a few working minutes a week could take seconds to reach a
+  result millennia away; whole 400-year calendar cycles are now skipped.
+
+## [0.5.0-rc.2] - 2026-12-23
+
+A release candidate for 0.5.0. Its changes are listed under [0.5.0].
+
+## [0.5.0-rc.1] - 2026-12-19
+
+A release candidate for 0.5.0. Its changes are listed under [0.5.0].
 
 ## [0.4.1] - 2026-12-09
 
@@ -252,7 +258,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Examples in Rust, Python and JavaScript: when a support ticket is due and
   how much of its SLA has been used.
 
-[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.5.0-rc.2...HEAD
+[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0
 [0.5.0-rc.2]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0-rc.2
 [0.5.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0-rc.1
 [0.4.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.4.1
