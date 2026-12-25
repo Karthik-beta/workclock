@@ -34,7 +34,8 @@ rules ([0021](docs/adr/0021-recurring-holiday-rules.md)), combined schedules
 when these hold, several of them 1.0 gates pulled forward:
 
 - A release candidate on crates.io, PyPI and npm, installed and tested from
-  the registries at least a week before 0.5.0.
+  the registries at least a week before 0.5.0. The week is counted from
+  0.5.0-rc.1, published on 2026-12-20.
 - 24 CPU hours of fuzzing per target on the candidate
   ([ADR 0018](docs/adr/0018-fuzzing-limits-and-release-hours.md)), and no
   open crash or hang.
