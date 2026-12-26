@@ -55,3 +55,122 @@ Cases and commands are in [README.md](https://github.com/Karthik-beta/workclock/
 | Python, stdlib | 9.95 s | 9.95 s | 3 | 60× | 1× |
 | JavaScript, stdlib | 38.3 s | 39 s | 5 | 16× | 1× |
 | Python, businesstimedelta | 9.9 min | 9.9 min | 1 | 1× | 0.017× |
+
+## 0.5.0 release candidate
+
+Measured between 2026-12-19 and 2026-12-23, before the 0.5.0 release. The
+tables above are from 2026-10-26, on another runner.
+
+### v0.4.1 comparison
+
+| Detail | |
+|---|---|
+| Date | 2026-12-23 |
+| Run | [51283372563](https://github.com/Karthik-beta/workclock/actions/runs/51283372563) |
+| v0.4.1 | [`68bb66f`](https://github.com/Karthik-beta/workclock/commit/68bb66f81789f3e06eae27ec6490f4853acf51b3) |
+| Release candidate | [`b48bf3a`](https://github.com/Karthik-beta/workclock/commit/b48bf3a84185bfa52d38df8bf4f1ce11a918f954), the RC2 preparation commit |
+| Runner | GitHub-hosted ubuntu-26.04, image 20261214.36.1 |
+| CPU | Intel Xeon Platinum 8573C, 4 logical cores |
+| Memory | 16 GiB |
+| Rust | rustc 1.100.1 (20ddd0171 2026-11-25) |
+| Python | 3.15.3 |
+| Node.js | v26.15.0 |
+
+Ratios divide the RC median by the v0.4.1 median. Above 1.000 is slower.
+
+A single `between` call in JavaScript is a few percent slower: 1.054 here and
+1.035 in [a repeat](https://github.com/Karthik-beta/workclock/actions/runs/51293518459)
+on another CPU, about 0.1 µs a call. No other workclock case was more than 3%
+slower in either run.
+
+| Case | Implementation | v0.4.1 median | RC median | RC / v0.4.1 |
+|---|---|---:|---:|---:|
+| single | Rust | 1.07 µs | 1.06 µs | 0.996 |
+| year | Rust | 77.5 µs | 77.9 µs | 1.005 |
+| batch | Rust | 1.85 s | 1.85 s | 1.000 |
+| business_days | Rust, is_business_day | 781 ns | 767 ns | 0.982 |
+| business_days | Rust, year | 115 µs | 114 µs | 0.996 |
+| business_days | Rust, add_20 | 15 µs | 15 µs | 1.002 |
+| single | Python, workclock | 3.52 µs | 3.57 µs | 1.016 |
+| single | Python, workclock.compat | 6.49 µs | 6.6 µs | 1.017 |
+| single | Python, businesstimedelta | 150 µs | 147 µs | 0.978 |
+| single | Python, stdlib | 3.5 µs | 3.54 µs | 1.009 |
+| single | Python, workclock.compat, python-holidays | 6.62 µs | 6.68 µs | 1.008 |
+| single | Python, businesstimedelta, python-holidays | 173 µs | 174 µs | 1.007 |
+| year | Python, workclock | 81.2 µs | 82.8 µs | 1.020 |
+| year | Python, workclock.compat | 84.4 µs | 85.9 µs | 1.017 |
+| year | Python, businesstimedelta | 47.1 ms | 46.5 ms | 0.987 |
+| year | Python, stdlib | 618 µs | 604 µs | 0.978 |
+| batch | Python, workclock | 4.24 s | 4.23 s | 0.997 |
+| batch | Python, workclock.compat | 7.98 s | 7.9 s | 0.990 |
+| batch | Python, stdlib | 9.31 s | 9.17 s | 0.985 |
+| batch | Python, workclock between_many | 3.18 s | 3.21 s | 1.009 |
+| batch | Python, workclock between_many, NumPy | 2.05 s | 2.07 s | 1.010 |
+| single | JavaScript | 1.96 µs | 2.07 µs | 1.054 |
+| single | JavaScript, stdlib | 9.6 µs | 9.69 µs | 1.010 |
+| year | JavaScript | 109 µs | 112 µs | 1.024 |
+| year | JavaScript, stdlib | 1.78 ms | 1.81 ms | 1.016 |
+| batch | JavaScript, between in a loop | 3.06 s | 3.09 s | 1.009 |
+| batch | JavaScript, betweenMany, Dates | 3.06 s | 3.07 s | 1.002 |
+| batch | JavaScript, betweenMany, Float64Array | 2.62 s | 2.65 s | 1.009 |
+| batch | JavaScript, stdlib | 37.8 s | 37.4 s | 0.989 |
+
+### New operations
+
+The same run, release candidate only.
+
+| Case | Implementation | RC median |
+|---|---|---:|
+| changes | Rust, status_open | 4.53 µs |
+| changes | Rust, status_closed | 3.53 µs |
+| changes | Rust, next_change_open | 3.53 µs |
+| changes | Rust, next_change_closed | 2.51 µs |
+| changes | Rust, previous_change_open | 4.01 µs |
+| changes | Rust, previous_change_closed | 3.55 µs |
+| holiday_expansion | Rust, one_year | 2.07 µs |
+| holiday_expansion | Rust, thirty_years | 24.5 µs |
+| combinations | Rust, intersection | 3.55 µs |
+| combinations | Rust, union | 3.53 µs |
+| combinations | Rust, difference | 3.49 µs |
+
+### Drop-in adapter overhead
+
+JavaScript, from a separate run on RC1. Each adapter call is set
+against the direct workclock call that gives the same answer.
+
+| Detail | |
+|---|---|
+| Date | 2026-12-20 |
+| Run | [50639422327](https://github.com/Karthik-beta/workclock/actions/runs/50639422327) |
+| Commit | [`d783c1c`](https://github.com/Karthik-beta/workclock/commit/d783c1cd8387c24ec786ad94f3d9a4052d078e1d), tag v0.5.0-rc.1 |
+| Runner | GitHub-hosted ubuntu-26.04, image 20261214.36.1 |
+| Node.js | v26.15.0 |
+
+| Operation | Call | Median | p95 | Samples | vs direct |
+|---|---|---:|---:|---:|---:|
+| add business time | direct | 1.02 µs | 1.14 µs | 1810373 | 1× |
+| add business time | Day.js | 3.32 µs | 3.94 µs | 579846 | 3.3× |
+| add business day | direct | 632 ns | 676 ns | 3072223 | 1× |
+| add business day | Day.js | 5.85 µs | 6.95 µs | 324782 | 9.3× |
+| add business day | Moment | 14.7 µs | 16.6 µs | 129649 | 23× |
+
+### C ABI overhead
+
+`between` through `workclock_call`, including JSON decoding, the response and
+`workclock_buffer_free`, against `Schedule::between` in Rust. Each row
+summarizes 21 batch averages of 10,000 calls.
+
+| Detail | |
+|---|---|
+| Date | 2026-12-19 |
+| Run | [50512498568](https://github.com/Karthik-beta/workclock/actions/runs/50512498568) |
+| Commit | [`82c0d00`](https://github.com/Karthik-beta/workclock/commit/82c0d00c9212ae4dded7adf7a480a4114aeb5967) |
+| Runner | GitHub-hosted ubuntu-24.04, image 20261129.29.1 |
+| CPU | AMD EPYC 9V74 80-Core Processor |
+| Rust | rustc 1.100.1 (20ddd0171 2026-11-25) |
+| C compiler | gcc 13.3.0 |
+
+| Path | Min | Median | p95 |
+|---|---:|---:|---:|
+| C ABI, JSON and buffer free | 814 ns | 817 ns | 821 ns |
+| Rust, typed | 146 ns | 148 ns | 151 ns |

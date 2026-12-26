@@ -31,6 +31,25 @@ The engine currently rebuilds working blocks for each query. Verifying the
 cached-week target in [#311](https://github.com/Karthik-beta/workclock/issues/311)
 requires a cached query path.
 
+## C ABI overhead
+
+The standalone **C ABI benchmark** workflow times `between` on an
+Ubuntu runner. The C client links the release shared library and sends a fixed
+JSON request to `workclock_call` on one reused schedule handle. Each call
+includes decoding, evaluation, producing the JSON response and freeing it with
+`workclock_buffer_free`. The release Rust control calls `Schedule::between`
+on the same weekday 09:00–17:00 UTC rules with timestamps parsed before timing.
+Both check for 5,400 working seconds on Monday 2026-01-05 from 09:00 to 10:30 UTC.
+
+The run summary reports the minimum, median and nearest-rank p95 of 21 batch
+averages in ns/call. Each batch makes 10,000 calls after one untimed warm-up
+batch. Schedule construction and the result check are outside the measurement.
+The difference estimates the extra cost of the C/JSON path on that runner.
+
+The workflow runs on pull requests that change the benchmark or its workflow
+and supports manual dispatch from the Actions tab once on the default branch.
+Timing is informational and has no threshold.
+
 ## Standard-library baselines
 
 Neither Python nor JavaScript can compute working time out of the box, so each
@@ -96,8 +115,8 @@ the first with `-- --save-baseline=base` and the second with
 `-- --baseline=base`; a regression makes the run exit with status 3.
 The new core operations initially report instruction counts without a
 regression threshold. The existing `single` and `year` gates compare
-against the pull request base. A release comparison against v0.4.1 still
-needs measurements on the same runner and toolchain.
+against the pull request base. The release comparison below uses wall-clock
+timings for both releases.
 
 ### Python
 
@@ -152,3 +171,24 @@ uv run pytest benchmarks/python --benchmark-json=python.json
 cd js && npm run build:node && node bench/bench.ts ../js.json && cd ..
 uv run python benchmarks/report.py python.json js.json > benchmarks/RESULTS.md
 ```
+
+### v0.5 release comparison
+
+```sh
+gh workflow run benchmarks.yml -f compare-v0-5-rc=true
+```
+
+This option runs the existing Criterion, pytest-benchmark and Tinybench suites
+sequentially on one hosted runner with the same Rust, Python, and Node.js
+toolchains. It checks out the exact v0.4.1 and v0.5.0-rc.2 preparation commits
+listed in the workflow and uses each revision's lockfiles. The run summary and
+the `release-benchmark-comparison` artifact include the commit SHAs, runner and
+toolchain versions, shared-case medians and RC / v0.4.1 ratios, and the absolute
+timings for RC-only cases. The artifact preserves both sets of suite outputs.
+Ratios above 1 indicate higher latency. Repeat the comparison before drawing a
+conclusion from small differences on a hosted runner.
+
+[RESULTS.md](RESULTS.md#050-release-candidate) has the candidate's results,
+including the drop-in and C ABI overhead.
+[#311](https://github.com/Karthik-beta/workclock/issues/311) still needs cache-hit
+timings for `status` and `next_change` once a cached-week path exists.

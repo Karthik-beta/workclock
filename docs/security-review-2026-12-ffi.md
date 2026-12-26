@@ -99,19 +99,24 @@ path, and records the scope and status of hosted FFI checks.
 - **Availability and fuzz coverage.** [#313][review] tracks findings 1
   and 4 for release recheck. [The follow-up to #349](https://github.com/Karthik-beta/workclock/commit/c10ffc0933abb8b6f8321e9749c52ce0addfd089)
   adds a combined schedule to the request fuzzer and documents host limits
-  for ranges, amounts and searches. Verify the expanded target in hosted
-  CI. The ABI still has no per-call work budget. Reassess the need for one
-  before release. No latency or memory threshold was measured for this review.
+  for ranges, amounts and searches. The expanded target passed its
+  [CI fuzz job][rc-fuzz] on `d783c1c`. The ABI still has no per-call work
+  budget. Reassess the need for one before release. No latency or memory
+  threshold was measured for this review.
 - **Shared-handle test.** CodeQL flagged a possible invalid pointer read in
   the Rust concurrency test. [The test change](https://github.com/Karthik-beta/workclock/commit/9f08acad3e17a7a5ac01473afd97f16532dd2cc3)
   confines the non-null sentinel to error cases. The success case starts
-  with null and requires a schedule before spawning readers. Verify the
-  revised test with CodeQL and Miri on the candidate.
+  with null and requires a schedule before spawning readers. On `d783c1c`,
+  [CodeQL][rc-codeql] completed successfully and [`ffi-miri`][rc-miri] passed
+  the revised test.
 - **Hosted checks.** On 2026-12-18, the parser tests and fuzz job on
   [#347][parser-ci] and the Rust tests, `ffi-c`, `ffi-miri`, `ffi-asan`
-  and fuzz job on [#349][abi-ci] were pending. The C link and sanitizer
-  jobs are configured for Linux. Recheck the integrated release
-  candidate and retain the job results. Verify any other C targets
+  and fuzz job on [#349][abi-ci] were pending; both runs were later
+  cancelled. On 2026-12-20, [CI on `main`][rc-ci] at `d783c1c`, the commit
+  tagged v0.5.0-rc.1, passed the Rust tests on Linux, macOS and Windows,
+  `ffi-c`, `ffi-miri`, `ffi-asan` and the four fuzz targets. The run as a
+  whole failed on a website link check. The C link and sanitizer
+  jobs are configured for Linux. Verify any other C targets
   before claiming C coverage on those platforms.
 - **Fuzz integration.** Since the original review, [#337][fuzz-pr] added
   corpus reuse and a [shared runner](../fuzz/run.sh) with a 10-second
@@ -136,6 +141,10 @@ path, and records the scope and status of hosted FFI checks.
 AI assistance was used for source review, evidence gathering and drafting.
 Maintainer review is pending.
 
+[rc-ci]: https://github.com/Karthik-beta/workclock/actions/runs/50599860270
+[rc-fuzz]: https://github.com/Karthik-beta/workclock/actions/runs/50599860270/job/156132155101
+[rc-miri]: https://github.com/Karthik-beta/workclock/actions/runs/50599860270/job/156132086702
+[rc-codeql]: https://github.com/Karthik-beta/workclock/actions/runs/50599860195
 [review]: https://github.com/Karthik-beta/workclock/issues/313
 [abi-revision]: https://github.com/Karthik-beta/workclock/tree/cff57b889ecfc20ec219baab6ec4d5fd4157c9d8
 [parser-revision]: https://github.com/Karthik-beta/workclock/tree/ae2662504a2667757b7054a4f19ce16b6e99eec4

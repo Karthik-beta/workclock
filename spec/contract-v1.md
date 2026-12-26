@@ -126,7 +126,9 @@ terminate the host.
 
 ## Conformance replay
 
-The C client exercises the generated header, ownership rules and selected
-operation results. Full C replay of the shared JSON Lines conformance stream
-and byte comparison with the Rust, Python and JavaScript transcripts are
-tracked in [#296](https://github.com/Karthik-beta/workclock/issues/296).
+CI loads the Linux shared library and calls the C ABI for every fixed and
+generated case in the [shared conformance stream](../tests/fixtures/conformance.md).
+The checker compares the canonical C ABI transcript byte for byte alongside
+the Rust, Python and JavaScript transcripts. The C client separately exercises
+the generated header, ownership rules and selected operation results against
+both the shared and static libraries.

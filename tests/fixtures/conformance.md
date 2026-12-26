@@ -10,8 +10,8 @@ name in `op`, its arguments in `input`, and the expected result in `expected`.
   `right` nodes and an `op` set to `intersect`, `union` or `minus`.
   The stream follows the document shape proposed in
   [issue 291](https://github.com/Karthik-beta/workclock/issues/291).
-  The replay adapters build schedules through each binding. The C ABI can
-  use the same schedule documents when its replay runner is available.
+  The replay adapters build schedules through each binding. The C ABI replay
+  passes these documents directly to the shared library.
 - `expand_holidays` has a null schedule and takes the recurring holiday rules,
   optional observation settings and an inclusive `years` pair in `input`.
   Its result has an ascending `dates` array or an `error` code.
@@ -26,11 +26,12 @@ name in `op`, its arguments in `input`, and the expected result in `expected`.
 The source fixture and replay runners are in the
 [workclock repository](https://github.com/Karthik-beta/workclock/tree/main/tests/fixtures).
 Use the checkout for the release that supplied the stream. From the repository
-root in a POSIX shell with Rust, uv, Node and wasm-pack available:
+root on Linux with Rust, Python 3.11 or later, uv, Node and wasm-pack available:
 
 ```sh
 uv sync --locked
 npm --prefix js run build:node
+cargo build -p workclock-ffi --locked
 dir="$(mktemp -d)"
 python3 tests/fixtures/conformance.py flatten "$dir"
 stream="$dir/workclock-conformance.jsonl"
@@ -38,8 +39,10 @@ CONFORMANCE_INPUT="$stream" CONFORMANCE_OUTPUT="$dir/rust.jsonl" \
   cargo test -p workclock --locked --test conformance replay -- --ignored --exact
 uv run --locked python tests/python/replay_conformance.py "$stream" "$dir/python.jsonl"
 node js/test/replay-conformance.ts "$stream" "$dir/js.jsonl"
+python3 tests/fixtures/replay_c_abi.py \
+  "${CARGO_TARGET_DIR:-target}/debug/libworkclock_ffi.so" "$stream" "$dir/c-abi.jsonl"
 python3 tests/fixtures/conformance.py check "$stream" \
-  "$dir/rust.jsonl" "$dir/python.jsonl" "$dir/js.jsonl"
+  "$dir/rust.jsonl" "$dir/python.jsonl" "$dir/js.jsonl" "$dir/c-abi.jsonl"
 ```
 
 Use Node 24 or later for native TypeScript stripping. To replay a downloaded

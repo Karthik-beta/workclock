@@ -19,6 +19,13 @@ use crate::{Break, CombinedSchedule, Error, Roll, Rule, Status, WorkDay};
 /// before it, two after it, and up to a day of UTC offset.
 const REACH: SignedDuration = SignedDuration::from_hours(4 * 24);
 
+/// The years in which the time zone database lists offset changes one by one.
+/// Before them a zone keeps its first offset, and after them its yearly rule
+/// holds, so offsets repeat every 400 years. The first listed change is in the
+/// 1830s and the last, Morocco's, in 2087.
+const LISTED_CHANGES: Range<Timestamp> =
+    Timestamp::constant(-5_364_662_400, 0)..Timestamp::constant(4_102_444_800, 0);
+
 /// Monday 2001-01-01T00:00:00Z, where `build` starts looking for working time.
 const BUILD_CHECK_START: Timestamp = Timestamp::constant(978_307_200, 0);
 
@@ -58,6 +65,8 @@ pub struct Schedule {
     /// giving up, and the longest period that `next_period` and
     /// `previous_period` return.
     search_limit: SignedDuration,
+    /// The span of the listed offset changes, holidays and special dates.
+    irregular: Range<Timestamp>,
 }
 
 impl Schedule {
@@ -837,6 +846,10 @@ impl Search for Schedule {
     fn search_limit(&self) -> SignedDuration {
         self.search_limit
     }
+
+    fn irregular(&self) -> Range<Timestamp> {
+        self.irregular.clone()
+    }
 }
 
 /// Builder for a [`Schedule`].
@@ -941,6 +954,7 @@ impl ScheduleBuilder {
             special_days: Vec::new(),
             special_dates: BTreeSet::new(),
             search_limit: SignedDuration::ZERO,
+            irregular: LISTED_CHANGES,
         };
         let mut holidays = Vec::new();
         let mut special_days = Vec::new();
@@ -985,7 +999,11 @@ impl ScheduleBuilder {
         // date replaces the shifts of one date with blocks that end within two
         // dates, so each can hide one week's working time and lengthen a gap
         // by a week.
-        let holiday_dates: usize = schedule.holidays.iter().map(HolidayDates::len).sum();
+        let holiday_dates: usize = schedule
+            .holidays
+            .iter()
+            .map(|rule| rule.dates().len())
+            .sum();
         let dates = holiday_dates + schedule.special_dates.len();
         schedule.search_limit = i32::try_from(dates)
             .ok()
@@ -995,6 +1013,18 @@ impl ScheduleBuilder {
                     .checked_add(Schedule::BASE_SEARCH_LIMIT)
             })
             .unwrap_or(SignedDuration::MAX);
+
+        let sets = schedule.holidays.iter().map(HolidayDates::dates);
+        for dates in sets.chain([&schedule.special_dates]) {
+            let (Some(&first), Some(&last)) = (dates.first(), dates.last()) else {
+                continue;
+            };
+            let utc = |date| resolve(date, Time::midnight(), &TimeZone::UTC);
+            let start = utc(first).checked_sub(REACH).unwrap_or(Timestamp::MIN);
+            let end = utc(last).checked_add(REACH).unwrap_or(Timestamp::MAX);
+            schedule.irregular =
+                schedule.irregular.start.min(start)..schedule.irregular.end.max(end);
+        }
         Ok(schedule)
     }
 }
@@ -1011,9 +1041,9 @@ mod tests {
     use jiff::tz::TimeZone;
     use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 
-    use super::{Schedule, BUILD_CHECK_START};
-    use crate::search::Search;
-    use crate::{Break, Error, Holidays, Roll, SpecialDay, Status, Weekdays, WorkDay};
+    use super::{lookup, Schedule, BUILD_CHECK_START, LISTED_CHANGES};
+    use crate::search::{Search, CYCLE};
+    use crate::{Break, Error, Holidays, Roll, Rule, SpecialDay, Status, Weekdays, WorkDay};
 
     fn office() -> WorkDay {
         WorkDay::new(time(9, 0, 0, 0), time(17, 0, 0, 0), Weekdays::MON_TO_FRI)
@@ -1039,6 +1069,78 @@ mod tests {
 
     fn h(hours: i64) -> SignedDuration {
         SignedDuration::from_hours(hours)
+    }
+
+    #[test]
+    fn week_reuse_checks_for_offset_changes_beyond_the_chunks() {
+        let schedule = Schedule::builder()
+            .time_zone("America/New_York")
+            .rule(office())
+            .build()
+            .unwrap();
+
+        // The spring transition is two days before the earlier chunk.
+        assert!(!schedule.repeats(at("2026-03-17T07:00:00Z")));
+        assert!(schedule.repeats(at("2026-03-29T07:00:00Z")));
+    }
+
+    #[test]
+    fn offsets_repeat_every_cycle_outside_the_listed_changes() {
+        let changes = |tz: &TimeZone, from: Timestamp| {
+            tz.following(from)
+                .take_while(|change| {
+                    change.timestamp() < from + SignedDuration::from_hours(800 * 24)
+                })
+                .map(|change| (change.timestamp().duration_since(from), change.offset()))
+                .collect::<Vec<_>>()
+        };
+        let end = LISTED_CHANGES.end;
+        for name in jiff::tz::db().available() {
+            let tz = lookup(name.as_str()).unwrap();
+            let first = tz.following(Timestamp::MIN).next();
+            assert!(
+                first.is_none_or(|change| change.timestamp() >= LISTED_CHANGES.start),
+                "{name} changes before 1800"
+            );
+            assert_eq!(tz.to_offset(end), tz.to_offset(end + CYCLE), "{name}");
+            assert_eq!(changes(&tz, end), changes(&tz, end + CYCLE), "{name}");
+        }
+    }
+
+    #[test]
+    fn long_walks_see_dates_outside_the_listed_changes() {
+        let mondays = |rule: Rule| {
+            Schedule::builder()
+                .rule(WorkDay::new(
+                    time(9, 0, 0, 0),
+                    time(17, 0, 0, 0),
+                    [Weekday::Monday].into_iter().collect(),
+                ))
+                .rule(rule)
+                .build()
+                .unwrap()
+        };
+        let weeks = 20_871;
+        for (day, a) in [
+            (date(2700, 1, 1), "2300-01-01T00:00:00Z"),
+            (date(1500, 1, 1), "1100-01-01T00:00:00Z"),
+        ] {
+            assert_eq!(day.weekday(), Weekday::Monday);
+            let a = at(a);
+            let b = a + CYCLE * 2;
+            for (rule, hours) in [
+                (Rule::from(Holidays::new([day])), 0),
+                (Rule::from(special(9, 10, [day])), 1),
+            ] {
+                let schedule = mondays(rule);
+                let total = h(2 * weeks * 8 - 8 + hours);
+                assert_eq!(schedule.between(a, b), total, "{day}");
+                let last = b - h(6 * 24 + 7);
+                assert_eq!(schedule.add(a, total).unwrap(), last, "{day}");
+                let both = schedule.union(schedule.clone());
+                assert_eq!(both.between(a, b), total, "{day} combined");
+            }
+        }
     }
 
     #[test]

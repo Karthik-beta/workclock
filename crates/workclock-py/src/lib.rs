@@ -628,6 +628,8 @@ mod _workclock {
 
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
-        m.add("__version__", env!("CARGO_PKG_VERSION"))
+        // Match the PEP 440 spelling maturin writes to the wheel metadata.
+        let version = env!("CARGO_PKG_VERSION").replace("-rc.", "rc");
+        m.add("__version__", version)
     }
 }

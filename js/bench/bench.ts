@@ -1,13 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Karthik P
 // SPDX-License-Identifier: MIT
 
-// The three cases from `benchmarks/README.md`, against the Node build and
-// against `stdlib.ts`, a hand-written loop over Temporal. Needs Node.js 26.
+// The three cases from `benchmarks/README.md` and the drop-in adapter cases.
+// The standard-library baseline uses Temporal, which needs Node.js 26.
 //
 //   npm run build:node && node bench/bench.ts [results.json]
 
+import { strictEqual } from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc.js";
 import { Bench } from "tinybench";
+import { Schedule } from "workclock";
+import businessTime from "workclock/dayjs";
+import moment from "workclock/moment-business-days";
 
 import { office as schedule, pairs } from "./cases.ts";
 import * as stdlib from "./stdlib.ts";
@@ -25,6 +31,36 @@ calls.add("single", () => office.between(...single));
 calls.add("single: stdlib", () => stdlib.between(...single));
 calls.add("year", () => office.between(...year));
 calls.add("year: stdlib", () => stdlib.between(...year));
+
+dayjs.extend(utc);
+dayjs.extend(businessTime);
+
+// Each addition crosses a weekend on the adapters' default weekday calendar.
+const dropIn = new Schedule({
+  timeZone: "UTC",
+  rules: [{ type: "workday", start: "09:00", end: "17:00" }],
+});
+const friday = new Date("2026-03-13T16:45:00Z");
+const fridayDate = friday.toISOString().slice(0, 10);
+const dayjsFriday = dayjs.utc(friday);
+const momentFriday = moment.utc(friday);
+const minutes = 60;
+const directAddTime = () => dropIn.add(friday, minutes * 60_000);
+const dayjsAddTime = () => dayjsFriday.addBusinessMinutes(minutes);
+const directAddDay = () => dropIn.addBusinessDays(fridayDate, 1);
+const dayjsAddDay = () => dayjsFriday.addBusinessDays(1);
+const momentAddDay = () => momentFriday.businessAdd(1);
+
+strictEqual(dayjsAddTime().valueOf(), directAddTime().getTime());
+const expectedDay = `${directAddDay()}${friday.toISOString().slice(10)}`;
+strictEqual(dayjsAddDay().toISOString(), expectedDay);
+strictEqual(momentAddDay().toISOString(), expectedDay);
+
+calls.add("drop-in add business time: direct", directAddTime);
+calls.add("drop-in add business time: Day.js", dayjsAddTime);
+calls.add("drop-in add business day: direct", directAddDay);
+calls.add("drop-in add business day: Day.js", dayjsAddDay);
+calls.add("drop-in add business day: Moment", momentAddDay);
 
 const batches = new Bench({ retainSamples: true, iterations: 5, time: 0 });
 batches.add("batch: between in a loop", () => {

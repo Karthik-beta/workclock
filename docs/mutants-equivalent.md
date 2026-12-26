@@ -23,19 +23,29 @@ whose working time repeats the week before. A mutant that turns the skip off,
 or makes a skipped week never count as a previous one, recomputes the week
 and gives the same answer more slowly.
 
-- `Schedule::repeats`, `Schedule::dates_repeat` and
-  `Schedule::no_special_date_near`: replace with `false`.
+- The `Search::repeats` implementations for `Schedule` and `CombinedSchedule`,
+  `Schedule::dates_repeat` and `Schedule::no_special_date_near`: replace with
+  `false`.
 - `HolidayDates::none_near` and `Shifts::steady`: replace with `false`.
 - `Shifts::steady`: replace `>` with `>=` or `==`. Either only calls more
   windows unsteady.
-- `Schedule::between`: replace the match guard `whole && self.repeats(lo)`
+- `Search::between`: replace the match guard `whole && self.repeats(lo)`
   with `false`; replace `==` with `!=` in `whole`, after which only the last,
   partial chunk could be a previous week.
 - `Schedule::business_days`: replace the match guard
   `week_end.is_some() && self.dates_repeat(start)` with `false`.
-- `Schedule::forward` and `Schedule::backward`: replace `==` with `!=` in
-  `whole`, as in `between`; replace `+=` with `-=` in `time += length`, which
-  makes every week's time negative so none is kept to skip.
+- `Search::forward` and `Search::backward`: replace `==` with `!=` in `whole`.
+  Only the last, partial chunk can then be marked whole. Neither schedule can
+  repeat that chunk because the repetition check extends past the timestamp
+  range. Replacing `+=` with `-=` in `time += length` makes each nonempty week's
+  time negative, so the search keeps no week to skip.
+- `Search::cyclic_after`: replace `<` with `<=`, and `Search::cyclic_before`:
+  replace `>` with `>=`. At the one instant where the dates start or stop
+  repeating, no cycle is skipped.
+- `Search::forward` and `Search::backward`, where a walk enters a cycle: replace
+  `<` with `<=` in `left < d`, or `>` with `>=` in `cyclic > CYCLE`. The first
+  enters before any work is found, with no gap, so `Cycle::skip` only skips
+  when the cycle ends in work. The second finds no whole cycle left to skip.
 - `Schedule::advance`: replace `+=` with `*=` in `count += 1`, which keeps
   the count at zero, and `>` with `<` in `count > 0`; either way no week is
   kept to skip.
@@ -44,32 +54,6 @@ and gives the same answer more slowly.
 
 - `western_easter`: replace `+` with `-` in `+ 15`, which is followed by
   `rem_euclid(30)`, and 15 and -15 differ by 30.
-
-## Rust: margins that other code already covers
-
-- `REACH`: replace `*` with `+` or `/` (28 hours or none). `repeats` widens
-  its window by `REACH`, but `local_dates` already adds two dates before the
-  window and one after when looking for holidays and special dates, and the
-  blocks of a chunk are clipped to it, so an offset change outside the two
-  chunks cannot change their working time.
-- `Schedule::next_period` and `Schedule::previous_period`: the guard that
-  returns a period when it ends inside the chunk or reaches the search bound
-  (replace with `false`, `<` with `>` or `>` with `<`, `||` with `&&`). Without
-  it the walk goes on to the next chunk, which either continues the period or
-  starts after it, and the result is the same period, capped the same way.
-- `Schedule::next_period` and `Schedule::previous_period`: replace `>` with
-  `>=` (and `==` in `previous_period`) in the check at a chunk's edge. A chunk
-  edge is a whole number of weeks from `t`, and the search bound,
-  366 + 7n days, never is.
-- `Schedule::previous_period`: replace the guard at a chunk's edge,
-  `t.duration_since(lo) > self.search_limit`, with `false`. The walk then
-  goes back to the next earlier block, where the same test on the block
-  returns `NoWorkingTime`. It would differ only for a schedule with no
-  working time anywhere before `t`, which then reaches the start of the range
-  and returns `OutOfRange`. Not reachable with real time-zone data: a weekly
-  rule's shifts recur back to year -9999, and even the schedule whose break
-  covers its work after 2019 has minutes of work a day before 1914, when Sao
-  Paulo kept local mean time.
 
 ## Rust: unreachable conditions
 
@@ -101,6 +85,10 @@ and gives the same answer more slowly.
 - `_schedule._each`: `strict=True` replaced with `False`, `None` or nothing.
   The only call with two columns pairs results with the zones of the inputs
   they came from, so both have one length.
+- `_schedule._WorkingTime.status_many`, `business_duration._between_series` and
+  `business_duration._schedule`: the same change to a `zip`. Its inputs always
+  have one length: one result for each input, one column for each field of a
+  row, or two Series with the same index.
 
 ## Python: NumPy defaults
 
@@ -123,6 +111,27 @@ and gives the same answer more slowly.
   `date(year, 1, 2)` for `date(year, 1, 1)`, since any date of a year makes
   python-holidays fill that year.
 
+## Python: the business-duration adapter
+
+- `business_duration.businessDuration`: `and` replaced with `or` in the test
+  for two missing times. With one time missing the unit is already unset, so
+  the result is NaN either way.
+- `business_duration._between_series`, for an unset unit: the list of NaNs
+  replaced with `None` or left out. pandas fills a float Series with NaN.
+- `business_duration._interval`: the `getattr` default `0` replaced with
+  `None`. Both are false.
+- `business_duration._schedule`: `last + 1` replaced with `last + 2`, which
+  fills one more year of holidays, after every range.
+
+## Python: error wording
+
+The tests check each error's type and message, not its exact ends.
+
+- `CombinedSchedule.__init__`, `business_duration.businessDuration` and
+  `business_duration._interval`: `"XX"` added around a message.
+- `business_duration._between_series`: `"XX"` added around the message for
+  different indexes, or `Series` written in lower case in it.
+
 ## Gate list
 
 The missed cargo-mutants names, as `.github/scripts/mutants-gate.py` reads
@@ -130,35 +139,30 @@ them: without line and column, one line per mutant, so a change made twice
 in one function is listed twice.
 
 ```text
+crates/workclock/src/combined.rs: replace <impl Search for CombinedSchedule>::repeats -> bool with false
 crates/workclock/src/engine.rs: replace < with <= in resolve
 crates/workclock/src/holiday.rs: replace HolidayDates::none_near -> bool with false
 crates/workclock/src/recurring.rs: replace + with - in western_easter
-crates/workclock/src/schedule.rs: replace * with +
-crates/workclock/src/schedule.rs: replace * with /
 crates/workclock/src/schedule.rs: replace Schedule::builder -> ScheduleBuilder with Default::default()
-crates/workclock/src/schedule.rs: replace == with != in Schedule::between
-crates/workclock/src/schedule.rs: replace match guard whole && self.repeats(lo) with false in Schedule::between
-crates/workclock/src/schedule.rs: replace match guard period.end < hi || period.end.duration_since(period.start) >= self.search_limit with false in Schedule::next_period
-crates/workclock/src/schedule.rs: replace || with && in Schedule::next_period
-crates/workclock/src/schedule.rs: replace < with > in Schedule::next_period
-crates/workclock/src/schedule.rs: replace > with >= in Schedule::next_period
-crates/workclock/src/schedule.rs: replace match guard period.start > lo || period.end.duration_since(period.start) >= self.search_limit with false in Schedule::previous_period
-crates/workclock/src/schedule.rs: replace match guard t.duration_since(lo) > self.search_limit with false in Schedule::previous_period
-crates/workclock/src/schedule.rs: replace || with && in Schedule::previous_period
-crates/workclock/src/schedule.rs: replace > with < in Schedule::previous_period
-crates/workclock/src/schedule.rs: replace > with == in Schedule::previous_period
-crates/workclock/src/schedule.rs: replace > with >= in Schedule::previous_period
 crates/workclock/src/schedule.rs: replace match guard week_end.is_some() && self.dates_repeat(start) with false in Schedule::business_days
-crates/workclock/src/schedule.rs: replace == with != in Schedule::forward
-crates/workclock/src/schedule.rs: replace += with -= in Schedule::forward
-crates/workclock/src/schedule.rs: replace == with != in Schedule::backward
-crates/workclock/src/schedule.rs: replace += with -= in Schedule::backward
-crates/workclock/src/schedule.rs: replace Schedule::repeats -> bool with false
+crates/workclock/src/schedule.rs: replace <impl Search for Schedule>::repeats -> bool with false
 crates/workclock/src/schedule.rs: replace Schedule::no_special_date_near -> bool with false
 crates/workclock/src/schedule.rs: replace < with <= in Schedule::advance
 crates/workclock/src/schedule.rs: replace += with *= in Schedule::advance
 crates/workclock/src/schedule.rs: replace > with < in Schedule::advance
 crates/workclock/src/schedule.rs: replace Schedule::dates_repeat -> bool with false
+crates/workclock/src/search.rs: replace == with != in Search::between
+crates/workclock/src/search.rs: replace match guard whole && self.repeats(lo) with false in Search::between
+crates/workclock/src/search.rs: replace == with != in Search::forward
+crates/workclock/src/search.rs: replace += with -= in Search::forward
+crates/workclock/src/search.rs: replace < with <= in Search::forward
+crates/workclock/src/search.rs: replace > with >= in Search::forward
+crates/workclock/src/search.rs: replace == with != in Search::backward
+crates/workclock/src/search.rs: replace += with -= in Search::backward
+crates/workclock/src/search.rs: replace < with <= in Search::backward
+crates/workclock/src/search.rs: replace > with >= in Search::backward
+crates/workclock/src/search.rs: replace < with <= in Search::cyclic_after
+crates/workclock/src/search.rs: replace > with >= in Search::cyclic_before
 crates/workclock/src/workday.rs: replace Shifts::steady -> bool with false
 crates/workclock/src/workday.rs: replace > with == in Shifts::steady
 crates/workclock/src/workday.rs: replace > with >= in Shifts::steady
