@@ -33,6 +33,10 @@ For Moment applications, install the optional `moment` peer and use
 [migration guide](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-days/)
 lists the supported methods and behaviour changes.
 
+date-fns and Luxon need no adapter. Pass a date-fns `Date` or `TZDate` as it is,
+and a Luxon `DateTime` as `dt.toJSDate()`; see the
+[date-fns and Luxon guide](https://workclock.karthik.nz/docs/guides/date-fns-and-luxon/).
+
 ## Quickstart
 
 A London support desk works 09:00–17:00 with a lunch break, and is closed on
