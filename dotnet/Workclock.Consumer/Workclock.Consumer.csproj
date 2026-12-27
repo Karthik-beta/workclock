@@ -1,0 +1,20 @@
+<!-- SPDX-FileCopyrightText: 2026 Karthik P -->
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The tests of Workclock.Tests, run against the packed package instead of the source. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <!-- The name the library exposes its internals to. -->
+    <AssemblyName>Workclock.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Workclock.Tests/Program.cs" />
+    <!-- Whatever version the local feed holds. nuget.config names the feed. -->
+    <PackageReference Include="Workclock" Version="*-*" />
+  </ItemGroup>
+</Project>
