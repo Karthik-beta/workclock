@@ -1,0 +1,98 @@
+---
+title: Go
+description: Use workclock from Go 1.26 or later, through the native C library.
+---
+
+<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
+
+workclock for Go is a binding of the [C ABI](/docs/languages/c/) with no Go dependencies. The same Rust engine does the arithmetic. It has its own repository, [workclock-go](https://github.com/Karthik-beta/workclock-go).
+
+## Requirements
+
+Go 1.26 or later.
+
+| Platform | How the library is used | Needs |
+|---|---|---|
+| Linux x86_64 and arm64, glibc 2.35 or later | linked statically through cgo | a C compiler to build |
+| macOS arm64 | linked statically through cgo | Xcode command line tools |
+| Windows x86_64 | DLL embedded in your program | the Visual C++ runtime to run |
+
+Alpine and Intel Macs do not build. On Linux and macOS, neither does `CGO_ENABLED=0`, Go's default when cross-compiling.
+
+## Install
+
+No version is tagged and the repository holds no native library, so build the library and copy it into a clone:
+
+```sh
+git clone https://github.com/Karthik-beta/workclock
+cargo build --manifest-path workclock/Cargo.toml -p workclock-ffi --locked --release
+git clone https://github.com/Karthik-beta/workclock-go
+cp workclock/target/release/libworkclock_ffi.a workclock-go/libworkclock_ffi_linux_amd64.a
+```
+
+Then, in your module's directory next to the clones, after writing the program below:
+
+```sh
+go mod edit -replace github.com/Karthik-beta/workclock-go=../workclock-go
+go mod tidy
+```
+
+The copied name ends in `linux_amd64.a`, `linux_arm64.a` or `darwin_arm64.a`. On Windows, copy `workclock_ffi.dll` to `workclock_ffi_windows_amd64.dll`. Write the import path with a capital `K`.
+
+## First example
+
+A support desk in London works 09:00–17:00 on weekdays with a lunch hour, and is closed on 25 and 28 December 2026. A ticket is opened at 16:30 on 24 December and has an 8-hour SLA. London time is UTC in December.
+
+```go title="main.go"
+package main
+
+import (
+	"fmt"
+	"log"
+	"time"
+
+	workclock "github.com/Karthik-beta/workclock-go"
+)
+
+func main() {
+	support, err := workclock.ParseSchedule([]byte(`
+{"spec":1,"schedule":{"type":"rules","zone":"Europe/London",
+  "workdays":[{"start":"09:00","end":"17:00","days":["mon","tue","wed","thu","fri"]}],
+  "breaks":[{"start":"12:00","end":"13:00","days":["mon","tue","wed","thu","fri"]}],
+  "holidays":[{"dates":["2026-12-25","2026-12-28"]}]}}`))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer support.Close()
+
+	opened := time.Date(2026, 12, 24, 16, 30, 0, 0, time.UTC)
+	used, err := support.Between(opened, time.Date(2026, 12, 29, 11, 0, 0, 0, time.UTC))
+	if err != nil {
+		log.Fatal(err)
+	}
+	due, err := support.Add(opened, 8*time.Hour)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(used) // 2h30m0s
+	fmt.Println(due)  // 2026-12-30 09:30:00 +0000 UTC
+}
+```
+
+It is due at 09:30 on 30 December, and by 11:00 on 29 December it has used 2 hours 30 minutes.
+
+A schedule is a [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md) document, so [combined schedules](/docs/concepts/combined-schedules/) work too. Returned times are in UTC. `Between` truncates toward zero to whole seconds, and `Add` and `Sub` return an error for a duration that is not a whole number of seconds. A `time.Duration` holds about 292 years. Dates are `workclock.Date`. A `Schedule` can be shared between goroutines.
+
+## Holidays and time zones
+
+`holidays` lists closed dates, and `holiday_rules` in the document describes [recurring holidays](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md#recurring-holiday-groups). `workclock.ExpandHolidays` takes one group as JSON. For `{"years":[2026,2026],"holidays":[{"type":"fixed","month":12,"day":25}]}` it returns 25 December 2026. `years` is an inclusive `[first, last]` range, so `[2026,2030]` means all five years.
+
+Working hours are wall-clock times in the schedule's IANA `zone`, and a rule can name its own ([Time zones and DST](/docs/concepts/time-zones-and-dst/)). The native library uses the system time zone database on Linux and macOS, and a bundled copy on Windows. A Linux image without `tzdata` rejects every named zone as unknown.
+
+## Errors
+
+Each ABI code is a constant of type `workclock.Error`, such as `workclock.ErrUnknownZone`, to use with `errors.Is`. A closed schedule returns `workclock.ErrClosed`. There is one error for each [C ABI error code](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md#errors). [Errors](/docs/concepts/errors/) explains when a schedule has no working time, a result is out of range or a zone is unknown.
+
+## Source
+
+[workclock-go](https://github.com/Karthik-beta/workclock-go)

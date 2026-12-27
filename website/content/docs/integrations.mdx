@@ -1,0 +1,164 @@
+---
+title: Integrations
+description: Use workclock with pandas and Polars columns, Airflow schedules, DuckDB SQL and AI assistants over MCP.
+---
+
+<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
+
+pandas support is part of the Python package. The others are separate packages, each in its own repository.
+
+| Tool | What you get |
+|---|---|
+| [pandas](#pandas) | The batch methods take and return `Series` |
+| [Polars](#polars) | Expressions that run inside the query |
+| [Airflow](#airflow) | Timetables in business time |
+| [DuckDB](#duckdb) | SQL functions |
+| [MCP](#mcp) | Tools for an AI assistant |
+
+## pandas
+
+`between_many`, `add_many` and `sub_many` take a `Series` of zone-aware datetimes, from pandas 2.3. New in 0.6.
+
+Until 0.6 is released, install the package from source, which needs a Rust toolchain:
+
+```sh
+pip install pandas git+https://github.com/Karthik-beta/workclock
+```
+
+```python
+from datetime import date, time, timedelta
+
+import pandas as pd
+from workclock import Break, Holidays, Schedule, WorkDay
+
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone="Europe/London",
+)
+opened = pd.Series(pd.to_datetime(["2026-12-24 16:30"])).dt.tz_localize("Europe/London")
+
+used = support.between_many(opened, pd.Timestamp("2026-12-29 11:00", tz="Europe/London"))  # 2:30
+due = support.add_many(opened, timedelta(hours=8))  # 2026-12-30 09:30, London time
+```
+
+See [pandas columns](/docs/guides/batch-operations/#pandas-columns) for the rules, and [business hours in pandas](/docs/how-to/business-hours-pandas/) for a full example.
+
+## Polars
+
+[polars-workclock](https://github.com/Karthik-beta/workclock-polars) adds `between`, `add` and `is_working` expressions that run in lazy and streaming queries. It needs Python 3.11 or later, Polars 1.44.1 or later, and a Rust toolchain to build:
+
+```sh
+git clone https://github.com/Karthik-beta/workclock-polars
+cd workclock-polars
+uvx --from 'maturin>=1.15,<2' maturin build --release --locked --out dist
+pip install dist/*.whl
+```
+
+```python
+from datetime import datetime, time, timedelta, timezone
+
+import polars as pl
+from workclock import Schedule, WorkDay
+
+import polars_workclock as wc
+
+office = Schedule([WorkDay(time(9), time(17))])
+tickets = pl.DataFrame(
+    {
+        "opened": [datetime(2026, 1, 9, 16, tzinfo=timezone.utc)],
+        "closed": [datetime(2026, 1, 12, 10, tzinfo=timezone.utc)],
+    }
+)
+tickets.select(wc.between(office, "opened", "closed"))  # 2 hours
+tickets.select(wc.add(office, "opened", timedelta(hours=2)))  # Monday 10:00
+tickets.select(wc.is_working(office, "closed"))  # true
+```
+
+Columns must be time-zone-aware, and combined schedules are not supported.
+
+## Airflow
+
+[workclock-airflow](https://github.com/Karthik-beta/workclock-airflow) has two timetables: `BusinessDayTimetable` runs at a time of day on business days, and `WorkingTimeTimetable` runs each time an amount of working time has passed. It needs Airflow 3. Install it in every Airflow component:
+
+```sh
+pip install git+https://github.com/Karthik-beta/workclock-airflow
+```
+
+```python
+from datetime import date, time
+
+import pendulum
+from airflow.providers.standard.operators.empty import EmptyOperator
+from airflow.sdk import DAG
+from workclock_airflow import BusinessDayTimetable
+
+with DAG(
+    "daily_report",
+    schedule=BusinessDayTimetable(
+        time(9),
+        holidays=[date(2026, 12, 25), date(2026, 12, 28)],
+        timezone="Europe/London",
+    ),
+    start_date=pendulum.datetime(2026, 12, 1, tz="Europe/London"),
+    catchup=False,
+):
+    EmptyOperator(task_id="report")
+```
+
+The run at 09:00 on 29 December has a data interval that starts at 09:00 on 24 December, so it covers the holidays and the weekend.
+
+## DuckDB
+
+[workclock-duckdb](https://github.com/Karthik-beta/workclock-duckdb) is an extension with `business_time(schedule, start, end)` and `business_time_add(schedule, start, interval)`. The schedule is a [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md) document, and `start` and `end` must be `TIMESTAMP WITH TIME ZONE`.
+
+```sql
+SET VARIABLE office = '{
+  "spec": 1,
+  "schedule": {
+    "type": "rules",
+    "zone": "Europe/London",
+    "workdays": [{"start": "09:00", "end": "17:00", "days": ["mon", "tue", "wed", "thu", "fri"]}]
+  }
+}';
+
+-- Friday 16:00 to Monday 10:00: 2 hours
+SELECT business_time(
+    getvariable('office'),
+    TIMESTAMPTZ '2026-01-09 16:00:00+00',
+    TIMESTAMPTZ '2026-01-12 10:00:00+00'
+);
+
+-- 2 working hours after Friday 16:00: Monday 10:00
+SELECT business_time_add(
+    getvariable('office'),
+    TIMESTAMPTZ '2026-01-09 16:00:00+00',
+    INTERVAL 2 HOURS
+);
+```
+
+It is built and tested on Linux x86-64 only, with DuckDB 1.5.6 and later. The file is not signed, so DuckDB loads it only with `allow_unsigned_extensions`. The [README](https://github.com/Karthik-beta/workclock-duckdb#development) has the build steps.
+
+## MCP
+
+[workclock-mcp](https://github.com/Karthik-beta/workclock-mcp) is an [MCP](https://modelcontextprotocol.io) server, so an AI assistant can compute deadlines instead of guessing them. It needs [uv](https://docs.astral.sh/uv/) and speaks stdio only. Clone it and add it to your MCP client:
+
+```sh
+git clone https://github.com/Karthik-beta/workclock-mcp
+```
+
+```json
+{
+  "mcpServers": {
+    "workclock": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/workclock-mcp", "workclock-mcp"]
+    }
+  }
+}
+```
+
+Its tools are `working_time_between`, `add_working_time`, `open_status` and `add_business_days`. Each call carries its own schedule, in a smaller form than schedule format v1: one shift, its days, breaks and holiday dates.

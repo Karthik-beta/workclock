@@ -1,0 +1,81 @@
+---
+title: PHP
+description: Use workclock from PHP 8.3 or later, through FFI and the native C library.
+---
+
+<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
+
+workclock for PHP calls the [C ABI](/docs/languages/c/) through PHP's FFI, with no other runtime dependency. The same Rust engine does the arithmetic. It has its own repository, [workclock-php](https://github.com/Karthik-beta/workclock-php).
+
+## Requirements
+
+PHP 8.3 or later with `ext-ffi`, on Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime). Alpine, Intel Macs and Windows on Arm are not covered.
+
+## Install
+
+Build the native library and use a clone of the package as a Composer path repository:
+
+```sh
+git clone https://github.com/Karthik-beta/workclock
+cargo build --manifest-path workclock/Cargo.toml -p workclock-ffi --locked --release
+git clone https://github.com/Karthik-beta/workclock-php
+export WORKCLOCK_LIBRARY="$PWD/workclock/target/release/libworkclock_ffi.so"
+```
+
+In your project's directory, next to the clones:
+
+```sh
+composer config repositories.workclock path ../workclock-php
+composer require "karthik-beta/workclock:*@dev"
+```
+
+The library is `libworkclock_ffi.so` on Linux, `libworkclock_ffi.dylib` on macOS and `workclock_ffi.dll` on Windows, in `workclock/target/release/`.
+
+## First example
+
+A support desk in London works 09:00–17:00 on weekdays with a lunch hour, and is closed on 25 and 28 December 2026. A ticket is opened at 16:30 on 24 December and has an 8-hour SLA. London time is UTC in December.
+
+```php title="sla.php"
+<?php
+
+require 'vendor/autoload.php';
+
+use Workclock\Schedule;
+
+$support = Schedule::fromJson(<<<'JSON'
+    {"spec":1,"schedule":{"type":"rules","zone":"Europe/London",
+      "workdays":[{"start":"09:00","end":"17:00","days":["mon","tue","wed","thu","fri"]}],
+      "breaks":[{"start":"12:00","end":"13:00","days":["mon","tue","wed","thu","fri"]}],
+      "holidays":[{"dates":["2026-12-25","2026-12-28"]}]}}
+    JSON);
+
+$opened = new DateTimeImmutable('2026-12-24T16:30:00Z');
+$used = $support->between($opened, new DateTimeImmutable('2026-12-29T11:00:00Z'));
+$due = $support->add($opened, 8 * 3600);
+
+echo "due {$due->format(DATE_ATOM)}, used $used s\n";
+```
+
+It prints `due 2026-12-30T09:30:00+00:00, used 9000 s`. It is due at 09:30 on 30 December, and by 11:00 on 29 December it has used 2 hours 30 minutes.
+
+A schedule is a [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md) document, so [combined schedules](/docs/concepts/combined-schedules/) work too. Instants are `DateTimeInterface` values and results are `DateTimeImmutable` in UTC. Durations are whole seconds, and `between` truncates toward zero. Calendar dates, both arguments and results, are `YYYY-MM-DD` strings.
+
+## Holidays and time zones
+
+`holidays` lists closed dates, and `holiday_rules` in the document describes [recurring holidays](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md#recurring-holiday-groups). `Workclock\HolidayRules::expand('{"years":[2026,2026],"holidays":[{"type":"fixed","month":12,"day":25}]}')` returns the dates of one group, here 25 December 2026. `years` is an inclusive `[first, last]` range, so `[2026,2030]` means all five years.
+
+Working hours are wall-clock times in the schedule's IANA `zone`, and a rule can name its own ([Time zones and DST](/docs/concepts/time-zones-and-dst/)). The native library uses the system time zone database on Linux and macOS, and a bundled copy on Windows. A Linux image without `tzdata` rejects every named zone as unknown.
+
+## Errors
+
+Errors are subclasses of `Workclock\Exception\WorkclockException`, such as `UnknownZone` and `NoWorkingTime` in the same namespace, and `errorCode()` is the ABI code. There is one error for each [C ABI error code](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md#errors). [Errors](/docs/concepts/errors/) explains when a schedule has no working time, a result is out of range or a zone is unknown.
+
+A library that cannot be loaded throws `Workclock\Exception\LoadError`, a closed schedule throws `LogicException`, and a `float` duration or an impossible date throws `Workclock\Exception\InvalidValue`.
+
+## FFI under a web server
+
+FFI works on the command line by default. Under a web server, PHP's default `ffi.enable=preload` allows it only in preloaded files, so preload the package's `src/` files or set `ffi.enable=true`.
+
+## Source
+
+[workclock-php](https://github.com/Karthik-beta/workclock-php)

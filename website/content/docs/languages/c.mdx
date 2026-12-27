@@ -1,0 +1,101 @@
+---
+title: C and C++
+description: Call workclock from C or C++ through its C ABI, with JSON requests and results.
+---
+
+<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
+
+The C ABI is the native library itself: you give it a schedule document and requests as JSON, and it returns JSON. The [.NET](/docs/languages/dotnet/), [Java](/docs/languages/java/), [Ruby](/docs/languages/ruby/), [Go](/docs/languages/go/) and [PHP](/docs/languages/php/) bindings are wrappers around it.
+
+## Requirements
+
+A C11 or C++11 compiler, and Rust 1.85 or later to build from source. The planned archives cover Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
+
+## Build
+
+```sh
+git clone https://github.com/Karthik-beta/workclock
+cargo build --manifest-path workclock/Cargo.toml -p workclock-ffi --locked --release
+cargo install --locked cbindgen@0.29.4
+(cd workclock && cbindgen --config crates/workclock-ffi/cbindgen.toml --crate workclock-ffi --output target/workclock.h)
+```
+
+The library is `libworkclock_ffi.so` on Linux, `libworkclock_ffi.dylib` on macOS and `workclock_ffi.dll` on Windows, in `workclock/target/release/`. The header is `workclock/target/workclock.h`.
+
+## First example
+
+A support desk in London works 09:00–17:00 on weekdays with a lunch hour, and is closed on 25 and 28 December 2026. A ticket is opened at 16:30 on 24 December and has an 8-hour SLA. London time is UTC in December.
+
+```c title="sla.c"
+#include <stdio.h>
+#include <string.h>
+
+#include "workclock.h"
+
+static const char document[] =
+    "{\"spec\":1,\"schedule\":{\"type\":\"rules\",\"zone\":\"Europe/London\","
+    "\"workdays\":[{\"start\":\"09:00\",\"end\":\"17:00\",\"days\":[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\"]}],"
+    "\"breaks\":[{\"start\":\"12:00\",\"end\":\"13:00\",\"days\":[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\"]}],"
+    "\"holidays\":[{\"dates\":[\"2026-12-25\",\"2026-12-28\"]}]}}";
+
+/* Prints a result and frees it. NULL means an internal failure. */
+static void print(char *result) {
+    puts(result != NULL ? result : "internal failure");
+    workclock_buffer_free(result);
+}
+
+static void call(const WorkclockSchedule *schedule, const char *request) {
+    print(workclock_call(schedule, (const uint8_t *)request, strlen(request)));
+}
+
+int main(void) {
+    WorkclockSchedule *schedule;
+    if (workclock_abi_version() != 1) return 1;
+    char *built = workclock_schedule_new((const uint8_t *)document, strlen(document), &schedule);
+    if (schedule == NULL) {
+        print(built);
+        return 1;
+    }
+    workclock_buffer_free(built);
+
+    call(schedule, "{\"op\":\"between\",\"input\":{\"a\":\"2026-12-24T16:30:00Z\",\"b\":\"2026-12-29T11:00:00Z\"}}");
+    call(schedule, "{\"op\":\"add\",\"input\":{\"t\":\"2026-12-24T16:30:00Z\",\"seconds\":28800}}");
+
+    workclock_schedule_free(schedule);
+    return 0;
+}
+```
+
+On Linux:
+
+```sh
+cc sla.c -Iworkclock/target -Lworkclock/target/release -lworkclock_ffi -Wl,-rpath,"$PWD/workclock/target/release" -o sla
+./sla
+```
+
+It prints:
+
+```text
+{"seconds":9000}
+{"instant":"2026-12-30T09:30:00Z"}
+```
+
+It is due at 09:30 on 30 December, and by 11:00 on 29 December it has used 2 hours 30 minutes. A duration with a fraction of a second also has a `nanoseconds` member.
+
+## Holidays and time zones
+
+`holidays` lists closed dates, and `holiday_rules` in the document describes [recurring holidays](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md#recurring-holiday-groups). To get the dates of a recurring group, pass a null handle and `{"op":"expand_holidays","input":{"years":[2026,2026],"holidays":[{"type":"fixed","month":12,"day":25}]}}`; the result is `{"dates":["2026-12-25"]}`. `years` is an inclusive `[first, last]` range, so `[2026,2030]` means all five years.
+
+Working hours are wall-clock times in the schedule's IANA `zone` ([Time zones and DST](/docs/concepts/time-zones-and-dst/)). The library uses the system time zone database on Linux and macOS, and a bundled copy on Windows.
+
+## Errors
+
+A failed call returns `{"error":"code"}`, such as `unknown_zone` or `out_of_range`, and a failed `workclock_schedule_new` leaves the handle `NULL`. A `NULL` result is an internal failure. The [contract](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md#errors) lists the codes, and [Errors](/docs/concepts/errors/) explains the common ones.
+
+## Ownership and threads
+
+Free every result with `workclock_buffer_free` and every handle with `workclock_schedule_free`. A handle is immutable and threads may share it, but free it only after their calls return. A request that needs too much work returns `limit_exceeded`, but there is no time limit or cancellation, so still cap ranges and durations that come from untrusted input. The [contract](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md) has every operation and the safety rules.
+
+## Source
+
+[`crates/workclock-ffi`](https://github.com/Karthik-beta/workclock/tree/main/crates/workclock-ffi)
