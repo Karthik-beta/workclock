@@ -9,6 +9,7 @@
     "business-days",
     "holiday-calendars",
     "batch-operations",
+    "date-fns-and-luxon",
     "migrating-from-business-duration",
     "migrating-from-businesstimedelta",
     "migrating-from-date-fns",
