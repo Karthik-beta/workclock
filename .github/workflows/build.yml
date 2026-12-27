@@ -169,6 +169,13 @@ jobs:
       - name: The crate's license matches the repository's
         run: cmp LICENSE crates/workclock/LICENSE
       - run: cargo publish -p workclock --locked --dry-run
+      # The dry run above does not keep the file it verified.
+      - run: cargo package -p workclock --locked --no-verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crate
+          path: target/package/workclock-*.crate
+          if-no-files-found: error
       - run: python3 tests/fixtures/conformance.py flatten conformance
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -197,9 +204,27 @@ jobs:
           path: sbom/
           if-no-files-found: error
 
+  # A published version cannot be replaced, so nothing is signed or published
+  # until every package holds its README, license and source files unchanged.
+  contents:
+    needs: [wheels, sdist, npm-package, crate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{python-*,npm-package,crate}"
+          path: packages
+          merge-multiple: true
+      - run: python3 .github/scripts/package_check_test.py
+      - run: python3 .github/scripts/package_check.py packages
+
   provenance:
     if: github.event_name != 'pull_request'
-    needs: [wheels, sdist, npm-package, crate]
+    needs: contents
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
