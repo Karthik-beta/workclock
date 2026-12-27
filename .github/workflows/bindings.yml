@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: MIT
 name: Bindings
 
-# Packs and tests the packages built on the C ABI. ci.yml calls it.
+# Packs the .NET, Ruby and Java packages around the libraries c-package.yml
+# builds, and tests them. It publishes nothing; ci.yml calls it, and build.yml
+# for releases.
 on:
   workflow_call:
     inputs:
       jobs:
         description: A JSON list of ci_jobs.py's jobs, naming the packages to build.
-        required: true
+        default: '["dotnet-package", "ruby-package", "java-package"]'
         type: string
 
 permissions:
@@ -24,9 +26,9 @@ jobs:
     # actionlint does not accept the $/ form zizmor asks for yet.
     uses: ./.github/workflows/c-package.yml # zizmor: ignore[self-repository]
 
-  dotnet-package:
-    needs: [archives]
-    if: contains(fromJSON(inputs.jobs), 'dotnet-package')
+  # Apart from the package jobs, whose files a release publishes: they use no
+  # cache, and nothing else gets into their artifacts.
+  cases:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,6 +41,27 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Generate conformance cases
+        env:
+          CONFORMANCE_SEED: ${{ github.run_id }}
+        run: |
+          CONFORMANCE_OUTPUT="$RUNNER_TEMP/generated.jsonl" \
+            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-cases
+          path: ${{ runner.temp }}/generated.jsonl
+          if-no-files-found: error
+
+  dotnet-package:
+    needs: [archives]
+    if: contains(fromJSON(inputs.jobs), 'dotnet-package')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
@@ -74,12 +97,6 @@ jobs:
           mv "$dll.away" "$dll"
 
           "${pack[@]}"
-      - name: Generate conformance cases
-        env:
-          CONFORMANCE_SEED: ${{ github.run_id }}
-        run: |
-          CONFORMANCE_OUTPUT="$RUNNER_TEMP/nuget/generated.jsonl" \
-            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuget
@@ -87,7 +104,7 @@ jobs:
           if-no-files-found: error
 
   dotnet-test:
-    needs: [dotnet-package]
+    needs: [dotnet-package, cases]
     strategy:
       fail-fast: false
       matrix:
@@ -105,6 +122,10 @@ jobs:
         with:
           name: nuget
           path: ${{ runner.temp }}/nuget
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generated-cases
+          path: ${{ runner.temp }}
       - name: Test the package and replay the shared fixture and generated cases
         shell: bash
         env:
@@ -113,7 +134,7 @@ jobs:
           python="$(command -v python3 || command -v python)"
           directory="$RUNNER_TEMP/conformance"
           fixed="$directory/workclock-conformance.jsonl"
-          generated="$RUNNER_TEMP/nuget/generated.jsonl"
+          generated="$RUNNER_TEMP/generated.jsonl"
           "$python" tests/fixtures/conformance.py flatten "$directory"
           dotnet run --project dotnet/Workclock.Consumer -- \
             "$fixed" "$directory/fixed.dotnet.jsonl" \
@@ -131,12 +152,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "4.0"
@@ -165,7 +180,8 @@ jobs:
           cp LICENSE ruby/
           for i in "${!platforms[@]}"; do
             mkdir -p "ruby/native/${platforms[$i]}"
-            cp "$native/workclock-c-$version-${libraries[$i]}" "ruby/native/${platforms[$i]}/"
+            cp "$native/workclock-c-$version-${libraries[$i]}" \
+              "$native/workclock-c-$version-${libraries[$i]%%/*}"/LICENSE-* "ruby/native/${platforms[$i]}/"
           done
           cd ruby
 
@@ -188,12 +204,6 @@ jobs:
             fi
             mv "$file" "$RUNNER_TEMP/gems/"
           done
-      - name: Generate conformance cases
-        env:
-          CONFORMANCE_SEED: ${{ github.run_id }}
-        run: |
-          CONFORMANCE_OUTPUT="$RUNNER_TEMP/gems/generated.jsonl" \
-            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gems
@@ -201,7 +211,7 @@ jobs:
           if-no-files-found: error
 
   ruby-test:
-    needs: [ruby-package]
+    needs: [ruby-package, cases]
     strategy:
       fail-fast: false
       matrix:
@@ -224,6 +234,10 @@ jobs:
         with:
           name: gems
           path: ${{ runner.temp }}/gems
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generated-cases
+          path: ${{ runner.temp }}
       - name: Install the gem
         shell: bash
         working-directory: ${{ runner.temp }}/gems
@@ -239,7 +253,7 @@ jobs:
           python="$(command -v python3 || command -v python)"
           directory="$RUNNER_TEMP/conformance"
           fixed="$directory/workclock-conformance.jsonl"
-          generated="$RUNNER_TEMP/gems/generated.jsonl"
+          generated="$RUNNER_TEMP/generated.jsonl"
           "$python" tests/fixtures/conformance.py flatten "$directory"
           ruby ruby/test/test.rb \
             "$fixed" "$directory/fixed.ruby.jsonl" \
@@ -257,12 +271,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -299,12 +307,14 @@ jobs:
           mv "$dll.away" "$dll"
 
           "${pack[@]}"
-      - name: Generate conformance cases
-        env:
-          CONFORMANCE_SEED: ${{ github.run_id }}
+      # The release signs with the maintainer's key; this one is thrown away.
+      - name: Check that the Maven Central bundle can be made
         run: |
-          CONFORMANCE_OUTPUT="$RUNNER_TEMP/jar/generated.jsonl" \
-            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
+          GNUPGHOME="$(mktemp -d)"
+          export GNUPGHOME
+          gpg --batch --passphrase "" --quick-generate-key test default sign never
+          bash java/bundle.sh "$RUNNER_TEMP/jar" "$RUNNER_TEMP/bundle.zip"
+          unzip -l "$RUNNER_TEMP/bundle.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jar
@@ -312,7 +322,7 @@ jobs:
           if-no-files-found: error
 
   java-test:
-    needs: [java-package]
+    needs: [java-package, cases]
     strategy:
       fail-fast: false
       matrix:
@@ -331,13 +341,17 @@ jobs:
         with:
           name: jar
           path: ${{ runner.temp }}/jar
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generated-cases
+          path: ${{ runner.temp }}
       - name: Test the package and replay the shared fixture and generated cases
         shell: bash
         run: |
           python="$(command -v python3 || command -v python)"
           directory="$RUNNER_TEMP/conformance"
           fixed="$directory/workclock-conformance.jsonl"
-          generated="$RUNNER_TEMP/jar/generated.jsonl"
+          generated="$RUNNER_TEMP/generated.jsonl"
           "$python" tests/fixtures/conformance.py flatten "$directory"
 
           jar="$(find "$RUNNER_TEMP/jar" -name 'workclock-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')"
