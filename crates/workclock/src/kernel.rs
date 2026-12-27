@@ -10,12 +10,14 @@
 
 #[cfg(verus_only)]
 use crate::spec::{
-    at, bounded, chunked, comparable, covers, cycling, holds, is_chunk, is_forward, is_time,
-    is_work, lemma_adds, lemma_arrive, lemma_begin, lemma_count, lemma_leave, lemma_lengths,
-    lemma_multiple, lemma_ordered, lemma_pass, lemma_push, lemma_rank, lemma_remembered,
-    lemma_reuse, lemma_run_out, lemma_skip, lemma_skip_ahead, lemma_take, lemma_too_far,
-    lemma_uncovered, lengths, measured, merged, on_way, ordered, passed, preceded, rank,
-    remembered, size, supplies, working_time,
+    at, bounded, chunked, comparable, covers, cycling, cycling_back, followed, holds, is_backward,
+    is_chunk, is_forward, is_time, is_work, lemma_adds, lemma_arrive, lemma_arrive_back,
+    lemma_begin, lemma_begin_back, lemma_count, lemma_leave, lemma_leave_back, lemma_lengths,
+    lemma_multiple, lemma_ordered, lemma_pass, lemma_pass_back, lemma_push, lemma_rank,
+    lemma_rank_back, lemma_remembered, lemma_reuse, lemma_reuse_back, lemma_run_out,
+    lemma_run_out_back, lemma_skip, lemma_skip_ahead, lemma_skip_back, lemma_take, lemma_too_far,
+    lemma_too_far_back, lemma_uncovered, lengths, measured, merged, on_way, on_way_back, ordered,
+    passed, passed_back, preceded, rank, remembered, size, supplies, working_time,
 };
 #[cfg(verus_only)]
 use vstd::prelude::*;
@@ -51,6 +53,9 @@ pub trait Instant: Copy + PartialOrd {
 
     /// The instant `length` after `self`, if it can be represented.
     fn later(self, length: Self::Length) -> Option<Self>;
+
+    /// The instant `length` before `self`, if it can be represented.
+    fn earlier(self, length: Self::Length) -> Option<Self>;
 }
 
 /// A half-open interval, `[start, end)`.
@@ -65,7 +70,7 @@ pub struct Span<T> {
 /// A source of working time, read in chunks.
 ///
 /// `chunked` and `supplies` in `verification/src/spec.rs` state what the proof
-/// of `between` and `forward` assumes of an implementation.
+/// of `between`, `forward` and `backward` assumes of an implementation.
 #[cfg_attr(verus_only, verus_verify)]
 pub trait Chunks {
     type Time: Instant;
@@ -76,6 +81,9 @@ pub trait Chunks {
     /// Where the chunk that starts at `lo` ends, no later than `end`.
     fn chunk_end(&self, lo: Self::Time, end: Self::Time) -> Self::Time;
 
+    /// Where the chunk that ends at `hi` starts, no earlier than `first`.
+    fn chunk_start(&self, hi: Self::Time, first: Self::Time) -> Self::Time;
+
     /// Whether `[lo, hi)` is a whole week.
     fn is_week(&self, lo: Self::Time, hi: Self::Time) -> bool;
 
@@ -83,12 +91,16 @@ pub trait Chunks {
     /// false answer is always safe.
     fn repeats(&self, at: Self::Time) -> bool;
 
-    /// The time after which working time repeats, where `cyclic_after` says it
-    /// does.
+    /// The time after which working time repeats, where `cyclic_after` and
+    /// `cyclic_before` say it does.
     fn cycle() -> <Self::Time as Instant>::Length;
 
     /// How far working time repeats every `cycle` from `at` on, never negative.
     fn cyclic_after(&self, at: Self::Time) -> <Self::Time as Instant>::Length;
+
+    /// How far working time repeats every `cycle` back from `at`, never
+    /// negative.
+    fn cyclic_before(&self, at: Self::Time) -> <Self::Time as Instant>::Length;
 }
 
 /// Removes `off` from `on`. Both must be sorted and merged, as
@@ -389,7 +401,7 @@ pub fn between<S: Chunks>(source: &S, a: S::Time, b: S::Time) -> <S::Time as Ins
 pub enum Stop {
     /// A stretch longer than the search limit has no working time.
     NoWorkingTime,
-    /// The last supported instant comes before the work is done.
+    /// The range of supported instants ends before the work is done.
     OutOfRange,
 }
 
@@ -401,16 +413,81 @@ pub struct Cycle<T, L> {
     pub left: L,
     /// The time since the last work found.
     pub gap: L,
-    /// How far working time repeats from `at` on.
+    /// How far working time repeats from `at` on, in the walk's direction.
     pub cyclic: L,
 }
 
-/// An instant, the end of the last work found and the work left.
+/// How many cycles a walk that is now a whole cycle past `entered` can skip,
+/// and the working time in each. `room` is how far the supported instants go
+/// on. The walk must still find the last of `left` itself.
+#[cfg_attr(verus_only, verus_spec(out =>
+    requires
+        measured::<T>(),
+        size::<T>(length) > 0,
+        size::<T>(left) > 0,
+        size::<T>(room) >= 0,
+        size::<T>(entered.cyclic) > size::<T>(length),
+    ensures
+        match out {
+            Some((n, time)) => {
+                &&& n > 0
+                &&& size::<T>(gap) <= size::<T>(entered.gap)
+                &&& size::<T>(time) == size::<T>(entered.left) - size::<T>(left)
+                &&& size::<T>(time) > 0
+                &&& (n as int) * size::<T>(time) < size::<T>(left)
+                &&& (n as int) * size::<T>(length) <= size::<T>(entered.cyclic) - size::<T>(length)
+                &&& (n as int) * size::<T>(length) <= size::<T>(room)
+            },
+            None => true,
+        },
+))]
+#[inline]
+fn cycles_to_skip<T: Instant>(
+    entered: Cycle<T, T::Length>,
+    length: T::Length,
+    gap: T::Length,
+    left: T::Length,
+    room: T::Length,
+) -> Option<(i32, T::Length)> {
+    proof! {
+        lemma_ordered::<T>();
+    }
+    let time = T::minus(entered.left, left);
+    // A longer gap than on the way in could pass the search limit.
+    if time <= T::zero() || gap > entered.gap {
+        return None;
+    }
+    let reach = T::shorter(T::minus(entered.cyclic, length), room);
+    let needed = T::times(left, time);
+    let within = T::times(reach, length);
+    let most = needed.min(within);
+    proof! {
+        lemma_count(
+            needed as int,
+            within as int,
+            most as int,
+            size::<T>(time),
+            size::<T>(left),
+            size::<T>(reach),
+            size::<T>(length),
+        );
+    }
+    let n = if T::multiplied(time, most) >= left {
+        most - 1
+    } else {
+        most
+    };
+    if n <= 0 {
+        return None;
+    }
+    Some((n, time))
+}
+
+/// An instant, the edge of the last work found and the work left.
 type Skipped<T> = (T, T, <T as Instant>::Length);
 
 /// Where a walk that is now a whole cycle past `entered` stands after the
-/// cycles it can skip, if there are any. The walk must still find the last of
-/// `left` itself.
+/// cycles it can skip, if there are any.
 #[cfg_attr(verus_only, verus_spec(out =>
     requires
         measured::<S::Time>(),
@@ -449,44 +526,14 @@ pub fn skip_ahead<S: Chunks>(
     proof! {
         lemma_ordered::<S::Time>();
     }
-    let time = S::Time::minus(entered.left, left);
     let gap = S::Time::length_since(lo, last_work);
-    // A longer gap than on the way in could pass the search limit.
-    if time <= S::Time::zero() || gap > entered.gap {
-        return None;
-    }
-    let reach = S::Time::shorter(
-        S::Time::minus(entered.cyclic, length),
-        S::Time::length_since(last, lo),
-    );
-    let needed = S::Time::times(left, time);
-    let within = S::Time::times(reach, length);
-    let most = needed.min(within);
-    proof! {
-        lemma_count(
-            needed as int,
-            within as int,
-            most as int,
-            size::<S::Time>(time),
-            size::<S::Time>(left),
-            size::<S::Time>(reach),
-            size::<S::Time>(length),
-        );
-    }
-    let n = if S::Time::multiplied(time, most) >= left {
-        most - 1
-    } else {
-        most
-    };
-    if n <= 0 {
-        return None;
-    }
-    let skipped = S::Time::multiplied(length, n);
-    match (
-        S::Time::later(lo, skipped),
-        S::Time::later(last_work, skipped),
-    ) {
-        (Some(next), Some(work)) => {
+    let room = S::Time::length_since(last, lo);
+    if let Some((n, time)) = cycles_to_skip::<S::Time>(entered, length, gap, left, room) {
+        let skipped = S::Time::multiplied(length, n);
+        if let (Some(next), Some(work)) = (
+            S::Time::later(lo, skipped),
+            S::Time::later(last_work, skipped),
+        ) {
             let done = S::Time::multiplied(time, n);
             let rest = S::Time::minus(left, done);
             proof! {
@@ -522,10 +569,98 @@ pub fn skip_ahead<S: Chunks>(
                     );
                 }
             }
-            Some((next, work, rest))
+            return Some((next, work, rest));
         }
-        _ => None,
     }
+    None
+}
+
+/// `skip_ahead` for a walk back in time.
+#[cfg_attr(verus_only, verus_spec(out =>
+    requires
+        measured::<S::Time>(),
+        call_ensures(S::cycle, (), length),
+        size::<S::Time>(length) > 0,
+        at(hi) == at(entered.at) - size::<S::Time>(length),
+        at(first) < at(hi),
+        size::<S::Time>(left) > 0,
+        size::<S::Time>(entered.cyclic) > size::<S::Time>(length),
+    ensures
+        match out {
+            Some((next, work, rest)) => {
+                &&& at(first) <= at(next) < at(hi)
+                &&& size::<S::Time>(rest) > 0
+                &&& forall|
+                    source: &S,
+                    t: S::Time,
+                    d: <S::Time as Instant>::Length,
+                    limit: <S::Time as Instant>::Length,
+                | #[trigger] on_way_back(source, t, d, limit, at(hi), at(last_work), left)
+                    && cycling_back(source, t, d, limit, length, Some(entered))
+                    ==> on_way_back(source, t, d, limit, at(next), at(work), rest)
+            },
+            None => true,
+        },
+))]
+#[inline]
+pub fn skip_back<S: Chunks>(
+    entered: Cycle<S::Time, <S::Time as Instant>::Length>,
+    length: <S::Time as Instant>::Length,
+    hi: S::Time,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+    first: S::Time,
+) -> Option<Skipped<S::Time>> {
+    proof! {
+        lemma_ordered::<S::Time>();
+    }
+    let gap = S::Time::length_since(last_work, hi);
+    let room = S::Time::length_since(hi, first);
+    if let Some((n, time)) = cycles_to_skip::<S::Time>(entered, length, gap, left, room) {
+        let skipped = S::Time::multiplied(length, n);
+        if let (Some(next), Some(work)) = (
+            S::Time::earlier(hi, skipped),
+            S::Time::earlier(last_work, skipped),
+        ) {
+            let done = S::Time::multiplied(time, n);
+            let rest = S::Time::minus(left, done);
+            proof! {
+                let cycle = size::<S::Time>(length);
+                assert(n * cycle > 0) by (nonlinear_arith)
+                    requires
+                        n > 0,
+                        cycle > 0,
+                ;
+                assert forall|
+                    source: &S,
+                    t: S::Time,
+                    d: <S::Time as Instant>::Length,
+                    limit: <S::Time as Instant>::Length,
+                | #[trigger] on_way_back(source, t, d, limit, at(hi), at(last_work), left)
+                    && cycling_back(source, t, d, limit, length, Some(entered))
+                    implies on_way_back(source, t, d, limit, at(next), at(work), rest) by {
+                    lemma_skip_back(
+                        source,
+                        t,
+                        d,
+                        limit,
+                        length,
+                        entered,
+                        hi,
+                        last_work,
+                        left,
+                        size::<S::Time>(time),
+                        n as int,
+                        next,
+                        work,
+                        rest,
+                    );
+                }
+            }
+            return Some((next, work, rest));
+        }
+    }
+    None
 }
 
 /// The earliest instant with working time `d` after `t`, for `d` of zero or
@@ -720,6 +855,204 @@ pub fn forward<S: Chunks>(
     proof! {
         assert(at(lo) == at(last));
         lemma_run_out(source, t, d, limit, last, last_work, left);
+    }
+    Err(Stop::OutOfRange)
+}
+
+/// The latest instant with working time `d` before `t`, for `d` of zero or
+/// more. The search gives up at a stretch longer than `limit` without working
+/// time. `first` is the first supported instant.
+///
+/// Whatever set of instants the source supplies, `is_backward` states the
+/// result.
+#[cfg_attr(verus_only, verus_spec(out =>
+    requires
+        measured::<S::Time>(),
+        chunked(source),
+        bounded(source, limit),
+        at(first) <= at(t),
+        size::<S::Time>(d) >= 0,
+    ensures
+        size::<S::Time>(d) == 0 ==> out == Ok::<S::Time, Stop>(t),
+        size::<S::Time>(d) > 0 ==> is_backward(source, t, d, limit, first, out),
+))]
+#[allow(clippy::too_many_lines)]
+pub fn backward<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    first: S::Time,
+) -> Result<S::Time, Stop> {
+    proof! {
+        lemma_ordered::<S::Time>();
+    }
+    if d <= S::Time::zero() {
+        return Ok(t);
+    }
+    let length = S::cycle();
+    let mut left = d;
+    let mut last_work = t;
+    let mut previous: Option<<S::Time as Instant>::Length> = None;
+    let mut cycle: Option<Cycle<S::Time, <S::Time as Instant>::Length>> = None;
+    let mut hi = t;
+    proof! {
+        lemma_begin_back(source, t, d, limit);
+    }
+    #[cfg_attr(verus_only, verus_spec(
+        invariant
+            ordered::<S::Time>(),
+            comparable::<S::Time>(),
+            measured::<S::Time>(),
+            chunked(source),
+            bounded(source, limit),
+            call_ensures(S::cycle, (), length),
+            size::<S::Time>(length) > 0,
+            size::<S::Time>(d) > 0,
+            size::<S::Time>(left) > 0,
+            at(first) <= at(hi) <= at(t),
+            on_way_back(source, t, d, limit, at(hi), at(last_work), left),
+            followed(source, t, hi, last_work, previous),
+            cycling_back(source, t, d, limit, length, cycle),
+        decreases rank(hi) - rank(first),
+    ))]
+    while hi > first {
+        proof! {
+            lemma_rank_back(hi, first, first);
+        }
+        let cyclic = source.cyclic_before(hi);
+        let gap = S::Time::length_since(last_work, hi);
+        match cycle {
+            Some(entered) if S::Time::length_since(entered.at, hi) == length => {
+                cycle = None;
+                if let Some((next, work, rest)) =
+                    skip_back::<S>(entered, length, hi, last_work, left, first)
+                {
+                    proof! {
+                        assert(on_way_back(source, t, d, limit, at(next), at(work), rest));
+                        lemma_rank_back(hi, next, first);
+                    }
+                    hi = next;
+                    last_work = work;
+                    left = rest;
+                    previous = None;
+                    continue;
+                }
+            }
+            None if left < d && cyclic > length => {
+                proof! {
+                    assert(at(hi) + size::<S::Time>(gap) == at(last_work));
+                }
+                cycle = Some(Cycle {
+                    at: hi,
+                    left,
+                    gap,
+                    cyclic,
+                });
+            }
+            _ => {}
+        }
+        let lo = source.chunk_start(hi, first);
+        let week = source.is_week(lo, hi);
+        proof! {
+            lemma_rank_back(hi, lo, first);
+        }
+        if let Some(time) = previous {
+            if left > time && week && source.repeats(hi) {
+                if let Some(work) = S::Time::earlier(last_work, S::Time::length_since(hi, lo)) {
+                    let rest = S::Time::minus(left, time);
+                    proof! {
+                        lemma_reuse_back(
+                            source, t, d, limit, lo, hi, last_work, left, time, work, rest,
+                        );
+                    }
+                    left = rest;
+                    last_work = work;
+                    hi = lo;
+                    continue;
+                }
+            }
+        }
+        let blocks = source.blocks(lo, hi);
+        let mut time = S::Time::zero();
+        let mut i = blocks.len();
+        proof! {
+            assert(is_chunk(source, blocks@, lo, hi));
+            assert(passed_back(source, t, d, limit, hi, blocks@, i as int, last_work, left, time));
+        }
+        #[cfg_attr(verus_only, verus_spec(
+            invariant
+                ordered::<S::Time>(),
+                comparable::<S::Time>(),
+                measured::<S::Time>(),
+                size::<S::Time>(d) > 0,
+                size::<S::Time>(left) > 0,
+                at(first) <= at(lo),
+                is_chunk(source, blocks@, lo, hi),
+                0 <= i <= blocks.len(),
+                passed_back(source, t, d, limit, hi, blocks@, i as int, last_work, left, time),
+            decreases i,
+        ))]
+        while i > 0 {
+            let block = blocks[i - 1];
+            if S::Time::length_since(last_work, block.end) > limit {
+                proof! {
+                    lemma_too_far_back(
+                        source, t, d, limit, first, lo, hi, blocks@, i as int, last_work, left, time,
+                    );
+                }
+                return Err(Stop::NoWorkingTime);
+            }
+            let found = S::Time::length_since(block.end, block.start);
+            if left <= found {
+                if let Some(x) = S::Time::earlier(block.end, left) {
+                    proof! {
+                        lemma_arrive_back(
+                            source, t, d, limit, first, lo, hi, blocks@, i as int, last_work, left,
+                            time, x,
+                        );
+                    }
+                    return Ok(x);
+                }
+                // Never reached, as the block starts no later.
+                proof! {
+                    assert(at(block.start) > at(block.end) - size::<S::Time>(left));
+                }
+                return Err(Stop::OutOfRange);
+            }
+            let rest = S::Time::minus(left, found);
+            let sum = S::Time::plus(time, found);
+            proof! {
+                lemma_pass_back(
+                    source, t, d, limit, lo, hi, blocks@, i as int, last_work, left, time, rest, sum,
+                );
+            }
+            left = rest;
+            time = sum;
+            last_work = block.start;
+            i -= 1;
+        }
+        if S::Time::length_since(last_work, lo) > limit {
+            proof! {
+                lemma_too_far_back(
+                    source, t, d, limit, first, lo, hi, blocks@, i as int, last_work, left, time,
+                );
+            }
+            return Err(Stop::NoWorkingTime);
+        }
+        proof! {
+            lemma_leave_back(source, t, d, limit, lo, hi, blocks@, last_work, left, time);
+        }
+        previous = if week && time > S::Time::zero() {
+            Some(time)
+        } else {
+            None
+        };
+        hi = lo;
+    }
+    proof! {
+        assert(at(hi) == at(first));
+        lemma_run_out_back(source, t, d, limit, first, last_work, left);
     }
     Err(Stop::OutOfRange)
 }

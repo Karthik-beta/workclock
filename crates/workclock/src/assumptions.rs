@@ -308,7 +308,7 @@ fn check_cycles<S: Search>(
         return Ok(());
     };
     let span = if backward {
-        source.cyclic_before(end)
+        Chunks::cyclic_before(source, end)
     } else {
         Chunks::cyclic_after(source, lo)
     };
@@ -381,7 +381,7 @@ proptest! {
     }
 
     #[test]
-    fn chunks_move_forward_inside_the_range(
+    fn chunks_move_on_inside_the_range(
         case in case(),
         at in probe(),
         len in length(),
@@ -393,6 +393,8 @@ proptest! {
             prop_assert!(lo < hi && hi <= end, "[{}, {}) ends at {}", lo, end, hi);
             let week = Chunks::is_week(&case.schedule, lo, hi);
             prop_assert_eq!(week, hi.duration_since(lo) == CHUNK);
+            let start = case.schedule.chunk_start(end, lo);
+            prop_assert!(lo <= start && start < end, "[{}, {}) starts at {}", lo, end, start);
         }
     }
 }

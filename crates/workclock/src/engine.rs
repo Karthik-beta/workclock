@@ -54,6 +54,11 @@ impl Instant for Timestamp {
     fn later(self, length: SignedDuration) -> Option<Self> {
         self.checked_add(length).ok()
     }
+
+    #[inline]
+    fn earlier(self, length: SignedDuration) -> Option<Self> {
+        self.checked_sub(length).ok()
+    }
 }
 
 /// A half-open interval of instants, `[start, end)`.
@@ -272,6 +277,9 @@ mod tests {
             let later = a.as_nanosecond() + part.as_nanos();
             prop_assert_eq!(a.later(part), Timestamp::from_nanosecond(later).ok());
             prop_assert_eq!(a.min(b).later(whole), Some(a.max(b)));
+            let earlier = a.as_nanosecond() - part.as_nanos();
+            prop_assert_eq!(a.earlier(part), Timestamp::from_nanosecond(earlier).ok());
+            prop_assert_eq!(a.max(b).earlier(whole), Some(a.min(b)));
         }
 
         #[test]
