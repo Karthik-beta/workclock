@@ -9,6 +9,8 @@ use jiff::Timestamp;
 /// The instant is `None` if the status does not change within the search
 /// bound or the range of [`Timestamp`].
 ///
+/// Open and closed are the only states, so a `match` needs no wildcard arm.
+///
 /// # Examples
 ///
 /// ```

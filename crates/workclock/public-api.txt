@@ -1,0 +1,141 @@
+# The public API of the workclock crate. After an intended change, run
+# python3 .github/scripts/public_api.py write
+
+dependencies: jiff = '1.1.0'
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)] pub struct Break
+    (private fields)
+    #[must_use] pub fn new(start: Time, end: Time, days: Weekdays) -> Self
+    #[must_use] pub fn time_zone(mut self, name: impl Into<String>) -> Self
+
+#[derive(Clone, Debug)] pub struct CombinedSchedule
+    (private fields)
+    impl From<&CombinedSchedule> for CombinedSchedule
+    impl From<&Schedule> for CombinedSchedule
+    impl From<Schedule> for CombinedSchedule
+    pub fn add(&self, t: impl Into<Timestamp>, d: SignedDuration) -> Result<Timestamp, Error>
+    #[must_use] pub fn between(&self, a: impl Into<Timestamp>, b: impl Into<Timestamp>) -> SignedDuration
+    #[must_use] pub fn intersect(&self, other: impl Into<CombinedSchedule>) -> Self
+    #[must_use] pub fn is_working(&self, t: impl Into<Timestamp>) -> bool
+    #[must_use] pub fn minus(&self, other: impl Into<CombinedSchedule>) -> Self
+    #[must_use] pub fn next_change(&self, t: impl Into<Timestamp>) -> Option<Timestamp>
+    pub fn next_period(&self, t: impl Into<Timestamp>) -> Result<Range<Timestamp>, Error>
+    pub fn periods(&self, a: impl Into<Timestamp>, b: impl Into<Timestamp>) -> Periods<'_>
+    #[must_use] pub fn previous_change(&self, t: impl Into<Timestamp>) -> Option<Timestamp>
+    pub fn previous_period(&self, t: impl Into<Timestamp>) -> Result<Range<Timestamp>, Error>
+    #[must_use] pub fn status(&self, t: impl Into<Timestamp>) -> Status
+    pub fn sub(&self, t: impl Into<Timestamp>, d: SignedDuration) -> Result<Timestamp, Error>
+    #[must_use] pub fn union(&self, other: impl Into<CombinedSchedule>) -> Self
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)] #[non_exhaustive] pub enum Error
+    NoWorkingTime
+    OutOfRange
+    #[non_exhaustive] UnknownZone { name: String }
+    #[non_exhaustive] InvalidHolidayRule { reason: &'static str }
+    impl fmt::Display for Error
+    impl std::error::Error for Error
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)] pub struct HolidayRules
+    (private fields)
+    #[must_use] pub fn expand(&self, years: impl IntoIterator<Item = i16>) -> Holidays
+    #[must_use] pub fn new(holidays: impl IntoIterator<Item = RecurringHoliday>) -> Self
+    #[must_use] pub fn observed(mut self, observed: Observed) -> Self
+    pub fn weekend(mut self, days: Weekdays) -> Result<Self, Error>
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)] pub struct Holidays
+    (private fields)
+    pub fn dates(&self) -> impl Iterator<Item = Date> + '_
+    #[must_use] pub fn new(dates: impl IntoIterator<Item = Date>) -> Self
+    #[must_use] pub fn time_zone(mut self, name: impl Into<String>) -> Self
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)] #[non_exhaustive] pub enum Observed
+    #[default] None
+    Nearest
+    Next
+    Previous
+
+#[derive(Clone, Debug)] pub struct Periods<'a>
+    (private fields)
+    impl Iterator for Periods<'_>
+        type Item = Range<Timestamp>
+    impl std::iter::FusedIterator for Periods<'_>
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)] pub struct RecurringHoliday
+    (private fields)
+    pub fn easter(offset: i16) -> Result<Self, Error>
+    #[must_use] pub fn first_year(mut self, year: i16) -> Self
+    pub fn fixed(month: i8, day: i8) -> Result<Self, Error>
+    pub fn last_weekday(month: i8, weekday: Weekday) -> Result<Self, Error>
+    #[must_use] pub fn last_year(mut self, year: i16) -> Self
+    pub fn nth_weekday(month: i8, n: i8, weekday: Weekday) -> Result<Self, Error>
+    pub fn orthodox_easter(offset: i16) -> Result<Self, Error>
+    pub fn weekday_after(month: i8, day: i8, weekday: Weekday) -> Result<Self, Error>
+    pub fn weekday_before(month: i8, day: i8, weekday: Weekday) -> Result<Self, Error>
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)] #[non_exhaustive] pub enum Roll
+    #[default] Following
+    Preceding
+    ModifiedFollowing
+    ModifiedPreceding
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)] #[non_exhaustive] pub enum Rule
+    WorkDay(WorkDay)
+    Break(Break)
+    Holidays(Holidays)
+    SpecialDay(SpecialDay)
+    impl From<Break> for Rule
+    impl From<Holidays> for Rule
+    impl From<SpecialDay> for Rule
+    impl From<WorkDay> for Rule
+
+#[derive(Clone, Debug)] pub struct Schedule
+    (private fields)
+    pub fn add(&self, t: impl Into<Timestamp>, d: SignedDuration) -> Result<Timestamp, Error>
+    pub fn add_business_days(&self, date: Date, n: i64, roll: Roll) -> Result<Date, Error>
+    #[must_use] pub fn between(&self, a: impl Into<Timestamp>, b: impl Into<Timestamp>) -> SignedDuration
+    #[must_use] pub fn builder() -> ScheduleBuilder
+    pub fn business_date_of(&self, t: impl Into<Timestamp>, cutoff: Option<Time>) -> Result<Date, Error>
+    #[must_use] pub fn business_days(&self, a: Date, b: Date) -> i64
+    #[must_use] pub fn hours_on(&self, date: Date) -> Vec<Range<Timestamp>>
+    #[must_use] pub fn intersect(&self, other: impl Into<CombinedSchedule>) -> CombinedSchedule
+    #[must_use] pub fn is_business_day(&self, date: Date) -> bool
+    #[must_use] pub fn is_working(&self, t: impl Into<Timestamp>) -> bool
+    #[must_use] pub fn minus(&self, other: impl Into<CombinedSchedule>) -> CombinedSchedule
+    #[must_use] pub fn next_change(&self, t: impl Into<Timestamp>) -> Option<Timestamp>
+    pub fn next_period(&self, t: impl Into<Timestamp>) -> Result<Range<Timestamp>, Error>
+    pub fn periods(&self, a: impl Into<Timestamp>, b: impl Into<Timestamp>) -> Periods<'_>
+    #[must_use] pub fn previous_change(&self, t: impl Into<Timestamp>) -> Option<Timestamp>
+    pub fn previous_period(&self, t: impl Into<Timestamp>) -> Result<Range<Timestamp>, Error>
+    #[must_use] pub fn status(&self, t: impl Into<Timestamp>) -> Status
+    pub fn sub(&self, t: impl Into<Timestamp>, d: SignedDuration) -> Result<Timestamp, Error>
+    #[must_use] pub fn union(&self, other: impl Into<CombinedSchedule>) -> CombinedSchedule
+
+#[derive(Clone, Debug, Default)] pub struct ScheduleBuilder
+    (private fields)
+    pub fn build(self) -> Result<Schedule, Error>
+    #[must_use] pub fn rule(mut self, rule: impl Into<Rule>) -> Self
+    #[must_use] pub fn time_zone(mut self, name: impl Into<String>) -> Self
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)] pub struct SpecialDay
+    (private fields)
+    #[must_use] pub fn new(start: Time, end: Time, dates: impl IntoIterator<Item = Date>) -> Self
+    #[must_use] pub fn time_zone(mut self, name: impl Into<String>) -> Self
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)] pub enum Status
+    Open { closes_at: Option<Timestamp> }
+    Closed { opens_at: Option<Timestamp> }
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)] pub struct Weekdays
+    (private fields)
+    impl FromIterator<Weekday> for Weekdays
+    impl fmt::Debug for Weekdays
+    pub const ALL: Self = Self(0b111_1111)
+    pub const EMPTY: Self = Self(0)
+    pub const MON_TO_FRI: Self = Self(0b001_1111)
+    #[must_use] pub fn contains(self, day: Weekday) -> bool
+    #[must_use] pub fn is_empty(self) -> bool
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)] pub struct WorkDay
+    (private fields)
+    #[must_use] pub fn new(start: Time, end: Time, days: Weekdays) -> Self
+    #[must_use] pub fn time_zone(mut self, name: impl Into<String>) -> Self
