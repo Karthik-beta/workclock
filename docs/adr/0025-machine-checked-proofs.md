@@ -73,15 +73,17 @@ connects them to the definition of working time.
 ### How production runs the proved code
 
 - The search logic moves from the `Search` trait to a new file,
-  `crates/workclock/src/kernel.rs`, that works on integers and does not use
-  jiff. `Schedule` and `CombinedSchedule` supply the working time of a chunk.
+  `crates/workclock/src/kernel.rs`, that is generic over the instant type and
+  does not name jiff. `Schedule` and `CombinedSchedule` supply the working time of a chunk.
 - An unpublished crate, `verification/`, includes that same file by path and
   adds Verus's library. It stays outside the workspace, like `fuzz/`, so the
   published crate, its lock file and Rust 1.85 are unaffected.
 - Annotations are `#[cfg_attr(verus_only, …)]` attributes and a macro that
   expands to nothing in a normal build. CI rejects any other use of
   `verus_only` or `kani` in `kernel.rs`, because code that differs between the
-  two builds would make the proof say nothing about production.
+  two builds would make the proof say nothing about production. The one
+  exception is deriving `Debug` and `PartialEq`, which the kernel does not use
+  and Verus would try to verify.
 - `union` loses `dedup_by` and `subtract` loses `peekable`, in favour of plain
   loops, if Verus cannot handle them.
 
@@ -92,7 +94,8 @@ proved for lists of any length.
 The spike also converted every timestamp to a 128-bit integer on each call.
 That cost 3% to 8% more instructions for `between` and 13% to 23% more for
 combined schedules, over the 3% gate. The refactor goes ahead only with a layout
-that converts nothing on each call and stays within the gate.
+that converts nothing on each call and stays within the gate. The generic
+kernel above is that layout: production runs it on `jiff::Timestamp` directly.
 
 ### What is assumed
 
@@ -103,6 +106,7 @@ that converts nothing on each call and stays within the gate.
 | Working time repeats every 400 years outside `irregular` | Trusted, once the first instant is fixed as above. |
 | The search limit is at least two weeks | Proved: it is never below 366 days. Theorem 2 needs it, because a skipped week does not check the gap that leads into it. |
 | The standard library's sort sorts | Trusted, with the specification that ships with Verus. |
+| jiff compares timestamps in one consistent order | Checked with Kani for every timestamp, as far as it finishes, and by a property test against `as_nanosecond()`. |
 | jiff's arithmetic matches integer arithmetic | Checked with Kani for the operations the adapter uses, as far as it finishes. The rest is trusted. |
 
 Every trusted row gets its own property test against the real `Schedule`, with
