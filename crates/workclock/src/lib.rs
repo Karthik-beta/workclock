@@ -85,25 +85,27 @@ pub mod __private {
 
 #[cfg(test)]
 const _: () = {
-    const fn assert_send_sync<T: Send + Sync>() {}
+    use std::panic::{RefUnwindSafe, UnwindSafe};
+
+    const fn assert_auto_traits<T: Send + Sync + Unpin + UnwindSafe + RefUnwindSafe>() {}
     const fn assert_std_error<T: std::error::Error + 'static>() {}
 
-    assert_send_sync::<Break>();
-    assert_send_sync::<CombinedSchedule>();
-    assert_send_sync::<Error>();
-    assert_send_sync::<HolidayRules>();
-    assert_send_sync::<Holidays>();
-    assert_send_sync::<Observed>();
-    assert_send_sync::<Periods<'static>>();
-    assert_send_sync::<RecurringHoliday>();
-    assert_send_sync::<Roll>();
-    assert_send_sync::<Rule>();
-    assert_send_sync::<Schedule>();
-    assert_send_sync::<ScheduleBuilder>();
-    assert_send_sync::<SpecialDay>();
-    assert_send_sync::<Status>();
-    assert_send_sync::<Weekdays>();
-    assert_send_sync::<WorkDay>();
+    assert_auto_traits::<Break>();
+    assert_auto_traits::<CombinedSchedule>();
+    assert_auto_traits::<Error>();
+    assert_auto_traits::<HolidayRules>();
+    assert_auto_traits::<Holidays>();
+    assert_auto_traits::<Observed>();
+    assert_auto_traits::<Periods<'static>>();
+    assert_auto_traits::<RecurringHoliday>();
+    assert_auto_traits::<Roll>();
+    assert_auto_traits::<Rule>();
+    assert_auto_traits::<Schedule>();
+    assert_auto_traits::<ScheduleBuilder>();
+    assert_auto_traits::<SpecialDay>();
+    assert_auto_traits::<Status>();
+    assert_auto_traits::<Weekdays>();
+    assert_auto_traits::<WorkDay>();
 
     assert_std_error::<Error>();
 };

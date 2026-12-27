@@ -31,7 +31,7 @@ const MAX_EASTER_OFFSET: i16 = 100;
 /// let juneteenth = RecurringHoliday::fixed(6, 19)?.first_year(2021);
 /// # Ok::<(), workclock::Error>(())
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RecurringHoliday {
     day: YearDay,
     first_year: i16,
@@ -267,7 +267,7 @@ impl RecurringHoliday {
     }
 
     /// The holiday of `year`, which can fall in the year before or after.
-    fn date_in(self, year: i16) -> Option<Date> {
+    fn date_in(&self, year: i16) -> Option<Date> {
         if year < self.first_year || year > self.last_year {
             return None;
         }
