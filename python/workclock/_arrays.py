@@ -9,20 +9,59 @@ naive, so they are read and returned as UTC.
 
 from __future__ import annotations
 
+import sys
+import warnings
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, TypeGuard
+from typing import TYPE_CHECKING, Any, Literal, TypeGuard
+
+from workclock._errors import OutOfRangeError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Sequence
+
     import numpy as np
     from numpy.typing import NDArray
 
 _FINER_UNITS = ("ns", "ps", "fs", "as")
+_NO_LENGTH = ("Y", "M", "generic")
 
 
 def is_array(value: object) -> TypeGuard[NDArray[Any]]:
     """Return whether ``value`` is a NumPy array."""
     kind = type(value)
     return kind.__module__ == "numpy" and kind.__name__ == "ndarray"
+
+
+def warn_deprecated(message: str) -> None:
+    """Emit a ``DeprecationWarning`` at the line that called workclock."""
+    frame, level = sys._getframe(1), 2
+    while (
+        frame.f_back
+        and frame.f_globals.get("__name__", "").split(".")[0] == "workclock"
+    ):
+        frame, level = frame.f_back, level + 1
+    warnings.warn(message, DeprecationWarning, stacklevel=level)
+
+
+def warn_array_like(values: object) -> None:
+    """Warn if ``values``, which is read as a sequence, is another array type.
+
+    A pandas Series or Index and a Polars Series all have ``__array__``.
+    """
+    if hasattr(values, "__array__") and hasattr(values, "__iter__"):
+        warn_deprecated(
+            f"reading a {type(values).__name__} as a sequence is deprecated and "
+            "will raise TypeError in workclock 1.0; pass list(values)"
+        )
+
+
+def _asarray(values: object) -> NDArray[Any]:
+    """Return ``values`` as an array, which has no place for a mask."""
+    import numpy as np
+
+    if np.ma.is_masked(values):
+        raise ValueError("batch inputs must not contain masked values")
+    return np.asarray(values)
 
 
 def broadcast_shape(a: object, b: object) -> tuple[int, ...]:
@@ -42,34 +81,67 @@ def broadcast_shape(a: object, b: object) -> tuple[int, ...]:
         ) from None
 
 
-def to_micros(values: object, unit: str, shape: tuple[int, ...]) -> list[int]:
+def to_micros(
+    values: object,
+    unit: Literal["datetime64", "timedelta64"],
+    shape: tuple[int, ...],
+    read: Callable[[Iterable[object]], Sequence[object]],
+) -> list[int]:
     """Return ``values`` as integer microseconds, broadcast to ``shape``.
 
-    Raises ``TypeError`` for numbers, which carry no unit, ``ValueError`` for
-    NaT, and for values with digits below a microsecond, which would otherwise
-    be rounded.
+    ``read`` converts Python objects to ``unit`` values. Raises ``TypeError``
+    for numbers and for a ``timedelta64`` of months, years or no unit, none of
+    which has a length, ``ValueError`` for NaT, and for values with digits
+    below a microsecond, which would otherwise be rounded, and
+    ``OutOfRangeError`` for values that overflow.
     """
     import numpy as np
 
-    given = np.asarray(values)
+    dtype = f"{unit}[us]"
+    given = _asarray(values)
     if given.dtype.kind in "biufc":
         raise TypeError(f"expected {unit} values, got {given.dtype} numbers")
-    converted: NDArray[Any] = np.asarray(values, dtype=f"{unit}[us]")
+    if given.dtype.kind not in "mM":
+        # Broadcast first, so that errors name the item of the result.
+        items = given if given.size == 1 else np.broadcast_to(given, shape)
+        given = np.array(read(items.ravel().tolist()), dtype).reshape(items.shape)
+    if given.dtype.kind != np.dtype(unit).kind:
+        raise TypeError(f"expected {unit} values, got {given.dtype}")
+    if given.dtype.kind == "m" and np.datetime_data(given.dtype)[0] in _NO_LENGTH:
+        raise TypeError(
+            f"expected timedelta64 values in weeks or a smaller unit, got {given.dtype}"
+        )
+    try:
+        converted: NDArray[Any] = given.astype(dtype)
+    except OverflowError:
+        raise _first_overflow(np.broadcast_to(given, shape), dtype) from None
     array = np.broadcast_to(converted, shape)
     nat = np.flatnonzero(np.isnat(array))
     if nat.size:
         raise ValueError(f"item {nat[0]}: batch inputs must not contain NaT")
-    finer = (
-        given.dtype.kind in "mM" and np.datetime_data(given.dtype)[0] in _FINER_UNITS
-    )
-    if finer:
-        lossy = np.broadcast_to(converted.astype(given.dtype) != given, shape)
-        if lossy.any():
-            i = int(np.flatnonzero(lossy)[0])
-            value = np.broadcast_to(given, shape).flat[i]
+    lossy = np.broadcast_to(converted.astype(given.dtype) != given, shape)
+    if lossy.any():
+        i = int(np.flatnonzero(lossy)[0])
+        value = np.broadcast_to(given, shape).flat[i]
+        if np.datetime_data(given.dtype)[0] in _FINER_UNITS:
             raise ValueError(f"item {i}: {value!r} has digits below a microsecond")
+        raise _overflow(i, value)  # NumPy before 2.5 wraps around instead.
     result: list[int] = array.astype(np.int64).ravel().tolist()
     return result
+
+
+def _overflow(i: int, value: object) -> OutOfRangeError:
+    return OutOfRangeError(f"item {i}: {value!r} does not fit in 64-bit microseconds")
+
+
+def _first_overflow(array: NDArray[Any], dtype: str) -> OutOfRangeError:
+    """Return the error for the first item of ``array`` that overflows ``dtype``."""
+    for i, value in enumerate(array.flat):
+        try:
+            value.astype(dtype)
+        except OverflowError:
+            return _overflow(i, value)
+    raise AssertionError("no item overflows")
 
 
 def item(values: object, shape: tuple[int, ...], i: int) -> object:
@@ -113,7 +185,7 @@ def to_days(values: object, shape: tuple[int, ...]) -> list[int]:
     """
     import numpy as np
 
-    given = np.asarray(values)
+    given = _asarray(values)
     kind = given.dtype.kind
     if kind == "O":
         for v in given.flat:
@@ -141,7 +213,7 @@ def to_counts(values: object, shape: tuple[int, ...]) -> list[int]:
     """
     import numpy as np
 
-    given = np.asarray(values)
+    given = _asarray(values)
     if given.dtype.kind not in "iu":
         raise TypeError(f"expected integers, got {given.dtype} values")
     array = np.broadcast_to(given.astype(np.int64, casting="safe"), shape)
