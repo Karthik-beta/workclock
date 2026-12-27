@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -277,7 +277,7 @@
+                 lemma_rank(first, end, end);
+             }
+             let one = between(source, lo, first);
+-            let time = S::Time::multiplied(one, cycles);
++            let time = one;
+             let length = S::Time::multiplied(cycle, cycles);
+             if let Some(next) = S::Time::later(lo, length) {
+                 proof! {

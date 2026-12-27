@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -171,7 +171,7 @@
+ ))]
+ pub fn total_length<T: Instant>(blocks: &[Span<T>]) -> T::Length {
+     let mut total = T::zero();
+-    let mut i = 0;
++    let mut i = 1;
+     #[cfg_attr(verus_only, verus_spec(
+         invariant
+             measured::<T>(),

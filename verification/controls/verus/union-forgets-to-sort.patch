@@ -1,0 +1,10 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -131,7 +131,6 @@
+     proof! {
+         lemma_sortable::<T>();
+     }
+-    blocks.sort_unstable_by_key(start_of);
+     proof! {
+         assert forall|j: int, k: int| 0 <= j < k < blocks@.len() implies
+             at((#[trigger] blocks@[j]).start) <= at((#[trigger] blocks@[k]).start) by {
