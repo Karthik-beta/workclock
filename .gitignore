@@ -18,3 +18,6 @@ lcov.info
 /fuzz/coverage
 /dotnet/**/bin/
 /dotnet/**/obj/
+/ruby/native/
+/ruby/LICENSE
+/ruby/*.gem

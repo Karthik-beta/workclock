@@ -1,9 +1,12 @@
 # workclock for Ruby
 
-A Ruby 3.3+ binding of the workclock [C ABI](../spec/contract-v1.md), using
-Fiddle. It is not published to RubyGems. Build the native library from the
-repository root and point `WORKCLOCK_LIBRARY` at it, unless the system loader
-can already find it:
+A Ruby 3.3+ binding of the workclock [C ABI](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md), using
+Fiddle. Not released yet: it is not published to RubyGems.
+
+Each platform gem carries the native library for `x86_64-linux-gnu`,
+`aarch64-linux-gnu` (glibc 2.35 or later), `arm64-darwin` or `x64-mingw-ucrt`
+(needs the Visual C++ runtime). On other platforms, or when you use a checkout,
+build the library from the repository root and point `WORKCLOCK_LIBRARY` at it:
 
 ```sh
 cargo build -p workclock-ffi --locked --release
@@ -21,7 +24,7 @@ due = schedule.add(Time.now, 4 * 3600)
 schedule.close
 ```
 
-Schedules are built from [schedule format v1](../spec/schedule-v1.md)
+Schedules are built from [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md)
 documents, including combined schedules. `Workclock::HolidayRules.expand`
 takes one recurring holiday group. Errors are subclasses of
 `Workclock::Error`, one for each ABI error code. A `Schedule` can be shared
@@ -50,3 +53,19 @@ ruby ruby/test/test.rb \
 python3 tests/fixtures/conformance.py check \
   target/conformance/workclock-conformance.jsonl target/conformance/ruby.jsonl
 ```
+
+## Package
+
+`gem build` takes the native library from the archives that
+`.github/workflows/c-package.yml` builds and never compiles it. From `ruby/`,
+copy the repository's `LICENSE` here and each platform's library to
+`native/<platform>/`, then build one gem per platform:
+
+```sh
+WORKCLOCK_PLATFORM=x86_64-linux-gnu gem build workclock.gemspec
+```
+
+The version in `workclock.gemspec` must match the workspace version in
+`Cargo.toml`, in RubyGems' spelling (`0.5.0-rc.2` is `0.5.0.rc.2`). CI runs the
+same tests against the installed gem on all four platforms, with
+`WORKCLOCK_INSTALLED=1`.
