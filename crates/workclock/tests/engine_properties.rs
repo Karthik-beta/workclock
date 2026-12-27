@@ -14,10 +14,12 @@ mod support {
     pub mod strategies;
 }
 
+use std::collections::BTreeSet;
+
 use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp, ToSpan};
 use proptest::prelude::*;
-use workclock::{Error, Roll, Schedule};
+use workclock::{Error, Roll, Schedule, Status};
 
 use support::engine::{build, error_name};
 use support::oracle::{Oracle, OracleError};
@@ -284,6 +286,89 @@ proptest! {
             prop_assert!(!engine.is_working(pair[0].end));
         }
         prop_assert!(periods.iter().all(|p| a <= p.start && p.start < p.end && p.end <= b));
+    }
+}
+
+/// Compares `status`, `next_change` and `previous_change` at `t` with the
+/// periods around it. The periods reach further than `limit`, the search bound.
+fn assert_changes_follow_from_periods(schedule: &Schedule, limit: SignedDuration, t: Timestamp) {
+    let reach = limit + SignedDuration::from_hours(24);
+    let lo = t.checked_sub(reach).unwrap_or(Timestamp::MIN);
+    let hi = t.checked_add(reach).unwrap_or(Timestamp::MAX);
+    let periods: Vec<_> = schedule.periods(lo, hi).collect();
+    let open = periods.iter().find(|p| p.contains(&t));
+
+    let next = match open {
+        Some(p) => Some(p.end),
+        None => periods.iter().map(|p| p.start).find(|&start| start > t),
+    };
+    let next = next.filter(|&x| x < Timestamp::MAX && x.duration_since(t) <= limit);
+    let status = match open {
+        Some(_) => Status::Open { closes_at: next },
+        None => Status::Closed { opens_at: next },
+    };
+    assert_eq!(schedule.status(t), status, "status({t})");
+    assert_eq!(schedule.next_change(t), next, "next_change({t})");
+
+    let previous = match open {
+        Some(p) => Some(p.start),
+        None => periods.iter().map(|p| p.end).rfind(|&end| end <= t),
+    };
+    let previous = previous
+        .filter(|&x| Timestamp::MIN < x && x < Timestamp::MAX && t.duration_since(x) <= limit);
+    assert_eq!(
+        schedule.previous_change(t),
+        previous,
+        "previous_change({t})"
+    );
+}
+
+#[test]
+fn changes_follow_from_periods_near_the_ends_of_the_range() {
+    let hour = SignedDuration::from_hours(1);
+    let limit = 366 * 24 * hour;
+    for (start, end) in [("09:00", "17:00"), ("22:00", "06:00"), ("00:00", "00:00")] {
+        for days in [
+            r#"["wed"]"#,
+            r#"["mon", "tue", "wed", "thu", "fri", "sat", "sun"]"#,
+        ] {
+            let spec = format!(
+                r#"{{"zone": "UTC", "workdays": [{{"start": "{start}", "end": "{end}",
+                    "days": {days}}}]}}"#
+            );
+            let schedule = build(&serde_json::from_str(&spec).unwrap()).unwrap();
+            for hours in (0..=9 * 24).step_by(5) {
+                let after = Timestamp::MIN + hours * hour;
+                let before = Timestamp::MAX - hours * hour;
+                assert_changes_follow_from_periods(&schedule, limit, after);
+                assert_changes_follow_from_periods(&schedule, limit, before);
+            }
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(property_config(64))]
+
+    /// Also at the edges of the next period, where an answer changes.
+    #[test]
+    fn changes_follow_from_periods(spec in schedule(), t in moment()) {
+        let Some(engine) = engine(&spec) else { return Ok(()) };
+        let holidays: usize = spec.holidays.iter().map(|h| h.all_dates().len()).sum();
+        let special: BTreeSet<Date> =
+            spec.specialdays.iter().flat_map(SpecialDaySpec::all_dates).collect();
+        let dates = i64::try_from(holidays + special.len()).unwrap();
+        let limit = SignedDuration::from_hours(24 * (366 + 7 * dates));
+
+        assert_changes_follow_from_periods(&engine, limit, t);
+        if let Some(period) = found(engine.next_period(t)) {
+            let tick = SignedDuration::from_nanos(1);
+            for edge in [period.start, period.end] {
+                for t in [edge - tick, edge, edge + tick] {
+                    assert_changes_follow_from_periods(&engine, limit, t);
+                }
+            }
+        }
     }
 }
 

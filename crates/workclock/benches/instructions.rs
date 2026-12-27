@@ -19,6 +19,9 @@ use common::{
     ONE_YEAR, OPEN, THIRTY_YEARS,
 };
 
+/// The next change is on Monday, past a period search's first window.
+const SATURDAY: &str = "2026-03-14T12:00:00Z";
+
 // The inputs are leaked so that dropping them is not counted.
 
 fn interval(start: &str, end: &str) -> (&'static Schedule, Timestamp, Timestamp) {
@@ -82,6 +85,7 @@ fn at_instant(t: &str) -> (&'static Schedule, Timestamp) {
 #[library_benchmark(setup = at_instant)]
 #[bench::open(OPEN)]
 #[bench::closed(LUNCH_BREAK)]
+#[bench::weekend(SATURDAY)]
 fn status((schedule, t): (&Schedule, Timestamp)) -> Status {
     black_box(schedule.status(black_box(t)))
 }
@@ -89,6 +93,7 @@ fn status((schedule, t): (&Schedule, Timestamp)) -> Status {
 #[library_benchmark(setup = at_instant)]
 #[bench::open(OPEN)]
 #[bench::closed(LUNCH_BREAK)]
+#[bench::weekend(SATURDAY)]
 fn next_change((schedule, t): (&Schedule, Timestamp)) -> Option<Timestamp> {
     black_box(schedule.next_change(black_box(t)))
 }
@@ -96,6 +101,7 @@ fn next_change((schedule, t): (&Schedule, Timestamp)) -> Option<Timestamp> {
 #[library_benchmark(setup = at_instant)]
 #[bench::open(OPEN)]
 #[bench::closed(LUNCH_BREAK)]
+#[bench::weekend(SATURDAY)]
 fn previous_change((schedule, t): (&Schedule, Timestamp)) -> Option<Timestamp> {
     black_box(schedule.previous_change(black_box(t)))
 }

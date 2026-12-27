@@ -27,14 +27,14 @@ before measurement.
 
 | Group | Calls and inputs |
 |---|---|
-| `changes` | `status`, `next_change` and `previous_change` on the London schedule at 10:15 (open) and 12:30 (lunch break) UTC on Tuesday 2026-03-10. All transitions are within the same workweek. |
+| `changes` | `status`, `next_change` and `previous_change` on the London schedule at 10:15 (open) and 12:30 (lunch break) UTC on Tuesday 2026-03-10. All transitions are within the same day. The instruction counts add Saturday 2026-03-14 12:00 UTC, whose next change is on Monday. |
 | `holiday_expansion` | `HolidayRules::expand` for 2027 alone and for 2027–2056 inclusive. The eight England and Wales rules use next-free-day observance and include fixed dates, Easter offsets and weekday rules. Each measurement includes freeing the expanded dates. |
 | `combinations` | `between` for 2026-03-23 to 2026-03-30 UTC on the intersection, union and London-minus-New York difference. The New York schedule works 09:00–17:00 on weekdays. The interval crosses London's spring clock change. |
 
-The transition cases give typical single-week costs with a reused schedule.
-The engine currently rebuilds working blocks for each query. Verifying the
-cached-week target in [#311](https://github.com/Karthik-beta/workclock/issues/311)
-requires a cached query path.
+The transition cases give typical costs with a reused schedule. Nothing is
+cached between queries: each one builds the working blocks of the day next to
+its instant, and looks further, two days, four days and then a week at a time,
+only when that day does not settle the answer.
 
 ## C ABI overhead
 
@@ -196,5 +196,3 @@ conclusion from small differences on a hosted runner.
 
 [RESULTS.md](RESULTS.md#050-release-candidate) has the candidate's results,
 including the drop-in and C ABI overhead.
-[#311](https://github.com/Karthik-beta/workclock/issues/311) still needs cache-hit
-timings for `status` and `next_change` once a cached-week path exists.

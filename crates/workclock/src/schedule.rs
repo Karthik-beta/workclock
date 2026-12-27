@@ -1513,6 +1513,26 @@ mod tests {
     }
 
     #[test]
+    fn a_period_exactly_as_long_as_the_search_bound_has_changes_at_both_ends() {
+        // One holiday makes the bound 373 days.
+        let all_day = WorkDay::new(Time::midnight(), Time::midnight(), Weekdays::ALL);
+        let schedule = Schedule::builder()
+            .rule(all_day)
+            .rule(Holidays::new([date(2026, 1, 5)]))
+            .build()
+            .unwrap();
+        let (bound, tick) = (h(373 * 24), SignedDuration::from_nanos(1));
+        let closes = at("2026-01-05T00:00:00Z");
+        let opens = at("2026-01-06T00:00:00Z");
+
+        let open = |closes_at| Status::Open { closes_at };
+        assert_eq!(schedule.status(closes - bound), open(Some(closes)));
+        assert_eq!(schedule.status(closes - bound - tick), open(None));
+        assert_eq!(schedule.previous_change(opens + bound), Some(opens));
+        assert_eq!(schedule.previous_change(opens + bound + tick), None);
+    }
+
+    #[test]
     fn periods_report_the_search_bound_and_range_ends() {
         let all_day = WorkDay::new(Time::midnight(), Time::midnight(), Weekdays::ALL);
         let always = Schedule::builder().rule(all_day).build().unwrap();
@@ -2234,6 +2254,7 @@ mod tests {
         assert_eq!(schedule.search_limit, h(380 * 24));
         assert_eq!(second.start - first.end, schedule.search_limit);
         assert_eq!(schedule.next_period(first.end), Ok(second.clone()));
+        assert_eq!(schedule.next_change(first.end), Some(second.start));
         assert_eq!(schedule.previous_period(second.start), Ok(first.clone()));
         assert_eq!(
             schedule.add(first.end - h(5 * 24), h(2)),
