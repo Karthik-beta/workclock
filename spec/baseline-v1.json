@@ -1,0 +1,1304 @@
+{
+ "abi_version": "1",
+ "answers": {
+  "A1": "5101fe411e299a44230cdefe0eb63885f9dc48a6e7aaaf0d456da78e1435fab7",
+  "A10": "56adb245dad99d8a07349886f8ec154650960040d444b5c4cc85f0db52836282",
+  "A11": "104f15a0b71c925d3db52c95bf387404644acb1e3c78b0d3e37307018f17125b",
+  "A2": "18823228d2b72f4e772657ac32630a0213c98f0de51563c4b4d0d1b2e3c5a330",
+  "A3": "3d7120e590a316916288e118c988f6f8b4b97644635e2709a2d62004cee8f0b8",
+  "A4": "2676fb62d81d5b5ef112ee95537ab6590d2ef41e93829c78dc88a6240ec0e058",
+  "A5": "85afbcf6729b7ac6c3b8512ea8c2a62adc932b511a46de52206bf4ff9c2119d3",
+  "A6": "6654989f185a1ff89a7e943ad6c4098c0e83607f39ab72cbcd1f1c2868e8a5f9",
+  "A7": "a7b2e1f1d9ea1f37a34b41af33a123bb5447bd95be2e51d423b2b02963c18cc9",
+  "A8": "9747344b9bd799314ddbd02ff7c93529ef76dff77f5364002e9c1a834f25c4ef",
+  "A9": "5aba6bb6f6d76d158564f3574e5f387c5a81364266d462c47cfba062cf727a8a",
+  "AD1": "a988edca9317eff6c21746dd50610d77634dba2d3da6165ee45fba6bcaa9c7b9",
+  "AD2": "9e755fcc88d7c59a2a903577adc0f62c503e410ac1ba229da8d94cf86f562cc6",
+  "AD3": "254b117ca94ec3d1126236796b187e7d166b1ae577781310500d6a459c002db5",
+  "AD4": "2f8ac8d6a05ee11c0a12ab7f2d88ad7cff05a643364431242fc3cbd8a4233f5e",
+  "AD5": "3bfa1b78734d5ba49aca3d20ab0a9c4d986ad7795a30d987a2afb1ce5bea356a",
+  "AD6": "1f82394d99593b409389ce367250e2ea3aab5a2ebcf1c20f61a1b10a1364d5b8",
+  "AD7": "f8a30bb9865973cc32bc1bc77a023b2881dbc873da975605cf8fdeba54a6efbb",
+  "AD8": "fa2b845741e3bf39cce7555684317e108bf77b3544feffdc8388f936b56c4d4a",
+  "AD9": "5fb69ef485bfb76c3ffe822b0fb65d94bb0acd8860aa27f60e5ada6a85571e9f",
+  "B1": "9704ca42d95b48352b5f6588fc6f910a26c1bfde1da165bdd5c596d9b32a6d3b",
+  "B2": "a5156621ca18a552bc03db61f6b8a43745af9bb11ed7ecf2b224e12e6643349c",
+  "B3": "6788da4b0af16f3de23b63f4b71366e8c293416d0acdbb43c4f77230ea71fb5c",
+  "B4": "34343514fcd02a4e71a64eedb31684261de3a706cb277d8061417723d7df8ad2",
+  "B5": "0b3d9d5578159bb48bcda61001188e16bc314e9938aebc343da97f8e89e100a4",
+  "BD1": "27b578f9b9faa92e64039e80a4bb899e82546af6c423a26822ec56639ccd7d48",
+  "BD10": "3214fc0dca539427afa1f57b57b0abaacd22dc0a64d446786d6344b192f88468",
+  "BD11": "51a7b26efc8569fb2ad1d18cfec9aa9a34c95686482089f16af5d94dbb6147f9",
+  "BD2": "f523ef72d2aa0a7c9378ef0ddd108d21c87aa7589a677c13a20122a881d2f2c3",
+  "BD3": "538a1a888bcf4177f770125f32506957ad0a2422c96bf1acafd51c1da5147c94",
+  "BD4": "5524e0ac5981302115937872672abb4e4178d881625d73dc82c641053a62696c",
+  "BD5": "b8f675c0d4163db900d6e99ac4dca9ee19cbbb53b3d073969ce571f3c9d61e96",
+  "BD6": "19096b7e741d25ca08d02b06ba391d8a72549db3c2e35f909c49af17315b2947",
+  "BD7": "ed60e8736d0b4bd18be31f576930c77a8799ea1b9fdf47b8aad9bc272a3bfb07",
+  "BD8": "6e5467bd25c3e91d9cbb70e558615920480f920608ca7b90a857efada838dd56",
+  "BD9": "30479f95f0cef8f83bf688981c57e348eef0ab5baf5cd1569184c3b889d65b1d",
+  "BN1": "82a8d5031ff1cf3e92bd29af057b288830b2ffa55a68c8fd93762232f1b076a4",
+  "BN2": "cf1cf8e5a667ab95ec4a487b715bb39b3a873de90241134cd58561153f66a929",
+  "BN3": "960b255130caa7ec3d3979263af666aa3ff7a7ff4d5b708df80b88c49f76e268",
+  "BN4": "08b2fe209e6cd22d61685c9bf1d39dd07f31a0245bd90ef04ce2c619feca33dc",
+  "BN5": "4e8aeb7087da5efaf74b546090f84478eb866b4c4ab149da22352a5d42a0c12e",
+  "BN6": "914d619bfcb4d59296d05f3e0d57e30d9fcd7d4ae3919578ff4057c06f831523",
+  "BN7": "913af528ca0efc4dbe5d1c15f75c9351ca2855642a27b38e75e6668e26a028bc",
+  "BN8": "3331e3044d99540d8f51c5351a918be90fdbbd8c9cba9339577dd94a81d8c093",
+  "BO1": "8d6e38dddc365ff09dabc872286c43d55aa3292ec7df2dc7cdd0e7cab04a6a98",
+  "BO10": "9015bac62c245412ab9897b3111ad909addf3d9cc5fc56feebc7433b2ddc3444",
+  "BO2": "a147e1404ada9e8afbffebc3323ee0d86052cd98943514575d21d9d0c75a398f",
+  "BO3": "f3bfee44b0d24fd75d13d024842f6a7c42ea5bab5e99535c0a34902a0dae5939",
+  "BO4": "ffb7498f94e34592a6548b7fe71b43991cef0097e8ee789c66d8cc0c300431e3",
+  "BO5": "3a3f4c8f45d5e8fbc3c6bc3d1bc197f59045f7b0ef2d34a292ad6de399d7901b",
+  "BO6": "4f98778586e870fc270638290d55e93796f5bc3da03e2fa9d00045f96674361a",
+  "BO7": "e44dc723c0363ccee7cfd7ebeb5d35e42b52da0a4f95fe3118e945afa06f19d7",
+  "BO8": "b938ca6c1e5d8dfda10f7a9fce16c4e856b36dea9aee91bbdd0737513f63df6a",
+  "BO9": "2920bbcefa2d66a8ff622109ac61ccdbc87bd37cd112f74b42ec0bb257bed5f0",
+  "D1": "69bbbf3d5c29dc69d90aa727652cb802163dd1c46dbb67fbbb0b587ff3d8dc3c",
+  "D10": "bf0e1625ea490f217b19c8202849c98bb1f338a995b2b4eeeedd484a263447ea",
+  "D11": "5833c14c47267bcfeb7a6b2a2b088b1422deb399ad42e9b5dccad78268dbf260",
+  "D12": "67513c7100ad2617ff0b3698a816119390267aaf6f75bf5325d8fd442379e73e",
+  "D13": "c12f654911b7d41f6d9983f50380f5bf111d253e61bd22fc0ea5e9547d55a23b",
+  "D2": "b5a7d2bebe1b73140260c8a3351785f2f30ff169e23aef6908e3b912733b3921",
+  "D3": "cffa6036152eb0a424330c4c431f1993985e83310e6bd81de2f6ea7f12a686d4",
+  "D4": "3ce359dce7fe4382fe45788acc443c169895c1c4c6659322a8cebb24e3dcc894",
+  "D5": "5cf5ef254a0ccf85d5807394b9f7fb5ec1caf453e380dce2c6619906f0090b29",
+  "D6": "1c8beafeefac8fecca9c2f2cf9dcb0730e173d7544462f2db42df2b870b90cef",
+  "D7": "104c4759790ed84f17c4dbdbe9b88a4ddcead05ac719d0cbb9cc7193ca01eb9b",
+  "D8": "beb5c59f74bd6ae1ec9f3b1c917a48ff6ad3fa3dca9b9db1b398eb87e97d5009",
+  "D9": "9f5a210592c41d9ef173d497180eb6118fd96c2b96a52be0f8b5e506c5e59d56",
+  "E1": "4612d67c723637c734c39cbdc127c8d233c6f8f60f36f16783bd04a3279f1698",
+  "E10": "76c4d99ed7bdd8f92721568f2bb5fbedfc05e189ae0dd231863715107fa6540f",
+  "E11": "210d533dc03b3cca14e3bc4c4507f63c86bd280ad3fe36912dd42959430066ed",
+  "E2": "75a5b83b084b89457bc987ca2cc7c84479a000004f33d94526360e727c324e30",
+  "E3": "44db82d5107968686456547cc367c72e9fc0999c03aecb1e77fb71afde0012d2",
+  "E4": "23dba546a3e96a1e26f5c573e5ff56306d7da7b0b57c35a905bf9afc88f2ee19",
+  "E5": "1816fd900150367d25d08c6e1a731893cd834a7c23af89c008b7dcab13093e9d",
+  "E6": "4bd85142730497d4870e55e19b8aa7b9a334b5758c3cd7bda60324c3291095a8",
+  "E7": "2100b0e242980982ed8f7e3544197df576599a30b6dda3378201a5ad26c258cf",
+  "E8": "c0dcff304e76996497b32c84ef5b1ba999d895b1b7f783ac4f9dbf6fa34502f2",
+  "E9": "89a4593e9702b1b750ca4cfa18b0529b0e52347b514d5570318df566943e31c2",
+  "H1": "188b5c05dba80f9a32c6782b20781b3bcfb28ba020d74638eebf5e94677801ad",
+  "H2": "d1020822437be0003b3ca2e5edc0c171705552d423dbb0e08b23819b55fa6a62",
+  "H3": "c69180cba5e136b02e002c8de7fe9d3a397b77dc45265f8c9a08391b05ebd8ea",
+  "H4": "6dd93bd4e2e842b6f305dee004a7d7e3394fcf2b2ee121655864d1d506e4b63a",
+  "HN1": "a3a14aca302571a8774831e4317d84663be3fa675e4e4e0176422f21467c63d5",
+  "HN2": "204ed3361c5927339bd6060d76b1530347f59cd5e7bf7513ab33249552cdfe16",
+  "HN3": "7391e3bd555e46fb9e049541a0ee53b629f9351c117cb53a054fa8a2331ca90e",
+  "HN4": "af48bb2673da6fb6bd95aa558b7af797d4879431985c0577bf30dff6922e7ac9",
+  "HN5": "603f6f4397f63e6b1736ff967d7ee5cd57057da958625afd837e8687c9038077",
+  "HN6": "8aa9be06b95c5929b428624d30a42099c77221e5fcf9a86cead800701ccedbef",
+  "HN7": "77a0ce74570d3a3548cca8609d752de075085e57a1328ba3b2daff912fafaa1a",
+  "HO1": "08f90bc9632340e2c20c666a5b475f63a78b90c042912a7322016fc95735301a",
+  "HO2": "7bfacf1b67c61a8275d973982321bb6ad53c3136bc01bc77a80cec3b7bc6f18c",
+  "HO3": "8c0bfee27a15a4660f1bc10a2694058916941b9a372bad1ddee7be46a122f4aa",
+  "K1": "1cf122d3bdaeedf3fda57ae837a3b2e5f899d91535ecbd190049a05a7b21ae93",
+  "K2": "f01af15cc036798e8131e31e8637107d5e55fc6675c87428eea5113f407d01dc",
+  "K3": "48a5115148fee3f136a0627113bdf0744bd2955805c5c965e6b27056cef78de3",
+  "K4": "b5c25711c1c338e265ad9be24c3080d9ada3ca307ab5362d44c6d95dfbbf455c",
+  "K5": "8abd40e7f4d959cf9ede23033d52fbce4b1c8ba6f332f7b4a0df9eb6781ece81",
+  "K6": "906f218ff757aaff63d40d2d8c41c3e81a7595ed0ca771fd40aeae01303d1843",
+  "O1": "7282ab8fbb6a8c09271737ee6d8a340c42c67b3a7c943ad8a0b687d21d9ce8a1",
+  "O2": "645b0d1ef0594987d73f8f8c2084edc16a8da2ca89cc75ed43889f5d532485fe",
+  "O3": "ac3a0f03cfeb6ab60d2ab7f4cf99cb392d375199dab922af2955cace006311bb",
+  "O4": "3997c65596fc3984e91abeee1ce29519b32ae876da371079f4cbd341494070f8",
+  "O5": "b275d870624e0e51adbc2a94f844a978e4d19e7c213c8d64261a815fda233f7c",
+  "O6": "5f587fa4db46bf1efe98875285352d517d6a96e756aca8dbb727934c76843e33",
+  "O7": "fe7b5c9169585510ac216f675dcda2948d738b4347bcfa0511f28f1906490438",
+  "O8": "4b6a2c00b54f1e362df3ffeac058933aae5d333d9c4b7b3c62b6f3f6fcef24e6",
+  "O9": "5207d25b7126f912aad51501cfaffdab4ffd83fa4bff4b5789a8777d62fc753b",
+  "P1": "674213e8cee77f2362025c04169f67d844a9e95f7d64e3ebe5dec3841548f734",
+  "P10": "7f89073c00593b4249f22a07da91129e2397d43e967ec2211fcf4735573bd95d",
+  "P11": "2bf28a75cd9ec7f3508b62809f18534ba78a392c764f0445d37794fc74ebd722",
+  "P12": "5732e144a12ecec6e5f006c4503bd51a421b8cc99558f3e441e37a5c9484f319",
+  "P13": "422c77c34fa0499648a6297cae90c27e120b8c5c5dde58e5bf11c19703158451",
+  "P14": "5157ed4ba1528d92df5812ff444a804b007660aa3691296482000230e25b94fb",
+  "P15": "421eb729dce21408e7e73ca266d711bc7e1ac41a35ee7c6bd847d7082bbbd805",
+  "P16": "f3a8f30b9d8de54f39b7528fc9eba91eb1984398d54a8fbb2262dcc744e996e2",
+  "P17": "ed33003e2881b968a7cd3805da881aee8661bcc90abd4dc5bc4341ec49a0b20b",
+  "P18": "e667bdb5a2883beee3e47231a292d6e8561cdde6985f60cecbe4838eebddda7d",
+  "P19": "d7c506b4b1f4f6920bcf1b5c31fa348d6ab942bbb0c87c02f9ad06603e1b08d6",
+  "P2": "b0a2b5bafbb6df6d110c5e9087d8bc585987bca800c1d579f8348f3a90b7284e",
+  "P20": "6f9e43b67898d96c9d2916b59ea4f5cf0b82eb9427c3427bf9dd67206b9724ca",
+  "P21": "07d8730a2029668c7dc2d98d6a375f0e6659706dbb440a91f156d061a8c5358c",
+  "P22": "4d6a3a2784348b2b431191dbd84f8203d12d0a5baacb9e59ede7cf238dffe345",
+  "P23": "cae9a184eda0444ec250a7edd44bfa5d17194d7c15fb78ad1584ec477fa3a449",
+  "P24": "9512e08bd0ee5cc79091e94e71c135f6c00ebbfabed24f81f32db5f2ba394e64",
+  "P3": "0a532eaad126ce13a6ace89b2e2425945adc4dc74e241824c09745e7a7eb4e09",
+  "P4": "931241b60ab8fde511cfef3f43fccaa72eb0fd795ec6bab5423730d7ab74e753",
+  "P5": "8ee04a4fc9479adb28d3aabbac958917414fc17ccb34c2407db8289f1e9e4f03",
+  "P6": "7d9598d1255eac86fa962b4def184e7adab510eac20abbca4023c13e512c1ce6",
+  "P7": "cad2b2dc54ac36071cca76de20765a842db34d7d75f6570f307e4f916c8871ce",
+  "P8": "76f34729293b01833c6f3f3d025625c57a926454b754b5c8a9ab7afb51a3421d",
+  "P9": "12ec3fc7e3e9049a17314014e9733566a9d9bd5d0dd7a6b1e29a61d565aa7aee",
+  "R1": "66c8fddc7137008eae1ff176c9cb87b32fcb9be5c5129bb87fa37e83537c8790",
+  "R10": "dce5a3881ce567515a91e5518a4c672e9af74ecf1e681d8b9a396cf22991c96f",
+  "R2": "da62259fed088267878316e0793e6c9bf11d909c1fd82733d951c69d2a15a244",
+  "R3": "01fbdb8beedcc13a10a6ff4fa3e4354d5b2dad530358f7dde70aeb86c3b2e34b",
+  "R4": "659488f575915fc8a16d7df6c1cf08c312e0f9417e721bb2fcf5f22c7857c933",
+  "R5": "6e1353254a436f3b6ca7e9492a10704ad2f6e15ba7ad215c0f179a1c51df52e1",
+  "R6": "6422f0cb6f71e6db9904dbb477ec000a0f7d68ca9a37b30e7f84532b8b887711",
+  "R7": "998aa268a3181aa59b3f37735f28610793ae04f2624744066629490da33ca569",
+  "R8": "7ce768f5fade62595e673068d73a9ab44876261046129a88d165a13ee85170ab",
+  "R9": "17682e0b597173fcff4b6159db68f9bf3fcbe876964379d96770586395eabf06",
+  "RH1": "f6729a2ceb88e868753b09a764c684cf081a7958fea1d8d15a157909ddb5cc36",
+  "RH10": "662ba2e5d54dfab19588dae7660fd02e7f66b5a6cae302dedf2af774b484da72",
+  "RH11": "1a9821f986fba1574104980c11899ae9f46faeb32b0ca5512d207c34321df156",
+  "RH12": "0752f8f5e0bb99ed4662cc80155a2aa2e4914fbb28c5da0b0340fbd185928682",
+  "RH13": "d2a8a91d9fd850dd5795c540fd07d91bf191e6cfebb28ef684bfdfc4e0df4a41",
+  "RH14": "454653dd4369f929c9c7a9f68ec1f9639bb9ecae001075f94c80adafe706f634",
+  "RH15": "8e05d29b9ca12bd4c89e976e5306b50b089ce1a325e526737f51335f2060d4be",
+  "RH16": "4d79cb9e87111d4509b685b3ed92eda03425c216c200c081eba5567a6dad0d7b",
+  "RH17": "4d2aebbc39f8afa1685e52be3a88a031e5ca3fb25caca673f2e002c4fcce9b95",
+  "RH18": "449abe73b382b9999b81abc265315a7de19d9059e084055f242ba33595152a5a",
+  "RH19": "21294857c228526f105772b81b01f14ff4a5e5efbd099a8acd44a2b9d0a14e03",
+  "RH2": "555a59a6127265ef3f048d32dfa4ace7979e00ea2f63dd8340672031ed94d9b5",
+  "RH20": "8e6c74ace0737e5a4427ede44dc9c8b242a3f64ff208bfe3aace4e455c636fb9",
+  "RH21": "0e39a2c876ddf1b5fbcb4f46e4f6761b10dc29ef31f2c9d71d7018aedcfade00",
+  "RH22": "c03891f32e16a8db9f838094c7f428a832b1c1b3a26eb8e54c6b04ced92407e2",
+  "RH23": "a3275d176b23f6be7d534c1340949b088bfea8a827f444c36d0d8e3114a3a6b0",
+  "RH24": "c0c3ebbd07b8fcf86009441941561ab0b9c4c3c64f6bc8f7aa38b85b5e86cdca",
+  "RH25": "780ea9c69ebaf4b1589dd91eef22a52c23606bf6897c76247f9767d48be8c747",
+  "RH26": "4833bf8b1e50cb0750cf12913e2769f639440270a7c77a3e85a7d5cc158543ea",
+  "RH27": "723c595d2d43bb95b4645c53360a73c09eff412b1faec77264a259218334f44d",
+  "RH28": "1700505e4286f43e822a5370eccfa5adb115535b885412b533a221719d7369f9",
+  "RH29": "bd345719652545039368b6abce978fe2995b32a6de436722f0923d5ae0002b31",
+  "RH3": "8c57108bc662b5e20714b6d07ea634665a9442c9a7fd5ef579befd38b8e474d3",
+  "RH4": "9d30db4aed0a9d9632424761bcea6b4768ff2bb12a71ec7f7672298484d3835d",
+  "RH5": "abebfe153fd8afeda48eff6513d78141b26d256fa52a7f472ff440385c426048",
+  "RH6": "79b5ba88534360c48da05e9d873ce0492af544ad6e56fdb9d4a7354a57dc1879",
+  "RH7": "b916a8e2dd1dd0b59a46cd20864e76969874ed4377c441095693ecad9fdb3ce1",
+  "RH8": "c4fdf88dc0192b022c11d643789bc5c6b944c1ec780cb0480e63999131ffa131",
+  "RH9": "fa213716b41c3a34fb1336439e3390498d288ad8bce90dee41c4954720e97185",
+  "RL1": "05220cfd257c673c81bb37f4ff739ad855febbadbd28cef00e320de39c6c6cd0",
+  "RL10": "006a71d3a4132bb3d65e4d8b1cc763713ede3f74f638c02ee962dfe19f75b448",
+  "RL2": "5a453e2c57076480c10f8329c8720e47e6f690e1d9e230e0a391646f8ded0644",
+  "RL3": "c0a4317634d7bff4c2151f63d9166d03e835379919275ceb5eef2a7d44dabfaf",
+  "RL4": "7f0f071bdb760c1922d2a256b18886a6dbb3f318ddfc70cc4b3b8836b1c6f647",
+  "RL5": "b36ce2eeb3160e44f2ac5daacf95b9d51eb519ab067983dff0a5213649e28c9c",
+  "RL6": "b6ad73241dff8888dd8adcaf7948a9b31f2cfba8e9a14e7173eeefae731a758c",
+  "RL7": "84a37b3026b8316ef9fe568393b44d76495e263024eef08a49e2a74a632db068",
+  "RL8": "6c38a20dae3e64508fbcbdc1c75361d6145e00e5449155ce90dfe08444018340",
+  "RL9": "d75f357244fbca79d4cee4e8108ee873b801aad455c05af02ce07771b018fdc5",
+  "S1": "3f55c2ea8fad3c936a417512526d460dc1563c5bd83686dbff5adc05dfae5ccb",
+  "S10": "ad8191aa9126ae7eed91983aac5a4e20654a67e1088abb76181784254e3deedc",
+  "S11": "158f268db4fdb26b3658552f57986ad41d768d89930c3cb4d724497dc2cb1747",
+  "S12": "0e5b78ce4d1e2d4a2bb531cd628b86ac00c947df18cf46e7256871da02785e78",
+  "S13": "9a29f6023af740818601ef79665a1522cbdad616b34fa605c7cded11e7d98ef3",
+  "S14": "c5d23babcb6c38435b7aa0bc41ead18b6c540316323396757ae81ada1a268d86",
+  "S15": "32df4ff414fbe864fc3d83a288797377efc9e3de0b87b42fae1342aa694b99e8",
+  "S16": "6ac3ada0f7f7ab8276ed6ede6ec287ceb6228fb4619a421a90ac2ab18bc5b89e",
+  "S17": "9cd9c9f17300da95f0f3bbfcad0fc54e3d1b716c4ffe260bea432cfc674cf122",
+  "S18": "faed1d60d8efb2b696b191beccaefdbad0ece76ef1ab3cf4f4dc2d7cb239faf7",
+  "S19": "5a46daed7dcfa93c78decc80534b85c13fc95086e8de58ac7a5a1e5d6a0bbd67",
+  "S2": "5abd8ff2b80a3eccc806d665edb9c224b7ba318e65fd2ca222b8997017f20760",
+  "S20": "27a962ec1f73a565488ed3bb0853233a499048c52370711a10afbcb4069664aa",
+  "S21": "fbfdc8f183b3d90fc25bf9e31c07dd620de6c824aa93e75f44141e2afb63aef2",
+  "S3": "07ae119c3d182b0069851a2f1ba98d2e803efe266049506b1d9f0e6221bc99e0",
+  "S4": "55f81db89b8c889239107451e3d2d6760260e1a2b48b47dc601fec5f057ee11c",
+  "S5": "3702bd06575560175b7e029e0242403f28ab20ddc75f7c0d11c550e50ec2b466",
+  "S6": "6a13b0260a8a521fe4fb93999711b067daa907492e8d9e8703f1604fb2c6a9f9",
+  "S7": "59946fee9bbe0a2d61b7390fe90f4f7680987ce876a2b0f187e672df9070c952",
+  "S8": "737789b9a67e453f9c92bfd93293b020cf2ff357661e1d37de0b6861eb3701d5",
+  "S9": "4b5e395139e3a593aaacf00250d2d2ef27d6e55f414cd884c81dba01a55ac11d",
+  "ST1": "e19b289f7db5566a40702e3c53e662a66164c9a542f88aa4f424f83712e22b4c",
+  "ST10": "e1ae1a3a5ef98521bf697bb33c159da14b3263f82034ca0e6a12d3cab240aa63",
+  "ST11": "ea31b5f5231d8dec333623cd2e8152f77f8f39fb2b61fda247b8d12e95216b40",
+  "ST12": "7d5993f99735aea23b72b2d6c8935f023171683e7d79da37433c2c8491e7426f",
+  "ST13": "73a6ce96af97a6b667badd5784db6341a489689e69da1d07525d08a9dd06801e",
+  "ST14": "2b62933f37f1c17f770a98883c84182488c7ad23edd7b871c00d19f8c80825e0",
+  "ST15": "f7102f87ede6e61e32e4f5d98902693871c8f0df5740c51016428d7a58d62369",
+  "ST16": "7633fcfd493ca30cd910c24a3399b6c96375c0853a11d0367a43b2b9f1d37e15",
+  "ST17": "fdd9cd8d7c5d40fa43a5125a4a7c8954d02144115a072b57bfe8858f029f7abb",
+  "ST18": "a487ce6128d291a271ef3c9d55ef493ff0dac5272c7da71a5f500d2de2539871",
+  "ST19": "3f0bb9927c98b6f663d5e4a7baca86146f76ec78bdd0e5136c4680bd9fdc3e52",
+  "ST2": "c213180cd659beb564795c4d6614f3afc99bb3e082b0ed688be13c01506e5165",
+  "ST20": "c7c605b243a5c94b878910b06cbe55d1ecfb00df5dda8fab7be18efd49926eda",
+  "ST21": "9991c58c511b1e23ce7752bb996d00f4a086f3d5271fdcc9bcc8626cc54abb96",
+  "ST22": "80d86b195a6317ef45121a12a6618c8cd69272c01758bcb38aeee972a1e0ee49",
+  "ST23": "de1a3dc5a8e9dd3538530a3a610b30fffeb338dc4af16f39f0f48a3e01db1e0a",
+  "ST24": "b60329ae641a9ab896f4f8e891880516122e372a282735e153367d529666f892",
+  "ST25": "ecb24e26517096ffd23ce60b3ddf4a5f2922c1d0436f853921751c30a0097dfd",
+  "ST26": "49f99009b15c9a4489c61fe205c1ad1564b0b846781c243b1278d186af831db3",
+  "ST27": "465317aa3ef1f832752755aa907f9f5a050c68fa5f68a05d0cf06795144cc076",
+  "ST28": "565dc080b1aa1187ec7c73644c5a0ca9de40d804d1611ff2aec881091c190f9b",
+  "ST29": "9dc96256d827a1f00452b13024674fb0771cb5e7eac60943943a2d15a140d98a",
+  "ST3": "1ac7e148ecab5d6a57b4ee7a7c3ee1e1a283626a0bd9049384f6ce6e55f822a1",
+  "ST30": "29afe62d66f0fc1ee22efc9f56f681700f5df42b763854e31410f55103a81bf5",
+  "ST31": "fbbbb7fe5c0ba2dd3d8f163b337c8da3c84b29ab1b6db3ff43c98dbe949db59e",
+  "ST32": "f5bb723f6c4334fa5e0a51ec21c35e7aebcacfcc0d44e8a9ec8aaf992b22b729",
+  "ST33": "7aa2c7883f3e55f4c0fd947a637db6d2def5626b4dbd787e7727197f434c35a4",
+  "ST4": "01fec08f7d968092eea457b1c07e5d715efa2c15171b68b0585549ff71ef86b5",
+  "ST5": "b38f885c29f905ea9cdf0f4c145270005159d417ab684003b9132ca84d93a100",
+  "ST6": "f7a9894f60714c07eebe6846df79d402db0be08d334e205ee0ef0aeba3e21bc8",
+  "ST7": "527e00e1d54854f0cb5bee33ceee90bd45dc206255563aca27a41aa691177de9",
+  "ST8": "502439c711a77670e188586f9f74c7dd81cb35a7572d0a712c63436d01dc00ac",
+  "ST9": "6e386bb1669f0a528496ba020f31c3309c871af92a64c693288e3d3fb2525f20",
+  "U1": "d2ed1c75f51a57252344e9fd59034e3220ce32dbbed947bca18ccb2b83d5f912",
+  "W1": "cdb1691e938c658b274122f1b13913232d905db8d7ec5205f2e5bc95b5f523f7",
+  "W2": "72e703f30ccae41888912e4327ddb8834f6ab3afd70b922daf34299f57633046",
+  "W3": "aaa89913cda65e4863eb4a3bd2ffc4ae6b281af1cc87547799f9f2c67e4e7485",
+  "W4": "ee1795ac0ed7bc54ba4279133c17f205fcbf2f2b38d556d20dfa6362303ccfd9",
+  "W5": "9f678c5e8ab16b26882f3cc431ca7c5ca08a089aa693f19319182b3043c50a99",
+  "W6": "b252ff3c10cac9d5d981d66687d1b7b1e28fe2db27a9285dc8d8063b80f886ec",
+  "W7": "2b16ec0cb4f6b6563bd47a723b09bc59574b38cdb63d2807f38823e6af0ef87e",
+  "W8": "21cb270dfb1d0a548631ad2302c4da966ddcb8e92b80fef16f4c279c30dc6d60",
+  "X1": "0c76b9fabde0b2f678d8c5827060432f555e93a7e6ba8847e38be9e2df54b702",
+  "X10": "da8e62301f22f5ba2fd4a49a936a2c3161a357d19a36f2703e76b28120ea6a3b",
+  "X11": "5792db44039d09ab7596f5408d13d8d82d989d6a535cc224aa1d5945c0e2814e",
+  "X12": "0a210c92d49731a98ab0d3e1a7f51bd4f38b29074ff42094ce3c09cbe4e71ca5",
+  "X13": "832bc4abe30273458533139b2165089af2afba4f255257d84e9b8fde6027e34f",
+  "X14": "aef2e19dc28bc165dd9ddf0c59d9889ada381f0b8e4c6346fbaa05ef604aefee",
+  "X15": "0009bf9024715833a6f65971765afcdec2d45ea199c54fc3d33c1e9b7c8ca02e",
+  "X16": "dc36642bc6d6f73ef6da15818398e9d3d163239736ab2ee31ca7e0167349d2bc",
+  "X17": "689e8a90d51b2920a74aca990233a2e7cae10533d135a268b5da4807b2ef8dd1",
+  "X18": "a7e4e3bcb5a9261092d79d7a4486a174eba562b9d46d34d9fe6d9221d71a13a5",
+  "X19": "ccd0ddd0bcc7ac44503ae5ad199e96487631641e1a0985dc6766c4e4c747d1ab",
+  "X2": "9b92b52b6eee32b7ab76d66e4813b21f2faed49d07ee8b210505c7338fd025b9",
+  "X20": "c079cc57fc9ed12e6fb9fc841e39284b838799011f501c57adc11f42b8fa6cfb",
+  "X21": "ba92a90c04eab2e27dd529f10588de1de9b67aadbcd97118b61f7d2c59a72089",
+  "X22": "92533a0453f2c3e43496d44841ca891bd3f6a9aec23ff9c8ca2f806407c36be4",
+  "X23": "95fd4a6ad789a1bd4dc3af56e0ee0c1719eb233bcd3353d4556e870ca9bad427",
+  "X24": "81d896d58172394b5bb23162255ed8c81b623cb0c9c91f20b8935196d2513a66",
+  "X3": "505c6304333f06fb98440ed7228471232feefdd7e9f24b0e4cfe93ea63059946",
+  "X4": "0084cb827091d80f8f6c2254d32bee67e4b50bc50e984267f8936d6e3e4fdd51",
+  "X5": "2576d0ea97c49228363832dfb1015d75dcf190087c78dd22ef59982da4059cee",
+  "X6": "6c161da73354755e0ae09deb2c06557bf25c0c1fef5c8164d9376102f8b01b4f",
+  "X7": "5b93418a0642441c9a8c5013ede7e2cf9a890a2f0b96b7c256dedc612d5f846a",
+  "X8": "98a05b8ce36756ac08edec1f6e387615d6dd6ac6197626cd7db14569687aee5e",
+  "X9": "cb46849abda265fb87127c11378f716a869f9610eebd9d0cee80aa4a4e9d758c",
+  "Z1": "510f66a8d3ed68e1f415699e5e76c5e4a0e1c7078cf6784adbdde236dda2eff0",
+  "Z2": "ce62780d3c51ae5c79613585a4a49dffbb5e3dc1ff1c61794a18300bfa0cf863",
+  "Z3": "cc37bf33998d6701eb4a9cc9590bf5687f3fc78cbca155e1b16650c12bb3e078",
+  "Z4": "4b6983e9154ce8a300d6fd3361403817c7bdf917b89b7bad824c7e23d49c831b",
+  "Z5": "a64dcd6f9d40a7edb8ec00fd4a44558c8b4a4ee080ddd3faaec5b4ac160f6ff9",
+  "biz-133": "af3d3852d95937556101eb5c6bf79cc92d1e59167352c3debd3d338055a3f2df",
+  "biz-138": "a224906317d44adb6f319f42fba2a503da43863331904389a603389e08ae4eb5",
+  "biz-160": "ea47633f22fb987e7b2aa2f3c8448075867f4b0b73db37f582c2d111b5e7de68",
+  "biz-37": "d95bceb173a4ca13b7e1f07611edf127464bef1cb6d104249ee0300f51726d8f",
+  "business-duration-6": "f03fbd5c7f78149ab505955514eca11b2c877cc490697de8e435e4f57f5014e5",
+  "business-duration-7": "e2c0d4835588bb39ef64a22b480ce2168f5d061113d085d1c1a9017e0165026b",
+  "business-duration-8": "150ae80e8e7c21bc8a595fd99c05de13d6376388fca436b9970249015cccf8d3",
+  "businesstimedelta-10": "d377fb8a317d6e62eba007d7c55fc6ef126d0da266227d0e2434471248dd3a65",
+  "businesstimedelta-8": "588965218074b64cd8994e9c12300e1de0a763d37830e0cb6b08e378d9d01bbe",
+  "businesstimedelta-9": "748a6129a87d266e128d1ea0a9fb719ee00089b2156ce1a8d141e95a7a785849",
+  "dayjs-business-time-11": "e1641d97eae80d83d4569568c16d54cadb199002db5670834d1772d56c379abe",
+  "luxon-business-days-60": "b8a7011b58999ff41a2da206b5c79bf5bd02b12449e30b0e8ae59a063288b05d",
+  "luxon-business-days-60-before-local-holiday": "10120b079c1147680c11ddfc889fc0df40e982d1a54063c7f2442d2cba2b7624",
+  "moment-business-days-114": "c63fc277e74b22606ce943c0eb1f851866e902b8b4be410e8ebc296d1d70b2e6",
+  "moment-business-days-13": "1f3b60b767dd068accc3575630f9102cc70cdbbf109540bac241e436b43ffebb",
+  "moment-business-days-67": "b3fd36fc102cb58afbec280df9e9500744733a4856c132847c985f025c8ebd4b",
+  "moment-business-days-84": "98b3ccdc7b04ed64b4a3c4eea51656063e9c54305fbf674266e262348909d77c",
+  "moment-business-days-88": "a3bdb26ec26df164088e6ee01eb6079d736424f0c6813de389e1a1a6030b61c2",
+  "moment-business-time-17": "cc388cc7463bf43a92f7191dc5292879f8c89db9e4ba0305ef7577e9165a36cc",
+  "moment-business-time-17-sunday": "545d9fe646238dd58f96b94998eccad95caf9005ed605f0031d7b58cc36ca014",
+  "moment-business-time-24": "8f241682b4599b259acf1e5506e3c5e940cd366e7f794688497ca474b8e14844",
+  "moment-business-time-34": "785e05b8d583a66abda596efc4f0b7888ac1106bfc5da7494a8dbf063d343bcf",
+  "moment-business-time-52": "9a372070edae4298f5436db9909b0d2122b39af3df6b21d5792b00df074c2a74",
+  "moment-business-time-58": "81d9aebd07f42e31a295420430f39541053164af60a70fc3d6ebb778b87368d0",
+  "moment-business-time-59": "947f23c07465e8ad61451c8afb64984a12fe16bc1abf6ba9d0f9f4172eedbae0",
+  "ule-hours-3": "87899ec69ee36f39614c174a61be8363050cedbe5514df5474cb7b498d893c27"
+ },
+ "documented_codes": [
+  "internal_error",
+  "invalid_argument",
+  "invalid_holiday_rule",
+  "invalid_json",
+  "invalid_value",
+  "limit_exceeded",
+  "no_working_time",
+  "out_of_range",
+  "unknown_zone",
+  "unsupported_operation",
+  "unsupported_version"
+ ],
+ "error_codes": [
+  "internal_error",
+  "invalid_argument",
+  "invalid_holiday_rule",
+  "invalid_json",
+  "invalid_value",
+  "limit_exceeded",
+  "no_working_time",
+  "out_of_range",
+  "unknown_zone",
+  "unsupported_operation",
+  "unsupported_version"
+ ],
+ "error_mapping": {
+  "ParseError::Invalid": "invalid_value",
+  "ParseError::Json": "invalid_json",
+  "ParseError::Limit": "limit_exceeded",
+  "ParseError::UnsupportedVersion": "unsupported_version",
+  "_": "internal_error",
+  "workclock::Error::InvalidHolidayRule": "invalid_holiday_rule",
+  "workclock::Error::NoWorkingTime": "no_working_time",
+  "workclock::Error::OutOfRange": "out_of_range",
+  "workclock::Error::UnknownZone": "unknown_zone"
+ },
+ "functions": {
+  "workclock_abi_version": "() -> u32",
+  "workclock_buffer_free": "(*mut c_char) -> ()",
+  "workclock_call": "(*const WorkclockSchedule, *const u8, usize) -> *mut c_char",
+  "workclock_schedule_free": "(*mut WorkclockSchedule) -> ()",
+  "workclock_schedule_new": "(*const u8, usize, *mut *mut WorkclockSchedule) -> *mut c_char"
+ },
+ "inputs": {
+  "At": {
+   "fields": {
+    "t": [
+     "String",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Cutoff": {
+   "fields": {
+    "cutoff": [
+     "Option<String>",
+     false
+    ],
+    "t": [
+     "String",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "DateRoll": {
+   "default": "Following",
+   "rename": "snake_case",
+   "variants": {
+    "Following": {
+     "fields": {},
+     "payload": ""
+    },
+    "ModifiedFollowing": {
+     "fields": {},
+     "payload": ""
+    },
+    "ModifiedPreceding": {
+     "fields": {},
+     "payload": ""
+    },
+    "Preceding": {
+     "fields": {},
+     "payload": ""
+    }
+   }
+  },
+  "Day": {
+   "rename": "lowercase",
+   "variants": {
+    "Fri": {
+     "fields": {},
+     "payload": ""
+    },
+    "Mon": {
+     "fields": {},
+     "payload": ""
+    },
+    "Sat": {
+     "fields": {},
+     "payload": ""
+    },
+    "Sun": {
+     "fields": {},
+     "payload": ""
+    },
+    "Thu": {
+     "fields": {},
+     "payload": ""
+    },
+    "Tue": {
+     "fields": {},
+     "payload": ""
+    },
+    "Wed": {
+     "fields": {},
+     "payload": ""
+    }
+   }
+  },
+  "Document": {
+   "fields": {
+    "schedule": [
+     "Object<Node>",
+     true
+    ],
+    "spec": [
+     "i64",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Easter": {
+   "fields": {
+    "first_year": [
+     "Option<i16>",
+     false
+    ],
+    "last_year": [
+     "Option<i16>",
+     false
+    ],
+    "offset": [
+     "i16",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Fixed": {
+   "fields": {
+    "day": [
+     "i8",
+     true
+    ],
+    "first_year": [
+     "Option<i16>",
+     false
+    ],
+    "last_year": [
+     "Option<i16>",
+     false
+    ],
+    "month": [
+     "i8",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Holiday": {
+   "fields": {
+    "dates": [
+     "Vec<String>",
+     false
+    ],
+    "ranges": [
+     "Vec<[String; 2]>",
+     false
+    ],
+    "zone": [
+     "Option<String>",
+     false
+    ]
+   },
+   "rename": ""
+  },
+  "HolidayGroup": {
+   "fields": {
+    "holidays": [
+     "Vec<Object<Recurring>>",
+     true
+    ],
+    "observed": [
+     "Observation",
+     false
+    ],
+    "weekend": [
+     "Option<Vec<Day>>",
+     false
+    ],
+    "years": [
+     "[i16; 2]",
+     true
+    ],
+    "zone": [
+     "Option<String>",
+     false
+    ]
+   },
+   "rename": ""
+  },
+  "Hours": {
+   "fields": {
+    "days": [
+     "Vec<Day>",
+     true
+    ],
+    "end": [
+     "String",
+     true
+    ],
+    "start": [
+     "String",
+     true
+    ],
+    "zone": [
+     "Option<String>",
+     false
+    ]
+   },
+   "rename": ""
+  },
+  "LastWeekday": {
+   "fields": {
+    "first_year": [
+     "Option<i16>",
+     false
+    ],
+    "last_year": [
+     "Option<i16>",
+     false
+    ],
+    "month": [
+     "i8",
+     true
+    ],
+    "weekday": [
+     "Day",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "MoveDate": {
+   "fields": {
+    "date": [
+     "String",
+     true
+    ],
+    "n": [
+     "i64",
+     true
+    ],
+    "roll": [
+     "DateRoll",
+     false
+    ]
+   },
+   "rename": ""
+  },
+  "Near": {
+   "fields": {
+    "day": [
+     "i8",
+     true
+    ],
+    "first_year": [
+     "Option<i16>",
+     false
+    ],
+    "last_year": [
+     "Option<i16>",
+     false
+    ],
+    "month": [
+     "i8",
+     true
+    ],
+    "weekday": [
+     "Day",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Node": {
+   "rename": "snake_case",
+   "variants": {
+    "Combined": {
+     "fields": {
+      "left": [
+       "Box<Object<Node>>",
+       true
+      ],
+      "op": [
+       "Operator",
+       true
+      ],
+      "right": [
+       "Box<Object<Node>>",
+       true
+      ]
+     },
+     "payload": ""
+    },
+    "Rules": {
+     "fields": {},
+     "payload": "RuleSchedule"
+    }
+   }
+  },
+  "Nth": {
+   "fields": {
+    "first_year": [
+     "Option<i16>",
+     false
+    ],
+    "last_year": [
+     "Option<i16>",
+     false
+    ],
+    "month": [
+     "i8",
+     true
+    ],
+    "n": [
+     "i8",
+     true
+    ],
+    "weekday": [
+     "Day",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Observation": {
+   "default": "None",
+   "rename": "snake_case",
+   "variants": {
+    "Nearest": {
+     "fields": {},
+     "payload": ""
+    },
+    "Next": {
+     "fields": {},
+     "payload": ""
+    },
+    "None": {
+     "fields": {},
+     "payload": ""
+    },
+    "Previous": {
+     "fields": {},
+     "payload": ""
+    }
+   }
+  },
+  "On": {
+   "fields": {
+    "date": [
+     "String",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Operator": {
+   "rename": "snake_case",
+   "variants": {
+    "Intersect": {
+     "fields": {},
+     "payload": ""
+    },
+    "Minus": {
+     "fields": {},
+     "payload": ""
+    },
+    "Union": {
+     "fields": {},
+     "payload": ""
+    }
+   }
+  },
+  "Pair": {
+   "fields": {
+    "a": [
+     "String",
+     true
+    ],
+    "b": [
+     "String",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Recurring": {
+   "rename": "snake_case",
+   "variants": {
+    "Easter": {
+     "fields": {},
+     "payload": "Easter"
+    },
+    "Fixed": {
+     "fields": {},
+     "payload": "Fixed"
+    },
+    "LastWeekday": {
+     "fields": {},
+     "payload": "LastWeekday"
+    },
+    "NthWeekday": {
+     "fields": {},
+     "payload": "Nth"
+    },
+    "OrthodoxEaster": {
+     "fields": {},
+     "payload": "Easter"
+    },
+    "WeekdayAfter": {
+     "fields": {},
+     "payload": "Near"
+    },
+    "WeekdayBefore": {
+     "fields": {},
+     "payload": "Near"
+    }
+   }
+  },
+  "Request": {
+   "rename": "snake_case",
+   "variants": {
+    "Add": {
+     "fields": {},
+     "payload": "Object<Shift>"
+    },
+    "AddBusinessDays": {
+     "fields": {},
+     "payload": "Object<MoveDate>"
+    },
+    "Between": {
+     "fields": {},
+     "payload": "Object<Pair>"
+    },
+    "BusinessDateOf": {
+     "fields": {},
+     "payload": "Object<Cutoff>"
+    },
+    "BusinessDays": {
+     "fields": {},
+     "payload": "Object<Pair>"
+    },
+    "ExpandHolidays": {
+     "fields": {},
+     "payload": "Object<HolidayGroup>"
+    },
+    "HoursOn": {
+     "fields": {},
+     "payload": "Object<On>"
+    },
+    "IsBusinessDay": {
+     "fields": {},
+     "payload": "Object<On>"
+    },
+    "IsWorking": {
+     "fields": {},
+     "payload": "Object<At>"
+    },
+    "NextChange": {
+     "fields": {},
+     "payload": "Object<At>"
+    },
+    "NextPeriod": {
+     "fields": {},
+     "payload": "Object<At>"
+    },
+    "Periods": {
+     "fields": {},
+     "payload": "Object<Pair>"
+    },
+    "PreviousChange": {
+     "fields": {},
+     "payload": "Object<At>"
+    },
+    "PreviousPeriod": {
+     "fields": {},
+     "payload": "Object<At>"
+    },
+    "Status": {
+     "fields": {},
+     "payload": "Object<At>"
+    },
+    "Sub": {
+     "fields": {},
+     "payload": "Object<Shift>"
+    }
+   }
+  },
+  "RuleSchedule": {
+   "fields": {
+    "breaks": [
+     "Vec<Object<Hours>>",
+     false
+    ],
+    "holiday_rules": [
+     "Vec<Object<HolidayGroup>>",
+     false
+    ],
+    "holidays": [
+     "Vec<Object<Holiday>>",
+     false
+    ],
+    "specialdays": [
+     "Vec<Object<Special>>",
+     false
+    ],
+    "workdays": [
+     "Vec<Object<Hours>>",
+     false
+    ],
+    "zone": [
+     "String",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Shift": {
+   "fields": {
+    "seconds": [
+     "i64",
+     true
+    ],
+    "t": [
+     "String",
+     true
+    ]
+   },
+   "rename": ""
+  },
+  "Special": {
+   "fields": {
+    "dates": [
+     "Vec<String>",
+     true
+    ],
+    "end": [
+     "String",
+     true
+    ],
+    "start": [
+     "String",
+     true
+    ],
+    "zone": [
+     "Option<String>",
+     false
+    ]
+   },
+   "rename": ""
+  }
+ },
+ "limits": {
+  "MAX_DATES": 8192,
+  "MAX_DEPTH": 8,
+  "MAX_DOCUMENT_BYTES": 65536,
+  "MAX_NODES": 31,
+  "MAX_PERIODS": 8192,
+  "MAX_REQUEST_BYTES": 65536,
+  "MAX_RULES": 128,
+  "MAX_YEARS": 128
+ },
+ "schema": {
+  "$defs": {
+   "combined": {
+    "additionalProperties": false,
+    "properties": {
+     "left": {
+      "$ref": "#/$defs/schedule"
+     },
+     "op": {
+      "enum": [
+       "intersect",
+       "union",
+       "minus"
+      ]
+     },
+     "right": {
+      "$ref": "#/$defs/schedule"
+     },
+     "type": {
+      "const": "combined"
+     }
+    },
+    "required": [
+     "type",
+     "left",
+     "op",
+     "right"
+    ],
+    "type": "object"
+   },
+   "date": {
+    "pattern": "^(?:[0-9]{4}|-00(?!0000)[0-9]{4})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])(?![\\s\\S])",
+    "type": "string"
+   },
+   "date_range": {
+    "items": {
+     "$ref": "#/$defs/date"
+    },
+    "maxItems": 2,
+    "minItems": 2,
+    "type": "array"
+   },
+   "dates": {
+    "items": {
+     "$ref": "#/$defs/date"
+    },
+    "maxItems": 8192,
+    "type": "array"
+   },
+   "day": {
+    "enum": [
+     "mon",
+     "tue",
+     "wed",
+     "thu",
+     "fri",
+     "sat",
+     "sun"
+    ]
+   },
+   "day_of_month": {
+    "maximum": 31,
+    "minimum": 1,
+    "type": "integer"
+   },
+   "days": {
+    "items": {
+     "$ref": "#/$defs/day"
+    },
+    "maxItems": 7,
+    "type": "array"
+   },
+   "holiday": {
+    "additionalProperties": false,
+    "properties": {
+     "dates": {
+      "$ref": "#/$defs/dates"
+     },
+     "ranges": {
+      "items": {
+       "$ref": "#/$defs/date_range"
+      },
+      "maxItems": 8192,
+      "type": "array"
+     },
+     "zone": {
+      "$ref": "#/$defs/zone_override"
+     }
+    },
+    "type": "object"
+   },
+   "holiday_group": {
+    "additionalProperties": false,
+    "properties": {
+     "holidays": {
+      "items": {
+       "$ref": "#/$defs/recurring"
+      },
+      "maxItems": 128,
+      "type": "array"
+     },
+     "observed": {
+      "default": "none",
+      "enum": [
+       "none",
+       "nearest",
+       "next",
+       "previous"
+      ]
+     },
+     "weekend": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/days"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "years": {
+      "items": {
+       "$ref": "#/$defs/year"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+     },
+     "zone": {
+      "$ref": "#/$defs/zone_override"
+     }
+    },
+    "required": [
+     "holidays",
+     "years"
+    ],
+    "type": "object"
+   },
+   "hours": {
+    "additionalProperties": false,
+    "properties": {
+     "days": {
+      "$ref": "#/$defs/days"
+     },
+     "end": {
+      "$ref": "#/$defs/time"
+     },
+     "start": {
+      "$ref": "#/$defs/time"
+     },
+     "zone": {
+      "$ref": "#/$defs/zone_override"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "days"
+    ],
+    "type": "object"
+   },
+   "month": {
+    "maximum": 12,
+    "minimum": 1,
+    "type": "integer"
+   },
+   "recurring": {
+    "oneOf": [
+     {
+      "properties": {
+       "day": {
+        "$ref": "#/$defs/day_of_month"
+       },
+       "month": {
+        "$ref": "#/$defs/month"
+       },
+       "type": {
+        "const": "fixed"
+       }
+      },
+      "required": [
+       "month",
+       "day"
+      ]
+     },
+     {
+      "properties": {
+       "month": {
+        "$ref": "#/$defs/month"
+       },
+       "n": {
+        "maximum": 5,
+        "minimum": 1,
+        "type": "integer"
+       },
+       "type": {
+        "const": "nth_weekday"
+       },
+       "weekday": {
+        "$ref": "#/$defs/day"
+       }
+      },
+      "required": [
+       "month",
+       "n",
+       "weekday"
+      ]
+     },
+     {
+      "properties": {
+       "month": {
+        "$ref": "#/$defs/month"
+       },
+       "type": {
+        "const": "last_weekday"
+       },
+       "weekday": {
+        "$ref": "#/$defs/day"
+       }
+      },
+      "required": [
+       "month",
+       "weekday"
+      ]
+     },
+     {
+      "properties": {
+       "day": {
+        "$ref": "#/$defs/day_of_month"
+       },
+       "month": {
+        "$ref": "#/$defs/month"
+       },
+       "type": {
+        "enum": [
+         "weekday_before",
+         "weekday_after"
+        ]
+       },
+       "weekday": {
+        "$ref": "#/$defs/day"
+       }
+      },
+      "required": [
+       "month",
+       "day",
+       "weekday"
+      ]
+     },
+     {
+      "properties": {
+       "offset": {
+        "maximum": 100,
+        "minimum": -100,
+        "type": "integer"
+       },
+       "type": {
+        "enum": [
+         "easter",
+         "orthodox_easter"
+        ]
+       }
+      },
+      "required": [
+       "offset"
+      ]
+     }
+    ],
+    "properties": {
+     "first_year": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/year"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "last_year": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/year"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object",
+    "unevaluatedProperties": false
+   },
+   "rules": {
+    "additionalProperties": false,
+    "properties": {
+     "breaks": {
+      "items": {
+       "$ref": "#/$defs/hours"
+      },
+      "maxItems": 128,
+      "type": "array"
+     },
+     "holiday_rules": {
+      "items": {
+       "$ref": "#/$defs/holiday_group"
+      },
+      "maxItems": 128,
+      "type": "array"
+     },
+     "holidays": {
+      "items": {
+       "$ref": "#/$defs/holiday"
+      },
+      "maxItems": 128,
+      "type": "array"
+     },
+     "specialdays": {
+      "items": {
+       "$ref": "#/$defs/special"
+      },
+      "maxItems": 128,
+      "type": "array"
+     },
+     "type": {
+      "const": "rules"
+     },
+     "workdays": {
+      "items": {
+       "$ref": "#/$defs/hours"
+      },
+      "maxItems": 128,
+      "type": "array"
+     },
+     "zone": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "zone"
+    ],
+    "type": "object"
+   },
+   "schedule": {
+    "oneOf": [
+     {
+      "$ref": "#/$defs/rules"
+     },
+     {
+      "$ref": "#/$defs/combined"
+     }
+    ]
+   },
+   "special": {
+    "additionalProperties": false,
+    "properties": {
+     "dates": {
+      "$ref": "#/$defs/dates"
+     },
+     "end": {
+      "$ref": "#/$defs/time"
+     },
+     "start": {
+      "$ref": "#/$defs/time"
+     },
+     "zone": {
+      "$ref": "#/$defs/zone_override"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "dates"
+    ],
+    "type": "object"
+   },
+   "time": {
+    "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\\.[0-9]{1,9})?)?(?![\\s\\S])",
+    "type": "string"
+   },
+   "year": {
+    "maximum": 9999,
+    "minimum": -9999,
+    "type": "integer"
+   },
+   "zone_override": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "$id": "https://raw.githubusercontent.com/Karthik-beta/workclock/main/spec/schedule-v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+   "schedule": {
+    "$ref": "#/$defs/schedule"
+   },
+   "spec": {
+    "const": 1
+   }
+  },
+  "required": [
+   "spec",
+   "schedule"
+  ],
+  "title": "workclock schedule v1",
+  "type": "object"
+ }
+}
