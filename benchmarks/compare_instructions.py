@@ -5,8 +5,9 @@
 
     python benchmarks/compare_instructions.py BASE.json HEAD.json
 
-Prints a Markdown table and exits with status 1 if `single` or `year` uses
-more than 3% more instructions in HEAD. `batch` is only reported.
+Prints a Markdown table and exits with status 1 if `single`, `year` or
+`business_duration` uses more than 3% more instructions in HEAD. `batch` is
+only reported.
 """
 
 import argparse
@@ -14,7 +15,7 @@ import json
 from pathlib import Path
 
 LIMIT = 3.0
-GATED = {"single", "year"}
+GATED = {"single", "year", "business_duration"}
 
 
 def load(path: Path) -> dict[tuple[str, str], int]:

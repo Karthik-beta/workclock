@@ -14,8 +14,9 @@ import itertools
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from cases import Between, office, pairs, rules
+from cases import BUSINESS_DURATION, Between, office, pairs, rules
 from workclock import compat
+from workclock.compat.business_duration import businessDuration
 
 INTERVALS = {
     "single": (
@@ -36,7 +37,7 @@ BATCH_PAIRS = 10_000
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("case", choices=[*INTERVALS, "batch"])
+    parser.add_argument("case", choices=[*INTERVALS, "batch", "business_duration"])
     parser.add_argument("implementation")
     parser.add_argument("n", type=int)
     args = parser.parse_args()
@@ -47,6 +48,9 @@ def main() -> None:
         starts, ends = pairs(BATCH_PAIRS)
         for _ in calls:
             between_many(starts, ends)
+    elif (args.case, args.implementation) == ("business_duration", "workclock.compat"):
+        for _ in calls:
+            businessDuration(*BUSINESS_DURATION)
     elif args.case in INTERVALS and args.implementation in IMPLEMENTATIONS:
         between = IMPLEMENTATIONS[args.implementation]()
         a, b = INTERVALS[args.case]

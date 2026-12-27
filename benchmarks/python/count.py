@@ -26,6 +26,7 @@ RUNS = [
     ("year", "workclock", 100),
     ("year", "workclock.compat", 100),
     ("batch", "workclock between_many", 1),
+    ("business_duration", "workclock.compat", 1000),
 ]
 # The count per call shifts a little with the size of the environment and
 # arguments, which move the stack and the heap. Each run gets the same small
