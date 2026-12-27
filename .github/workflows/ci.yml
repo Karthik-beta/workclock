@@ -751,6 +751,7 @@ jobs:
           persist-credentials: false
       - run: python3 .github/scripts/changelog.py check
       - run: python3 .github/scripts/changelog_test.py
+      - run: python3 .github/scripts/package_check_test.py
 
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.
