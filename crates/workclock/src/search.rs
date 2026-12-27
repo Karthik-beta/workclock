@@ -352,6 +352,46 @@ pub(crate) enum Source<'a> {
     Combined(&'a CombinedSchedule),
 }
 
+impl Source<'_> {
+    /// The work of reading `dates` local dates, in the units of `Budget`.
+    pub(crate) fn work(&self, dates: u64) -> u64 {
+        match self {
+            Source::Schedule(schedule) => schedule.work(dates),
+            Source::Combined(combined) => combined.work(dates),
+        }
+    }
+}
+
+impl Search for Source<'_> {
+    fn working_time(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block> {
+        match self {
+            Source::Schedule(schedule) => schedule.working_time(lo, hi),
+            Source::Combined(combined) => combined.working_time(lo, hi),
+        }
+    }
+
+    fn repeats(&self, at: Timestamp) -> bool {
+        match self {
+            Source::Schedule(schedule) => schedule.repeats(at),
+            Source::Combined(combined) => combined.repeats(at),
+        }
+    }
+
+    fn search_limit(&self) -> SignedDuration {
+        match self {
+            Source::Schedule(schedule) => schedule.search_limit(),
+            Source::Combined(combined) => combined.search_limit(),
+        }
+    }
+
+    fn irregular(&self) -> Range<Timestamp> {
+        match self {
+            Source::Schedule(schedule) => schedule.irregular(),
+            Source::Combined(combined) => combined.irregular(),
+        }
+    }
+}
+
 impl<'a> Periods<'a> {
     pub(crate) fn new(source: Source<'a>, lo: Timestamp, end: Timestamp) -> Self {
         Self {
@@ -362,12 +402,9 @@ impl<'a> Periods<'a> {
             pending: None,
         }
     }
-}
 
-impl Iterator for Periods<'_> {
-    type Item = Range<Timestamp>;
-
-    fn next(&mut self) -> Option<Range<Timestamp>> {
+    /// The next period, with its working time read from `source`.
+    pub(crate) fn next_from(&mut self, source: &impl Search) -> Option<Range<Timestamp>> {
         loop {
             if let Some(block) = self.blocks.next() {
                 match &mut self.pending {
@@ -389,13 +426,18 @@ impl Iterator for Periods<'_> {
                 .checked_add(CHUNK)
                 .unwrap_or(Timestamp::MAX)
                 .min(self.end);
-            let blocks = match self.source {
-                Source::Schedule(schedule) => schedule.working_time(self.lo, hi),
-                Source::Combined(combined) => combined.working_time(self.lo, hi),
-            };
-            self.blocks = blocks.into_iter();
+            self.blocks = source.working_time(self.lo, hi).into_iter();
             self.lo = hi;
         }
+    }
+}
+
+impl Iterator for Periods<'_> {
+    type Item = Range<Timestamp>;
+
+    fn next(&mut self) -> Option<Range<Timestamp>> {
+        let source = self.source;
+        self.next_from(&source)
     }
 }
 
@@ -406,7 +448,8 @@ mod tests {
     use std::cell::{Cell, RefCell};
 
     use super::{
-        Block, Error, Range, Search, SignedDuration, Timestamp, CHUNK, CYCLE, FIRST_WINDOW,
+        Block, Error, Range, Schedule, Search, SignedDuration, Status, Timestamp, CHUNK, CYCLE,
+        FIRST_WINDOW,
     };
 
     #[test]
@@ -711,6 +754,69 @@ mod tests {
         }
         for t in ["1700-01-01T00:00:00Z", "9000-01-01T00:00:00Z"] {
             assert_eq!(cyclic.sub(at(t), d), Err(Error::NoWorkingTime));
+        }
+    }
+
+    /// No working time at all, counting the chunks read.
+    struct Idle {
+        limit: SignedDuration,
+        reads: Cell<i32>,
+    }
+
+    impl Search for Idle {
+        fn working_time(&self, _lo: Timestamp, _hi: Timestamp) -> Vec<Block> {
+            self.reads.set(self.reads.get() + 1);
+            Vec::new()
+        }
+
+        fn repeats(&self, _at: Timestamp) -> bool {
+            false
+        }
+
+        fn search_limit(&self) -> SignedDuration {
+            self.limit
+        }
+
+        fn irregular(&self) -> Range<Timestamp> {
+            Timestamp::MIN..Timestamp::MAX
+        }
+    }
+
+    #[test]
+    fn searches_without_working_time_read_no_chunk_past_their_bound() {
+        // The bound with the 8,192 dates that a schedule document may hold.
+        let idle = Idle {
+            limit: Schedule::BASE_SEARCH_LIMIT + CHUNK * 8_192,
+            reads: Cell::new(0),
+        };
+        let t = at("2026-01-05T00:00:00Z");
+        let hour = SignedDuration::from_hours(1);
+        let searches: [(&str, &dyn Fn()); 6] = [
+            ("add", &|| {
+                assert_eq!(idle.add(t, hour), Err(Error::NoWorkingTime));
+            }),
+            ("sub", &|| {
+                assert_eq!(idle.sub(t, hour), Err(Error::NoWorkingTime));
+            }),
+            ("next_period", &|| {
+                assert_eq!(idle.next_period(t), Err(Error::NoWorkingTime));
+            }),
+            ("previous_period", &|| {
+                assert_eq!(idle.previous_period(t), Err(Error::NoWorkingTime));
+            }),
+            ("status", &|| {
+                assert_eq!(idle.status(t), Status::Closed { opens_at: None });
+            }),
+            ("previous_change", &|| {
+                assert_eq!(idle.previous_change(t), None);
+            }),
+        ];
+        for (name, search) in searches {
+            idle.reads.set(0);
+            search();
+            // The bound is 8,244 chunks and two days. A few reads are spare for
+            // the edges.
+            assert!(idle.reads.get() <= 8_250, "{name}: {}", idle.reads.get());
         }
     }
 }

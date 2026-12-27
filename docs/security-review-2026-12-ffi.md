@@ -140,9 +140,13 @@ path, and records the scope and status of hosted FFI checks.
 
 **Update, 2026-12-27.** The full conformance stream is now replayed through
 the C ABI and compared byte for byte with Rust, Python and JavaScript in CI
-([#359](https://github.com/Karthik-beta/workclock/pull/359)). The per-call
-work budget in finding 1 has not been added, and the public OpenSSF answers
-have not been rechecked.
+([#359](https://github.com/Karthik-beta/workclock/pull/359)). Finding 1 is
+addressed: a request that passes a fixed amount of work now returns
+`limit_exceeded`, in every operation that walks a range or searches
+([ADR 0027](adr/0027-work-budget-per-call.md)). Hosts still need their own
+limits on the number of requests, and on untrusted input to the Rust, Python
+and JavaScript APIs, which have no work limit. The public OpenSSF answers have
+not been rechecked.
 
 AI assistance was used for source review, evidence gathering and drafting.
 Maintainer review is pending.
