@@ -161,7 +161,7 @@ jobs:
 
   # Counts instructions under Valgrind (benchmarks/README.md). On a pull
   # request, base and head run in this one job with one toolchain, and more
-  # than 3% extra instructions in `single` or `year` fails it.
+  # than 3% extra instructions in a gated case fails it.
   instructions:
     runs-on: ubuntu-latest
     timeout-minutes: 30

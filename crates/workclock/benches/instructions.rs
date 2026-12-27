@@ -143,6 +143,8 @@ library_benchmark_group!(
 
 library_benchmark_group!(
     name = core_operations,
+    config = LibraryBenchmarkConfig::default()
+        .tool(Callgrind::default().soft_limits([(EventKind::Ir, 3.0)])),
     benchmarks = [
         status,
         next_change,
