@@ -51,8 +51,10 @@ package.
 - The same properties at `Timestamp::MIN` and `Timestamp::MAX`.
 
 `times` divides 128-bit numbers, and `Cycle::skip` divides by an unknown one.
-That is hard for the solvers behind Kani. If the full range does not finish,
-the bound is stated and Verus proves the rest. The property is not weakened.
+That is hard for the solvers behind Kani. Lists cost memory too: on a standard
+GitHub runner, the first `subtract` proofs with two blocks to remove ran out of
+it. If the full range does not finish, the bound is stated and Verus proves the
+rest. The property is not weakened.
 
 ### What Verus proves (in 0.6 only if complete)
 
@@ -71,24 +73,26 @@ connects them to the definition of working time.
 ### How production runs the proved code
 
 - The search logic moves from the `Search` trait to a new file,
-  `crates/workclock/src/core.rs`, that works on integers and does not use
+  `crates/workclock/src/kernel.rs`, that works on integers and does not use
   jiff. `Schedule` and `CombinedSchedule` supply the working time of a chunk.
 - An unpublished crate, `verification/`, includes that same file by path and
   adds Verus's library. It stays outside the workspace, like `fuzz/`, so the
   published crate, its lock file and Rust 1.85 are unaffected.
 - Annotations are `#[cfg_attr(verus_only, …)]` attributes and a macro that
   expands to nothing in a normal build. CI rejects any other use of
-  `verus_only` or `kani` in `core.rs`, because code that differs between the
+  `verus_only` or `kani` in `kernel.rs`, because code that differs between the
   two builds would make the proof say nothing about production.
 - `union` loses `dedup_by` and `subtract` loses `peekable`, in favour of plain
   loops, if Verus cannot handle them.
 
-This layout is untested. A spike checks it first, on `subtract` alone. If it
-needs a dependency in the published crate or a newer Rust version, part B stops
-and this record is revised.
+A spike on `subtract` settled the layout: production and Verus compile the same
+file, with no new dependency and no newer Rust version, and `subtract` is
+proved for lists of any length.
 
-The integer type is also chosen in the spike, by instruction count: one 128-bit
-number of nanoseconds, or seconds and nanoseconds as jiff stores them.
+The spike also converted every timestamp to a 128-bit integer on each call.
+That cost 3% to 8% more instructions for `between` and 13% to 23% more for
+combined schedules, over the 3% gate. The refactor goes ahead only with a layout
+that converts nothing on each call and stays within the gate.
 
 ### What is assumed
 
@@ -142,7 +146,7 @@ many zones, both ends of the range and the edges of `irregular`.
 
 - Kani's list-length bound and every trusted assumption are public, so a
   reader can see how far each claim reaches.
-- Changing `core.rs` may mean repairing a proof, which takes someone who can
+- Changing `kernel.rs` may mean repairing a proof, which takes someone who can
   read Verus. That is the main lasting cost.
 - Verus releases weekly without a stability promise, and Kani tracks a beta
   compiler. Pins move only when there is a reason, by hand, because Dependabot
