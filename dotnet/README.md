@@ -1,8 +1,13 @@
 # workclock for .NET
 
-A .NET 8 binding of the workclock [C ABI](../spec/contract-v1.md). It is not
-published to NuGet. Build the native library from the repository root and keep
-it where .NET can load it (next to your application, for example):
+A .NET 8 binding of the workclock [C ABI](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md). It is
+not published to NuGet.
+
+The NuGet package carries the native library for `linux-x64`, `linux-arm64`
+(glibc 2.35 or later), `osx-arm64` and `win-x64` (needs the Visual C++ runtime).
+On other platforms, or when you reference the project instead of the package,
+build the library from the repository root and keep it where .NET can load it
+(next to your application, for example):
 
 ```sh
 cargo build -p workclock-ffi --locked --release
@@ -19,7 +24,7 @@ using var schedule = Schedule.FromJson("""
 var due = schedule.Add(DateTimeOffset.UtcNow, TimeSpan.FromHours(4));
 ```
 
-Schedules are built from [schedule format v1](../spec/schedule-v1.md)
+Schedules are built from [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md)
 documents, including combined schedules. `HolidayRules.Expand` takes one
 recurring holiday group. Errors are subclasses of `WorkclockException`, one for
 each ABI error code. A `Schedule` can be shared between threads.
@@ -48,3 +53,17 @@ dotnet run --project dotnet/Workclock.Tests -- \
 python3 tests/fixtures/conformance.py check \
   target/conformance/workclock-conformance.jsonl target/conformance/dotnet.jsonl
 ```
+
+## Package
+
+`dotnet pack` takes the native libraries from the archives that
+`.github/workflows/c-package.yml` builds and never compiles them. Unpack all four
+into one directory and pass its absolute path:
+
+```sh
+dotnet pack dotnet/Workclock/Workclock.csproj -p:NativeDirectory=/path/to/archives
+```
+
+The version in `Workclock.csproj` must match the workspace version in
+`Cargo.toml`. CI runs the same tests against the packed package on all four
+platforms, through `Workclock.Consumer`.
