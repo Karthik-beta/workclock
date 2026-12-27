@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+
+# Only Kani compiles the proofs, so no test can catch a mutant in them.
+exclude_globs = ["crates/workclock/src/proofs.rs"]

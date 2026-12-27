@@ -47,6 +47,8 @@ mod combined;
 mod engine;
 mod error;
 mod holiday;
+#[cfg(kani)]
+mod proofs;
 mod recurring;
 mod roll;
 mod rule;
