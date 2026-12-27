@@ -790,6 +790,7 @@ jobs:
       - run: python3 .github/scripts/changelog_test.py
       - run: python3 .github/scripts/package_check_test.py
       - run: python3 .github/scripts/study_test.py
+      - run: python3 .github/scripts/registry_readme_test.py
 
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.
