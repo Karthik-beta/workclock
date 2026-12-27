@@ -1,25 +1,14 @@
 name: C package
 
 # Builds the C and C++ archive for each platform and tests the unpacked
-# archive (ADR 0024). It publishes nothing; build.yml calls it for releases.
+# archive (ADR 0024). It publishes nothing; build.yml calls it for releases
+# and bindings.yml for ci.yml.
 on:
   workflow_call:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/c-package.yml
-      - .github/scripts/licenses*.py
-      - crates/workclock-ffi/**
-      - Cargo.lock
 
 permissions:
   contents: read
-
-concurrency:
-  # In a call, github.workflow is the caller's name, so without the prefix this
-  # would be release.yml's own group and deadlock.
-  group: c-package-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always

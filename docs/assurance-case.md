@@ -68,16 +68,19 @@ database that has been tampered with.
 | Memory safety (CWE-119, CWE-416) | The engine is safe Rust (`#![forbid(unsafe_code)]`). The PyO3 and wasm-bindgen glue uses `unsafe` inside those libraries. The C ABI checks nulls and byte limits, borrows input for a call and pairs Rust allocations with their corresponding free functions. Pointer validity and live ownership remain caller obligations. |
 | Uncontrolled resource consumption, infinite loops (CWE-400, CWE-835) | Engine walks stay within the supported date range and searches use schedule-dependent bounds. Python and JavaScript collect every period when asked for a list ([engine and binding review](security-review-2026-12.md)). The C ABI caps JSON inputs, schedule growth and the `periods` result count. Query work can still grow with range, amount and search cost, so hosts limit untrusted workloads ([JSON and C ABI review](security-review-2026-12-ffi.md#findings)). |
 | Integer overflow (CWE-190) | Durations and instants use jiff's checked arithmetic, and results outside the supported range return `OutOfRange`. |
-| Panics as denial of service | The 0.4.1 review found no input-driven panic in its scope. Fuzz targets exercise generated rule sets (up to six zones, holidays and special days, within ±60 days) against the time and business-day functions on pull requests and nightly. In Python and JavaScript, fuzz tests pass arbitrary arguments to public entry points and accept documented exceptions. The C constructor and request evaluation catch unwinding panics and return null. Aborting panics and allocation failure can terminate the host. |
+| Panics as denial of service | The 0.4.1 review found no input-driven panic in its scope. Fuzz targets exercise generated rule sets (up to six zones, holidays and special days, within ±60 days) against the time and business-day functions nightly and on pull requests that change the engine. In Python and JavaScript, fuzz tests pass arbitrary arguments to public entry points and accept documented exceptions. The C constructor and request evaluation catch unwinding panics and return null. Aborting panics and allocation failure can terminate the host. |
 | Improper input validation (CWE-20) | JSON decoders validate object shape, fields and value types. Construction checks the schedule version, aggregate tree, rule and date budgets, and the number of recurring holiday candidates before expansion. Typed rules, zones, dates, instants and durations are validated against what the engine can represent. |
 | Vulnerable dependencies (CWE-1395) | `cargo deny` checks RustSec advisories on every pull request; Dependabot alerts and security updates are on. |
 | Compromised CI or releases | Actions are pinned by commit SHA and checked by zizmor; CodeQL and OpenSSF Scorecard run on the repository; release tags are signed and verified, and release files carry build provenance signed by a reusable build workflow and checked before publishing (SLSA Build Level 3 from 0.5). |
 
 ## Evidence
 
-- CI on every pull request: tests in three languages against the shared
-  examples, property tests against a brute-force oracle, fuzzing, `cargo deny`,
-  clippy (pedantic), CodeQL and a 90% line coverage floor.
+- CI on every push to `main` and every pull request that changes the engine:
+  tests in three languages against the shared examples, property tests against
+  a brute-force oracle, fuzzing, clippy (pedantic) and a 90% line coverage
+  floor. Other pull requests run the checks their files can affect
+  ([`ci_jobs.py`](../.github/scripts/ci_jobs.py)). `cargo deny` and CodeQL run
+  on every pull request.
 - C ABI CI is configured to generate the header and exercise the static and
   shared libraries with a C client on Linux, and to replay the fixed
   conformance cases through them from C. The Miri job covers Rust calls

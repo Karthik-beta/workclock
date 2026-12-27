@@ -28,6 +28,8 @@ A business-time library: a Rust engine (`crates/workclock`) with Python
 - **Disclose AI use** in the pull request, as [CONTRIBUTING.md](CONTRIBUTING.md#use-of-ai)
   describes. Do not add `Co-Authored-By` trailers.
 - **Every source file starts with an SPDX header** (`spdx-check.sh` checks it).
+- **Heavy checks run only in CI**, for the changes that can break them. The table
+  in `.github/scripts/ci_jobs.py` decides; never add a row that skips such a check.
 - **No scratch output in commits**: debug prints, commented-out code, build
   output or temporary files.
 - **Docs make no claim the code does not back.** SECURITY.md,

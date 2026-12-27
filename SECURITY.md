@@ -41,8 +41,8 @@ advisory is published with credit to the reporter unless you ask otherwise.
   tagged while one is open.
 - A finding that does not affect workclock is suppressed only in `deny.toml`
   or an osv-scanner configuration, with the reason written next to it.
-- CodeQL runs on every pull request and weekly; clippy and zizmor run on every
-  pull request. Findings of high or critical severity are fixed before
+- CodeQL runs on every pull request and weekly; zizmor runs on every pull
+  request, and clippy on every one that changes Rust code. Findings of high or critical severity are fixed before
   merging. Lower ones are fixed, or dismissed with a written reason, within
   30 days.
 
