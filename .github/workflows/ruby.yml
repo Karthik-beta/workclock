@@ -125,17 +125,22 @@ jobs:
         with:
           name: gems
           path: ${{ runner.temp }}/gems
+      - name: Install the gem
+        shell: bash
+        working-directory: ${{ runner.temp }}/gems
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: | # zizmor: ignore[adhoc-packages] the gem built above, from a local file
+          gem install --local ./workclock-*-"$PLATFORM".gem
       - name: Test the installed gem and replay the shared fixture and generated cases
         shell: bash
         env:
-          PLATFORM: ${{ matrix.platform }}
           WORKCLOCK_INSTALLED: "1"
         run: |
           python="$(command -v python3 || command -v python)"
           directory="$RUNNER_TEMP/conformance"
           fixed="$directory/workclock-conformance.jsonl"
           generated="$RUNNER_TEMP/gems/generated.jsonl"
-          (cd "$RUNNER_TEMP/gems" && gem install --local ./workclock-*-"$PLATFORM".gem)
           "$python" tests/fixtures/conformance.py flatten "$directory"
           ruby ruby/test/test.rb \
             "$fixed" "$directory/fixed.ruby.jsonl" \
