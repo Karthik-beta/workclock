@@ -17,3 +17,5 @@ lcov.info
 /fuzz/artifacts
 /fuzz/coverage
 /verification/target
+/dotnet/**/bin/
+/dotnet/**/obj/

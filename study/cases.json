@@ -1,0 +1,348 @@
+[
+  {
+    "id": "businesstimedelta-overnight",
+    "cause": "overnight-midnight",
+    "library": "seppemans/businesstimedelta",
+    "reports": [
+      "https://github.com/seppemans/businesstimedelta/issues/5",
+      "https://github.com/seppemans/businesstimedelta/issues/6"
+    ],
+    "fixtures": [
+      "O1"
+    ],
+    "verdict": "bug",
+    "note": "Both reports are closed as implemented in 1.0.1."
+  },
+  {
+    "id": "business-duration-overnight",
+    "cause": "overnight-midnight",
+    "library": "gnaneshwar441/Business_Duration",
+    "reports": [
+      "https://github.com/gnaneshwar441/Business_Duration/issues/7"
+    ],
+    "fixtures": [
+      "business-duration-7"
+    ],
+    "verdict": "fixed since"
+  },
+  {
+    "id": "moment-business-time-overnight",
+    "cause": "overnight-midnight",
+    "library": "lennym/moment-business-time",
+    "reports": [
+      "https://github.com/lennym/moment-business-time/issues/34"
+    ],
+    "fixtures": [
+      "moment-business-time-34"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "moment-business-time-midnight-add",
+    "cause": "overnight-midnight",
+    "library": "lennym/moment-business-time",
+    "reports": [
+      "https://github.com/lennym/moment-business-time/issues/52"
+    ],
+    "fixtures": [
+      "moment-business-time-52"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "moment-business-time-24h-close",
+    "cause": "overnight-midnight",
+    "library": "lennym/moment-business-time",
+    "reports": [
+      "https://github.com/lennym/moment-business-time/issues/59"
+    ],
+    "fixtures": [
+      "moment-business-time-59"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "dayjs-business-time-extra-minute",
+    "cause": "overnight-midnight",
+    "library": "rankmyapp/dayjs-business-time",
+    "reports": [
+      "https://github.com/rankmyapp/dayjs-business-time/issues/11"
+    ],
+    "fixtures": [
+      "dayjs-business-time-11"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "moment-business-time-cest",
+    "cause": "dst-zones",
+    "library": "lennym/moment-business-time",
+    "reports": [
+      "https://github.com/lennym/moment-business-time/issues/24"
+    ],
+    "fixtures": [
+      "moment-business-time-24"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "moment-business-time-fall-back",
+    "cause": "dst-zones",
+    "library": "lennym/moment-business-time",
+    "reports": [
+      "https://github.com/lennym/moment-business-time/issues/58"
+    ],
+    "fixtures": [
+      "moment-business-time-58"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "luxon-business-days-result-zone",
+    "cause": "dst-zones",
+    "library": "amaidah/luxon-business-days",
+    "reports": [
+      "https://github.com/amaidah/luxon-business-days/issues/35"
+    ],
+    "fixtures": [],
+    "verdict": "not retested",
+    "note": "The maintainer reports a fix in 2.8.2."
+  },
+  {
+    "id": "biz-dst-midnight-close",
+    "cause": "dst-zones",
+    "library": "zendesk/biz",
+    "reports": [
+      "https://github.com/zendesk/biz/pull/37"
+    ],
+    "fixtures": [
+      "biz-37"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "biz-ambiguous-time",
+    "cause": "dst-zones",
+    "library": "zendesk/biz",
+    "reports": [
+      "https://github.com/zendesk/biz/pull/160"
+    ],
+    "fixtures": [],
+    "verdict": "not retested"
+  },
+  {
+    "id": "business-duration-pendulum-zone",
+    "cause": "dst-zones",
+    "library": "gnaneshwar441/Business_Duration",
+    "reports": [
+      "https://github.com/gnaneshwar441/Business_Duration/issues/6"
+    ],
+    "fixtures": [],
+    "verdict": "not retested",
+    "note": "Needs pendulum, which the runner does not install. The maintainer asks for pandas Timestamp input."
+  },
+  {
+    "id": "businesstimedelta-holiday-look-ahead",
+    "cause": "holidays",
+    "library": "seppemans/businesstimedelta",
+    "reports": [
+      "https://github.com/seppemans/businesstimedelta/issues/8",
+      "https://github.com/seppemans/businesstimedelta/issues/10"
+    ],
+    "fixtures": [
+      "businesstimedelta-8",
+      "businesstimedelta-10"
+    ],
+    "verdict": "bug"
+  },
+  {
+    "id": "moment-business-days-diff-holidays",
+    "cause": "holidays",
+    "library": "eduolalo/moment-business-days",
+    "reports": [
+      "https://github.com/eduolalo/moment-business-days/issues/13"
+    ],
+    "fixtures": [
+      "moment-business-days-13"
+    ],
+    "verdict": "not retested",
+    "note": "The maintainer reports a fix."
+  },
+  {
+    "id": "moment-business-days-weeks-holidays",
+    "cause": "holidays",
+    "library": "eduolalo/moment-business-days",
+    "reports": [
+      "https://github.com/eduolalo/moment-business-days/issues/84",
+      "https://github.com/eduolalo/moment-business-days/issues/88"
+    ],
+    "fixtures": [
+      "moment-business-days-84",
+      "moment-business-days-88"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "luxon-business-days-holiday-matchers",
+    "cause": "holidays",
+    "library": "amaidah/luxon-business-days",
+    "reports": [
+      "https://github.com/amaidah/luxon-business-days/issues/60"
+    ],
+    "fixtures": [
+      "luxon-business-days-60",
+      "luxon-business-days-60-before-local-holiday"
+    ],
+    "verdict": "not retested",
+    "note": "The maintainer reports a fix."
+  },
+  {
+    "id": "ule-hours-observed-new-year",
+    "cause": "holidays",
+    "library": "yedoma-labs/ule-hours",
+    "reports": [
+      "https://github.com/yedoma-labs/ule-hours/pull/3"
+    ],
+    "fixtures": [
+      "ule-hours-3"
+    ],
+    "verdict": "not retested",
+    "note": "The fix pull request is merged."
+  },
+  {
+    "id": "businesstimedelta-subtract-hang",
+    "cause": "hangs",
+    "library": "seppemans/businesstimedelta",
+    "reports": [
+      "https://github.com/seppemans/businesstimedelta/issues/9"
+    ],
+    "fixtures": [
+      "businesstimedelta-9"
+    ],
+    "verdict": "bug"
+  },
+  {
+    "id": "moment-business-time-diff-hang",
+    "cause": "hangs",
+    "library": "lennym/moment-business-time",
+    "reports": [
+      "https://github.com/lennym/moment-business-time/issues/17"
+    ],
+    "fixtures": [
+      "moment-business-time-17"
+    ],
+    "verdict": "not retested",
+    "note": "The maintainer reports a fix in 0.6.1."
+  },
+  {
+    "id": "dayjs-business-time-unbounded-loop",
+    "cause": "hangs",
+    "library": "rankmyapp/dayjs-business-time",
+    "reports": [
+      "https://github.com/rankmyapp/dayjs-business-time/issues/6"
+    ],
+    "fixtures": [
+      "E2",
+      "A6"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "moment-business-days-previous-limit",
+    "cause": "counting-limits",
+    "library": "eduolalo/moment-business-days",
+    "reports": [
+      "https://github.com/eduolalo/moment-business-days/issues/67"
+    ],
+    "fixtures": [
+      "moment-business-days-67"
+    ],
+    "verdict": "not retested",
+    "note": "The maintainer reports a fix."
+  },
+  {
+    "id": "moment-business-days-diff-closed-end",
+    "cause": "counting-limits",
+    "library": "eduolalo/moment-business-days",
+    "reports": [
+      "https://github.com/eduolalo/moment-business-days/issues/114"
+    ],
+    "fixtures": [
+      "moment-business-days-114"
+    ],
+    "verdict": "not retested"
+  },
+  {
+    "id": "biz-days-before-midnight",
+    "cause": "counting-limits",
+    "library": "zendesk/biz",
+    "reports": [
+      "https://github.com/zendesk/biz/issues/138"
+    ],
+    "fixtures": [
+      "biz-138"
+    ],
+    "verdict": "not retested",
+    "note": "The maintainer reports a fix in 1.8.2."
+  },
+  {
+    "id": "businesstimedelta-negative-difference",
+    "cause": "api-units",
+    "library": "seppemans/businesstimedelta",
+    "reports": [
+      "https://github.com/seppemans/businesstimedelta/issues/12"
+    ],
+    "fixtures": [
+      "B4"
+    ],
+    "verdict": "bug",
+    "note": "difference() sorts its arguments; the README read for this study does not state it."
+  },
+  {
+    "id": "business-duration-datetime-holidays",
+    "cause": "api-units",
+    "library": "gnaneshwar441/Business_Duration",
+    "reports": [
+      "https://github.com/gnaneshwar441/Business_Duration/issues/4"
+    ],
+    "fixtures": [],
+    "verdict": "documented choice",
+    "note": "The maintainer changed the README example to datetime.date holidays."
+  },
+  {
+    "id": "business-duration-full-day-holiday",
+    "cause": "api-units",
+    "library": "gnaneshwar441/Business_Duration",
+    "reports": [
+      "https://github.com/gnaneshwar441/Business_Duration/issues/8"
+    ],
+    "fixtures": [
+      "business-duration-8"
+    ],
+    "verdict": "fixed since"
+  },
+  {
+    "id": "biz-overnight-window",
+    "cause": "overnight-midnight",
+    "library": "zendesk/biz",
+    "reports": [
+      "https://github.com/zendesk/biz/issues/133"
+    ],
+    "fixtures": [
+      "biz-133"
+    ],
+    "verdict": "documented choice",
+    "note": "The maintainer documents splitting the window across two days."
+  },
+  {
+    "id": "moment-business-time-working-month",
+    "cause": "api-units",
+    "library": "lennym/moment-business-time",
+    "reports": [
+      "https://github.com/lennym/moment-business-time/issues/41"
+    ],
+    "fixtures": [],
+    "verdict": "documented choice",
+    "note": "The maintainer says a working month is not a supported unit."
+  }
+]
