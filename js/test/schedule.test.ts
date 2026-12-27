@@ -529,6 +529,8 @@ describe("errors", () => {
     expect(new Error("x")).not.toBeInstanceOf(WorkclockError);
     expect(Object.assign(new Error("x"), { kind: "other" })).not.toBeInstanceOf(WorkclockError);
     expect({ kind: "out_of_range" }).not.toBeInstanceOf(OutOfRangeError);
+    expect(Object.assign(new Error("x"), { kind: "unknown" })).not.toBeInstanceOf(WorkclockError);
+    expect(Object.assign(new Error("x"), { kind: "out_of_range" })).not.toBeInstanceOf(OutOfRangeError);
   });
 
   test("errors from the web build match the same classes", () => {
@@ -591,6 +593,31 @@ describe("malformed input", () => {
       // @ts-expect-error end is required
       () => new Schedule({ rules: [{ type: "specialday", start: "08:00", dates: ["2026-12-24"] }] }),
       "rules[0]: `end` is required",
+    ],
+    [
+      // @ts-expect-error the option is `timeZone`
+      () => new Schedule({ timezone: "Europe/London", rules: [workday] }),
+      "unknown field `timezone`; expected `timeZone`, `rules`",
+    ],
+    [
+      // @ts-expect-error the field is `timeZone`
+      () => new Schedule({ rules: [workday, { ...workday, zone: "Europe/London" }] }),
+      "rules[1]: unknown field `zone`; expected `type`, `start`, `end`, `days`, `timeZone`",
+    ],
+    [
+      // @ts-expect-error the field is `days`
+      () => new Schedule({ rules: [{ type: "break", start: "12:00", end: "13:00", day: ["mon"] }] }),
+      "rules[0]: unknown field `day`; expected `type`, `start`, `end`, `days`, `timeZone`",
+    ],
+    [
+      // @ts-expect-error holidays last all day
+      () => new Schedule({ rules: [{ type: "holidays", dates: [], start: "12:00" }] }),
+      "rules[0]: unknown field `start`; expected `type`, `dates`, `timeZone`",
+    ],
+    [
+      // @ts-expect-error special days have dates, not days
+      () => new Schedule({ rules: [{ ...special, days: ["mon"] }] }),
+      "rules[0]: unknown field `days`; expected `type`, `start`, `end`, `dates`, `timeZone`",
     ],
     // @ts-expect-error end must be a string
     [() => new Schedule({ rules: [{ ...special, end: 12 }] }), "rules[0]: `end` must be a string, got 12"],
@@ -843,7 +870,37 @@ const temporalDuration = (fields: Partial<Record<string, number>>, text = "PT1H"
     text,
   );
 
+test("fields that are undefined count as absent", () => {
+  const options = { rules: [{ type: "workday", start: "09:00", end: "17:00", name: undefined }] } as const;
+  expect(new Schedule(options).between("2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z")).toBe(8 * HOUR);
+});
+
+test("Symbol.dispose frees an object, as `free` does", () => {
+  const schedule = new Schedule({ rules: [{ type: "workday", start: "09:00", end: "17:00" }] });
+  const both = schedule.union(schedule);
+  const periods = both.iterPeriods("2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z");
+  schedule[Symbol.dispose]();
+  expect(() => schedule.isWorking("2026-01-05T09:00:00Z")).toThrow(Error);
+  expect(both.isWorking("2026-01-05T09:00:00Z")).toBe(true);
+  both[Symbol.dispose]();
+  expect(periods.next().done).toBe(false);
+  periods[Symbol.dispose]();
+  expect(() => periods.next()).toThrow(Error);
+});
+
 describe("Temporal inputs", () => {
+  test("results stay Dates, numbers and strings", () => {
+    const monday = temporalInstant("2026-01-05T09:00:00Z");
+    const noon = new Date("2026-01-05T12:00:00Z");
+    expect(office.add(monday, temporalDuration({ hours: 3 }, "PT3H"))).toEqual(noon);
+    expect(office.addMany([monday], 3 * HOUR)).toEqual([noon]);
+    expect(office.nextPeriod(monday).end).toEqual(noon);
+    expect(office.status(monday)).toEqual({ isOpen: true, closesAt: noon });
+    expect(office.nextChange(monday)).toEqual(noon);
+    expect(office.between(monday, noon)).toBe(3 * HOUR);
+    expect(office.businessDateOf(monday)).toBe("2026-01-05");
+  });
+
   test("instants are read from epochNanoseconds", () => {
     const monday = temporalInstant("2026-01-05T09:00:00Z");
     expect(office.between(monday, "2026-01-05T11:00:00Z")).toBe(2 * HOUR);
@@ -913,6 +970,7 @@ describe("Temporal inputs", () => {
     expect(office.between(monday, zoned)).toBe(0);
     expect(office.add(zoned, hour).toISOString()).toBe("2026-01-05T10:00:00.000Z");
     expect(office.isWorking(monday)).toBe(true);
+    expect(office.add(monday, hour).toTemporalInstant().equals("2026-01-05T10:00:00Z")).toBe(true);
     expect(() => office.add(monday, Duration.from("P1D"))).toThrow(RangeError);
   });
 });
