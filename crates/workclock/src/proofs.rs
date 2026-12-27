@@ -6,16 +6,15 @@
 //! Each proof compares a function with the definition of its result at one
 //! arbitrary instant, so it holds at every instant.
 //!
-//! Kani runs out of memory on the `Vec` that `subtract` fills once either list
-//! is empty or longer than one block. So `subtract` itself is proved for one
-//! block from one. The other sizes are proved on `subtract_each`, which
-//! computes the blocks that `subtract` only pushes.
+//! Kani proves `union` for up to three blocks and `subtract` for one block from
+//! one, on real timestamps. Verus proves both for lists of any length
+//! (`verification/`).
 
 use std::cmp::Ordering;
 
 use jiff::Timestamp;
 
-use crate::engine::{subtract, subtract_each, union, Block};
+use crate::engine::{subtract, union, Block};
 
 /// Any instant jiff can represent, both ends included.
 fn any_instant() -> Timestamp {
@@ -89,7 +88,7 @@ fn timestamps_are_ordered() {
     assert_eq!(a > b, order == Some(Ordering::Greater));
     assert_eq!(a <= b, a < b || a == b);
     assert_eq!(a >= b, a > b || a == b);
-    assert!(order.is_some());
+    assert_eq!(order, Some(a.cmp(&b)));
     assert_eq!(a < b, b > a);
     assert!(!(a <= b && b <= c) || a <= c);
 }
@@ -116,16 +115,6 @@ fn check_union<const N: usize>() {
         result.read(block);
     }
     assert_eq!(result.covered, covered);
-}
-
-/// Checks `subtract_each`, which needs no heap.
-fn check_subtract_each<const ON: usize, const OFF: usize>() {
-    let (on, off) = (any_blocks::<ON>(), any_blocks::<OFF>());
-    kani::assume(merged(&on) && merged(&off));
-    let at = any_instant();
-    let mut result = Reader::new(at);
-    subtract_each(&on, &off, |block| result.read(block));
-    assert_eq!(result.covered, covers(&on, at) && !covers(&off, at));
 }
 
 #[kani::proof]
@@ -155,40 +144,4 @@ fn subtract_one_block_from_one() {
     let left = subtract(&on, &off);
     assert!(merged(&left));
     assert_eq!(covers(&left, at), covers(&on, at) && !covers(&off, at));
-}
-
-#[kani::proof]
-#[kani::unwind(2)]
-fn subtract_each_nothing_from_nothing() {
-    check_subtract_each::<0, 0>();
-}
-
-#[kani::proof]
-#[kani::unwind(2)]
-fn subtract_each_one_block_from_nothing() {
-    check_subtract_each::<0, 1>();
-}
-
-#[kani::proof]
-#[kani::unwind(2)]
-fn subtract_each_nothing_from_one_block() {
-    check_subtract_each::<1, 0>();
-}
-
-#[kani::proof]
-#[kani::unwind(3)]
-fn subtract_each_two_blocks_from_one() {
-    check_subtract_each::<1, 2>();
-}
-
-#[kani::proof]
-#[kani::unwind(3)]
-fn subtract_each_one_block_from_two() {
-    check_subtract_each::<2, 1>();
-}
-
-#[kani::proof]
-#[kani::unwind(3)]
-fn subtract_each_two_blocks_from_two() {
-    check_subtract_each::<2, 2>();
 }

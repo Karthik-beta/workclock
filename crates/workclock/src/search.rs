@@ -8,7 +8,8 @@ use std::ops::Range;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::engine::Block;
-use crate::{CombinedSchedule, Error, Schedule, Status};
+use crate::kernel::Stop;
+use crate::{kernel, CombinedSchedule, Error, Schedule, Status};
 
 /// How much time is evaluated at once when walking along a schedule.
 pub(crate) const CHUNK: SignedDuration = SignedDuration::from_hours(7 * 24);
@@ -27,51 +28,8 @@ fn first_cyclic() -> Timestamp {
     Timestamp::MIN + CHUNK
 }
 
-/// How often a duration of `part` fits into `whole`.
-fn times(whole: SignedDuration, part: SignedDuration) -> i32 {
-    i32::try_from(whole.as_nanos() / part.as_nanos()).unwrap_or(i32::MAX)
-}
-
-/// Where a walk stood when it entered a cycle.
-#[derive(Clone, Copy)]
-struct Cycle {
-    at: Timestamp,
-    left: SignedDuration,
-    /// The time since the last work found.
-    gap: SignedDuration,
-}
-
-impl Cycle {
-    /// How many cycles a walk that is now a whole cycle further can skip, and
-    /// the working time in each. `cyclic` is how far the cycles go on. The
-    /// walk must still find the last of `left` itself.
-    fn skip(
-        self,
-        left: SignedDuration,
-        gap: SignedDuration,
-        cyclic: SignedDuration,
-    ) -> Option<(i32, SignedDuration)> {
-        let time = self.left - left;
-        // A longer gap than on the way in could pass the search bound.
-        if time.is_zero() || gap > self.gap {
-            return None;
-        }
-        let needed = times(left - SignedDuration::from_nanos(1), time);
-        Some((needed.min(times(cyclic, CYCLE)), time))
-    }
-}
-
-/// A whole chunk's working time, kept to skip the next chunk if it repeats.
-#[derive(Clone, Copy)]
-struct Week {
-    time: SignedDuration,
-    /// From the chunk's end back to the end of its last block, or from its
-    /// start to the start of its first block, depending on the direction.
-    edge: SignedDuration,
-}
-
 /// A source of working time, and the operations that follow from it.
-pub(crate) trait Search {
+pub(crate) trait Search: Sized {
     /// Working time inside `[lo, hi)`, sorted and merged.
     fn working_time(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block>;
 
@@ -118,32 +76,7 @@ pub(crate) trait Search {
         if b < a {
             return -self.between(b, a);
         }
-        let mut total = SignedDuration::ZERO;
-        let mut previous: Option<SignedDuration> = None;
-        let mut lo = a;
-        while lo < b {
-            let cycles = times(self.cyclic_after(lo).min(b.duration_since(lo)), CYCLE);
-            if cycles > 1 {
-                total += self.between(lo, lo + CYCLE) * cycles;
-                lo += CYCLE * cycles;
-                previous = None;
-                continue;
-            }
-            let hi = lo.checked_add(CHUNK).unwrap_or(Timestamp::MAX).min(b);
-            let whole = hi.duration_since(lo) == CHUNK;
-            let time = match previous {
-                Some(time) if whole && self.repeats(lo) => time,
-                _ => self
-                    .working_time(lo, hi)
-                    .iter()
-                    .map(|block| block.end.duration_since(block.start))
-                    .sum(),
-            };
-            total += time;
-            previous = whole.then_some(time);
-            lo = hi;
-        }
-        total
+        kernel::between(self, a, b)
     }
 
     /// The earliest instant with working time `d` after `t`.
@@ -306,122 +239,77 @@ pub(crate) trait Search {
 
     /// `add` for `d >= 0`.
     fn forward(&self, t: Timestamp, d: SignedDuration) -> Result<Timestamp, Error> {
-        if d.is_zero() {
-            return Ok(t);
-        }
-        let mut left = d;
-        let mut last_work = t;
-        let mut previous: Option<Week> = None;
-        let mut cycle: Option<Cycle> = None;
-        let mut lo = t;
-        while lo < Timestamp::MAX {
-            let cyclic = self.cyclic_after(lo);
-            let gap = lo.duration_since(last_work);
-            match cycle {
-                Some(entered) if lo.duration_since(entered.at) == CYCLE => {
-                    if let Some((n, time)) = entered.skip(left, gap, cyclic) {
-                        left -= time * n;
-                        last_work += CYCLE * n;
-                        lo += CYCLE * n;
-                    }
-                    cycle = None;
-                }
-                None if left < d && cyclic > CYCLE => cycle = Some(Cycle { at: lo, left, gap }),
-                _ => {}
-            }
-            let hi = lo.checked_add(CHUNK).unwrap_or(Timestamp::MAX);
-            let whole = hi.duration_since(lo) == CHUNK;
-            if let Some(week) = previous {
-                if left > week.time && whole && self.repeats(lo) {
-                    left -= week.time;
-                    last_work = hi - week.edge;
-                    lo = hi;
-                    continue;
-                }
-            }
-            let mut time = SignedDuration::ZERO;
-            for block in self.working_time(lo, hi) {
-                if block.start.duration_since(last_work) > self.search_limit() {
-                    return Err(Error::NoWorkingTime);
-                }
-                let length = block.end.duration_since(block.start);
-                if left <= length {
-                    return block.start.checked_add(left).map_err(|_| Error::OutOfRange);
-                }
-                left -= length;
-                time += length;
-                last_work = block.end;
-            }
-            if hi.duration_since(last_work) > self.search_limit() {
-                return Err(Error::NoWorkingTime);
-            }
-            previous = (whole && time.is_positive()).then(|| Week {
-                time,
-                edge: hi.duration_since(last_work),
-            });
-            lo = hi;
-        }
-        Err(Error::OutOfRange)
+        answer(kernel::forward(
+            self,
+            t,
+            d,
+            self.search_limit(),
+            Timestamp::MAX,
+        ))
     }
 
     /// `sub` for `d >= 0`.
     fn backward(&self, t: Timestamp, d: SignedDuration) -> Result<Timestamp, Error> {
-        if d.is_zero() {
-            return Ok(t);
-        }
-        let mut left = d;
-        let mut last_work = t;
-        let mut previous: Option<Week> = None;
-        let mut cycle: Option<Cycle> = None;
-        let mut hi = t;
-        while hi > Timestamp::MIN {
-            let cyclic = self.cyclic_before(hi);
-            let gap = last_work.duration_since(hi);
-            match cycle {
-                Some(entered) if entered.at.duration_since(hi) == CYCLE => {
-                    if let Some((n, time)) = entered.skip(left, gap, cyclic) {
-                        left -= time * n;
-                        last_work -= CYCLE * n;
-                        hi -= CYCLE * n;
-                    }
-                    cycle = None;
-                }
-                None if left < d && cyclic > CYCLE => cycle = Some(Cycle { at: hi, left, gap }),
-                _ => {}
-            }
-            let lo = hi.checked_sub(CHUNK).unwrap_or(Timestamp::MIN);
-            let whole = hi.duration_since(lo) == CHUNK;
-            if let Some(week) = previous {
-                if left > week.time && whole && self.repeats(hi) {
-                    left -= week.time;
-                    last_work = lo + week.edge;
-                    hi = lo;
-                    continue;
-                }
-            }
-            let mut time = SignedDuration::ZERO;
-            for block in self.working_time(lo, hi).into_iter().rev() {
-                if last_work.duration_since(block.end) > self.search_limit() {
-                    return Err(Error::NoWorkingTime);
-                }
-                let length = block.end.duration_since(block.start);
-                if left <= length {
-                    return block.end.checked_sub(left).map_err(|_| Error::OutOfRange);
-                }
-                left -= length;
-                time += length;
-                last_work = block.start;
-            }
-            if last_work.duration_since(lo) > self.search_limit() {
-                return Err(Error::NoWorkingTime);
-            }
-            previous = (whole && time.is_positive()).then(|| Week {
-                time,
-                edge: last_work.duration_since(lo),
-            });
-            hi = lo;
-        }
-        Err(Error::OutOfRange)
+        answer(kernel::backward(
+            self,
+            t,
+            d,
+            self.search_limit(),
+            Timestamp::MIN,
+        ))
+    }
+}
+
+fn answer(found: Result<Timestamp, Stop>) -> Result<Timestamp, Error> {
+    found.map_err(|stop| match stop {
+        Stop::NoWorkingTime => Error::NoWorkingTime,
+        Stop::OutOfRange => Error::OutOfRange,
+    })
+}
+
+// `kernel::Chunks` stays out of scope, as its `repeats`, `cyclic_after` and
+// `cyclic_before` would clash with those of `Search` in method calls.
+impl<S: Search> kernel::Chunks for S {
+    type Time = Timestamp;
+
+    #[inline]
+    fn blocks(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block> {
+        self.working_time(lo, hi)
+    }
+
+    #[inline]
+    fn chunk_end(&self, lo: Timestamp, end: Timestamp) -> Timestamp {
+        lo.checked_add(CHUNK).unwrap_or(Timestamp::MAX).min(end)
+    }
+
+    #[inline]
+    fn chunk_start(&self, hi: Timestamp, first: Timestamp) -> Timestamp {
+        hi.checked_sub(CHUNK).unwrap_or(Timestamp::MIN).max(first)
+    }
+
+    #[inline]
+    fn is_week(&self, lo: Timestamp, hi: Timestamp) -> bool {
+        hi.duration_since(lo) == CHUNK
+    }
+
+    #[inline]
+    fn repeats(&self, at: Timestamp) -> bool {
+        Search::repeats(self, at)
+    }
+
+    #[inline]
+    fn cycle() -> SignedDuration {
+        CYCLE
+    }
+
+    #[inline]
+    fn cyclic_after(&self, at: Timestamp) -> SignedDuration {
+        Search::cyclic_after(self, at)
+    }
+
+    #[inline]
+    fn cyclic_before(&self, at: Timestamp) -> SignedDuration {
+        Search::cyclic_before(self, at)
     }
 }
 
@@ -518,7 +406,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
 
     use super::{
-        Block, Cycle, Error, Range, Search, SignedDuration, Timestamp, CHUNK, CYCLE, FIRST_WINDOW,
+        Block, Error, Range, Search, SignedDuration, Timestamp, CHUNK, CYCLE, FIRST_WINDOW,
     };
 
     #[test]
@@ -688,15 +576,90 @@ mod tests {
     }
 
     #[test]
-    fn a_gap_longer_than_on_the_way_in_stops_a_skip() {
+    fn chunks_and_skips_move_on_inside_the_range() {
+        use crate::kernel::{skip, Chunks};
+
+        let source = Cyclic::new(at("2200-01-01T00:00:00Z")..at("2301-01-01T00:00:00Z"));
+        let nano = SignedDuration::from_nanos(1);
+        let mut skips = 0;
+        for lo in [
+            Timestamp::MIN,
+            Timestamp::MIN + CHUNK,
+            at("1000-01-01T00:00:00Z"),
+            at("2250-01-01T00:00:00Z"),
+            Timestamp::MAX - CHUNK,
+            Timestamp::MAX - nano,
+        ] {
+            for length in [
+                nano,
+                CHUNK - nano,
+                CHUNK,
+                CHUNK + nano,
+                CYCLE * 2,
+                CYCLE * 3,
+            ] {
+                let end = lo.checked_add(length).unwrap_or(Timestamp::MAX);
+                let hi = source.chunk_end(lo, end);
+                assert!(lo < hi && hi <= end, "chunk of {lo}..{end} ends at {hi}");
+                let start = source.chunk_start(end, lo);
+                assert!(
+                    lo <= start && start < end,
+                    "chunk of {lo}..{end} starts at {start}"
+                );
+                if let Some((_, next)) = skip(&source, lo, end) {
+                    assert!(lo < next && next <= end, "{lo}..{end} skips to {next}");
+                    skips += 1;
+                }
+            }
+        }
+        assert!(skips > 0);
+    }
+
+    #[test]
+    fn a_walk_skips_the_cycles_that_leave_work_to_find() {
+        use crate::kernel;
+
         let h = SignedDuration::from_hours;
-        let entered = Cycle {
-            at: at("2400-01-01T00:00:00Z"),
+        let start = at("2400-01-01T00:00:00Z");
+        // Each cycle holds the work found since `start`: 10 hours less `left`.
+        let entered = |cycles: i32| kernel::Cycle {
+            at: start,
             left: h(10),
             gap: h(1),
+            cyclic: CYCLE * cycles,
         };
-        assert_eq!(entered.skip(h(6), h(1), CYCLE * 3), Some((1, h(4))));
-        assert_eq!(entered.skip(h(6), h(2), CYCLE * 3), None);
+        // The time a walk one cycle past `start` skips, and the work left after
+        // it, when the supported instants go on for `range` cycles. Both
+        // directions must agree.
+        let skip = |left, gap, cycles: i32, range: i32| {
+            let (lo, hi) = (start + CYCLE, start - CYCLE);
+            let (last, first) = (lo + CYCLE * range, hi - CYCLE * range);
+            let ahead =
+                kernel::skip_ahead::<Cyclic>(entered(cycles), CYCLE, lo, lo - gap, left, last);
+            let back =
+                kernel::skip_back::<Cyclic>(entered(cycles), CYCLE, hi, hi + gap, left, first);
+            let ahead = ahead.map(|(next, work, rest)| {
+                assert_eq!(work, next - gap);
+                (next.duration_since(lo), rest)
+            });
+            let back = back.map(|(next, work, rest)| {
+                assert_eq!(work, next + gap);
+                (hi.duration_since(next), rest)
+            });
+            assert_eq!(ahead, back);
+            ahead
+        };
+        let by = |n: i32, left| Some((CYCLE * n, left));
+
+        assert_eq!(skip(h(7), h(1), 9, 9), by(2, h(1)));
+        assert_eq!(skip(h(8), h(1), 9, 9), by(3, h(2)));
+        assert_eq!(skip(h(8), h(1), 3, 9), by(2, h(4)));
+        assert_eq!(skip(h(8), h(1), 9, 1), by(1, h(6)));
+        assert_eq!(skip(h(5), h(1), 9, 9), None);
+        assert_eq!(skip(h(4), h(1), 9, 9), None);
+        assert_eq!(skip(h(8), h(1), 1, 9), None);
+        assert_eq!(skip(h(10), h(1), 9, 9), None);
+        assert_eq!(skip(h(8), h(2), 9, 9), None);
     }
 
     #[test]
