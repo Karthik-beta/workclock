@@ -607,6 +607,9 @@ jobs:
           test "$(python -c 'import workclock; print(workclock.__version__)')" = "$expected"
       - name: Test host time zones and locales
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15'
+        env:
+          # The suite uses one core and the runner has four.
+          HOST_MATRIX_JOBS: "4"
         run: |
           # Apply every locale category before pytest loads the suite.
           bash .github/scripts/run-host-matrix.sh uv run --no-sync python -c '
