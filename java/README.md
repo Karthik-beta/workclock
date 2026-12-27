@@ -2,16 +2,24 @@
 
 A Java binding of the workclock [C ABI](../spec/contract-v1.md) for JDK 25 or
 later on 64-bit platforms, using the Foreign Function and Memory API. It has no
-runtime dependency and is not published to Maven Central. Build the native
-library from the repository root:
+runtime dependency. Not released yet: it is not on Maven Central.
+
+The jar carries the native library for `linux-x64`, `linux-arm64` (glibc 2.35 or
+later), `osx-arm64` and `win-x64` (needs the Visual C++ runtime). Run your
+application with `--enable-native-access=ALL-UNNAMED`. The library is extracted
+to a new directory under `java.io.tmpdir`, which must allow loading it; on
+Windows the copy stays there after exit.
+
+`-Dworkclock.library=<file>` loads that file instead. `java.library.path` is not
+searched, because on Windows it includes the current directory. On other
+platforms, or when you compile the sources yourself, build the library from the
+repository root and name it, such as
+`-Dworkclock.library=target/release/libworkclock_ffi.so`:
 
 ```sh
 cargo build -p workclock-ffi --locked --release
 javac -d java/out $(find java/src/main -name '*.java')
 ```
-
-The library is loaded from `java.library.path`. Run your application with
-`-Djava.library.path=target/release --enable-native-access=ALL-UNNAMED`.
 
 ```java
 try (var schedule = Schedule.fromJson("""
@@ -39,9 +47,23 @@ The test program reads pairs of conformance stream and transcript paths.
 cargo build -p workclock-ffi --locked
 python3 tests/fixtures/conformance.py flatten target/conformance
 javac -d java/out $(find java/src -name '*.java')
-java --enable-native-access=ALL-UNNAMED -Djava.library.path=target/debug \
+java --enable-native-access=ALL-UNNAMED -Dworkclock.library=target/debug/libworkclock_ffi.so \
   -cp java/out io.github.karthikbeta.workclock.WorkclockTest \
   target/conformance/workclock-conformance.jsonl target/conformance/java.jsonl
 python3 tests/fixtures/conformance.py check \
   target/conformance/workclock-conformance.jsonl target/conformance/java.jsonl
 ```
+
+## Package
+
+`java/package.sh` builds the jar, the sources and javadoc jars and the pom with
+the JDK. It takes the native libraries from the archives that
+`.github/workflows/c-package.yml` builds and never compiles them. Unpack all four
+into one directory:
+
+```sh
+bash java/package.sh /path/to/archives java/out/package
+```
+
+The version in `java/pom.xml` must match the workspace version in `Cargo.toml`.
+CI runs the same tests against the packed jar on all four platforms.
