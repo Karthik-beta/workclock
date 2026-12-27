@@ -1,0 +1,13 @@
+diff --git a/crates/workclock/src/kernel.rs b/crates/workclock/src/kernel.rs
+index e1ea860..2696067 100644
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -118,7 +118,7 @@ pub fn subtract(on: &[Span], off: &[Span]) -> Vec<Span> {
+                 }
+             }
+         }
+-        if start < block.end {
++        if start <= block.end {
+             out.push(Span {
+                 start,
+                 end: block.end,

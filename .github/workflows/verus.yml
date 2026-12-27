@@ -10,6 +10,7 @@ on:
     paths:
       - .github/workflows/verus.yml
       - crates/workclock/src/kernel.rs
+      - .github/scripts/verus-controls.sh
       - verification/**
 
 permissions:
@@ -48,3 +49,5 @@ jobs:
       - name: Prove
         working-directory: verification
         run: cargo verus verify --locked --fwd-verus-args-to roots -- --no-cheating --time
+      - name: Break the code and check that the proofs fail
+        run: bash .github/scripts/verus-controls.sh
