@@ -46,7 +46,7 @@ RUST_CASES = {
         "combinations/difference",
     ],
 }
-SPEEDUPS = ["businesstimedelta", "stdlib"]
+SPEEDUPS = ["businesstimedelta", "business-duration", "stdlib"]
 # Absolute, because the report is also shown on a workflow run's summary page.
 README = "https://github.com/Karthik-beta/workclock/blob/main/benchmarks/README.md"
 
@@ -207,14 +207,14 @@ def machine() -> list[tuple[str, str]]:
 
 
 def baseline(implementation: str, against: str) -> str:
-    """The row a "vs businesstimedelta" or "vs stdlib" cell divides by.
+    """The row a "vs ..." cell divides by.
 
     "vs stdlib" compares with the hand-written loop in the same language. Rust's
     standard library has no time zones, so Rust has no such row.
     """
-    if against == "businesstimedelta":
-        return "Python, businesstimedelta"
-    return implementation.partition(",")[0] + ", stdlib"
+    if against == "stdlib":
+        return implementation.partition(",")[0] + ", stdlib"
+    return "Python, " + against
 
 
 def report(rows: list[Row]) -> str:
@@ -222,7 +222,7 @@ def report(rows: list[Row]) -> str:
     lines += [f"Cases and commands are in [README.md]({README}).", ""]
     lines += ["| Machine | |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in machine()]
-    for case in RUST_CASES:
+    for case in [*RUST_CASES, "business_duration"]:
         case_rows = sorted((r for r in rows if r.case == case), key=lambda r: r.median)
         medians = {r.implementation: r.median for r in case_rows}
         columns = [

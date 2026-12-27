@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+# The oldest pandas the batch methods support (ADR 0026), for ubuntu and
+# CPython 3.11; its dependencies come from uv.lock.
+pandas==2.3.3 \
+    --hash=sha256:b98560e98cb334799c0b07ca7967ac361a47326e9b4e5a7dfb5ab2b1c9d35a1b

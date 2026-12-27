@@ -5,11 +5,8 @@ import type { Rule, Schedule, Weekday } from 'workclock/web';
 
 export const weekdays: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
-/** What the demo and playground controls set. Dates and times are wall-clock in `timeZone`. */
-export interface DemoInputs {
-  slaHours: number;
-  openedDate: string;
-  openedTime: string;
+/** The schedule the controls set. Times are wall-clock in `timeZone`. */
+export interface ScheduleInputs {
   workStart: string;
   workEnd: string;
   /** The working days; the break applies on the same days. */
@@ -17,6 +14,13 @@ export interface DemoInputs {
   breakTime: { start: string; end: string } | null;
   holidays: string[];
   timeZone: string;
+}
+
+/** What the demo and playground controls set. */
+export interface DemoInputs extends ScheduleInputs {
+  slaHours: number;
+  openedDate: string;
+  openedTime: string;
 }
 
 /** The README scenario: due 09:30 on Wednesday 30 December 2026. */
@@ -64,7 +68,7 @@ export type StripResult = { ok: true; strip: Strip } | { ok: false; message: str
 
 type ScheduleClass = new (...args: ConstructorParameters<typeof Schedule>) => Schedule;
 
-export function rules(inputs: DemoInputs): Rule[] {
+export function rules(inputs: ScheduleInputs): Rule[] {
   const { days, breakTime } = inputs;
   const list: Rule[] = [{ type: 'workday', start: inputs.workStart, end: inputs.workEnd, days }];
   if (breakTime) list.push({ type: 'break', start: breakTime.start, end: breakTime.end, days });
@@ -73,15 +77,8 @@ export function rules(inputs: DemoInputs): Rule[] {
 }
 
 export function computeStrip(ScheduleCtor: ScheduleClass, inputs: DemoInputs): StripResult {
-  if (minutes(inputs.workEnd) <= minutes(inputs.workStart)) {
-    return { ok: false, message: 'The working day must end after it starts.' };
-  }
-  if (inputs.breakTime && minutes(inputs.breakTime.end) <= minutes(inputs.breakTime.start)) {
-    return { ok: false, message: 'The break must end after it starts.' };
-  }
-  if (inputs.days.length === 0) {
-    return { ok: false, message: 'Choose at least one working day.' };
-  }
+  const problem = scheduleProblem(inputs);
+  if (problem) return { ok: false, message: problem };
   let schedule: Schedule;
   try {
     schedule = new ScheduleCtor({ timeZone: inputs.timeZone, rules: rules(inputs) });
@@ -95,6 +92,16 @@ export function computeStrip(ScheduleCtor: ScheduleClass, inputs: DemoInputs): S
   } finally {
     schedule.free();
   }
+}
+
+/** Why the controls do not describe a schedule, or null. */
+export function scheduleProblem(inputs: ScheduleInputs): string | null {
+  if (minutes(inputs.workEnd) <= minutes(inputs.workStart)) return 'The working day must end after it starts.';
+  if (inputs.breakTime && minutes(inputs.breakTime.end) <= minutes(inputs.breakTime.start)) {
+    return 'The break must end after it starts.';
+  }
+  if (inputs.days.length === 0) return 'Choose at least one working day.';
+  return null;
 }
 
 function build(schedule: Schedule, inputs: DemoInputs): Strip {
@@ -172,7 +179,7 @@ function push(map: Map<string, Span[]>, start: Date, end: Date, timeZone: string
   else map.set(s.date, [span]);
 }
 
-function errorMessage(e: unknown, { breakTime }: DemoInputs): string {
+export function errorMessage(e: unknown, { breakTime }: ScheduleInputs): string {
   if (e instanceof Error && 'kind' in e && e.kind === 'no_working_time') {
     return breakTime
       ? `No working time: the working hours fall inside the ${breakTime.start}–${breakTime.end} break.`
@@ -211,7 +218,7 @@ function partsFormat(timeZone: string): Intl.DateTimeFormat {
   return format;
 }
 
-function local(d: Date, timeZone: string): { date: string; minute: number } {
+export function local(d: Date, timeZone: string): { date: string; minute: number } {
   const p: Record<string, string> = {};
   for (const part of partsFormat(timeZone).formatToParts(d)) p[part.type] = part.value;
   return { date: `${p.year}-${p.month}-${p.day}`, minute: Number(p.hour) * 60 + Number(p.minute) };

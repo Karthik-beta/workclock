@@ -10,14 +10,34 @@ on:
         description: Published workclock version, for example 0.5.0-rc.1
         required: true
         type: string
+  schedule:
+    # Daily: npm goes live when the maintainer approves it, after the release run.
+    - cron: "37 6 * * *"
   pull_request:
-    paths: [".github/workflows/registry-check.yml"]
+    paths:
+      - .github/workflows/registry-check.yml
+      - .github/scripts/registry_readme.py
 
 permissions:
   contents: read
 
 jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Empty on the schedule and on pull requests: the newest release.
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check that every registry holds the README
+        run: python3 .github/scripts/registry_readme.py ${VERSION:+"$VERSION"}
+
   registry:
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -25,7 +45,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     env:
-      VERSION: ${{ github.event_name == 'pull_request' && '0.4.1' || inputs.version }}
+      VERSION: ${{ github.event_name == 'pull_request' && '0.5.0' || inputs.version }}
     defaults:
       run:
         shell: bash

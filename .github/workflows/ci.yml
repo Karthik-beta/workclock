@@ -96,7 +96,7 @@ jobs:
           name: lcov
           path: lcov.info
       # The gate runs last so the summary and artifact exist when it fails.
-      - run: cargo llvm-cov report -p workclock --fail-under-lines 90
+      - run: cargo llvm-cov report -p workclock --fail-under-lines 90 --fail-under-regions 98
 
   ffi-c:
     runs-on: ubuntu-latest
@@ -109,7 +109,7 @@ jobs:
         with:
           toolchain: stable
       - run: cargo install --locked cbindgen@0.29.4
-      - name: Build both library forms and run the C client against them
+      - name: Build both library forms and run the C clients against them
         run: |
           cargo build -p workclock-ffi --locked
           cbindgen --config crates/workclock-ffi/cbindgen.toml --crate workclock-ffi --output target/workclock.h
@@ -119,6 +119,17 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/tests/client.c \
             target/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-static
           target/ffi-c-static
+
+          python3 tests/fixtures/conformance.py flatten target/conformance
+          stream=target/conformance/workclock-conformance.jsonl
+          cc -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/tests/replay.c \
+            -L target/debug -lworkclock_ffi -o target/ffi-c-replay-shared
+          LD_LIBRARY_PATH="$PWD/target/debug" target/ffi-c-replay-shared "$stream" target/conformance/c-shared.jsonl
+          cc -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/tests/replay.c \
+            target/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-replay-static
+          target/ffi-c-replay-static "$stream" target/conformance/c-static.jsonl
+          python3 tests/fixtures/conformance.py check "$stream" \
+            target/conformance/c-shared.jsonl target/conformance/c-static.jsonl
 
   ffi-miri:
     runs-on: ubuntu-latest
@@ -146,7 +157,7 @@ jobs:
           toolchain: nightly-2026-11-01
           components: rust-src
       - run: cargo install --locked cbindgen@0.29.4
-      - name: Run the instrumented C client and Rust library
+      - name: Run the instrumented C clients and Rust library
         env:
           RUSTFLAGS: -Zsanitizer=address -Zexternal-clangrt
           ASAN_OPTIONS: detect_leaks=1
@@ -158,10 +169,17 @@ jobs:
             -I target crates/workclock-ffi/tests/client.c \
             target/x86_64-unknown-linux-gnu/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-asan
           target/ffi-c-asan
+          python3 tests/fixtures/conformance.py flatten target/conformance
+          stream=target/conformance/workclock-conformance.jsonl
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address -fno-omit-frame-pointer \
+            -I target crates/workclock-ffi/tests/replay.c \
+            target/x86_64-unknown-linux-gnu/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-replay-asan
+          target/ffi-c-replay-asan "$stream" target/conformance/c-asan.jsonl
+          python3 tests/fixtures/conformance.py check "$stream" target/conformance/c-asan.jsonl
 
   # Counts instructions under Valgrind (benchmarks/README.md). On a pull
   # request, base and head run in this one job with one toolchain, and more
-  # than 3% extra instructions in `single` or `year` fails it.
+  # than 3% extra instructions in a gated case fails it.
   instructions:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -451,6 +469,7 @@ jobs:
           uv run coverage json -o "$RUNNER_TEMP/coverage.json"
           jq -r '.totals | "### Python branch coverage\n\(.covered_branches) of \(.num_branches) branches (\(10000 * .covered_branches / .num_branches | floor / 100)%)"' \
             "$RUNNER_TEMP/coverage.json" >> "$GITHUB_STEP_SUMMARY"
+          jq -e '.totals | 100 * .covered_branches / .num_branches >= 98' "$RUNNER_TEMP/coverage.json"
       # Reuses the extension that `uv sync` compiled.
       - run: uv build --wheel --out-dir dist
       - name: Install the wheel into fresh environments
@@ -486,6 +505,12 @@ jobs:
           locale.setlocale(locale.LC_ALL, "")
           raise SystemExit(pytest.main())
           '
+      # uv.lock holds the newest pandas; this repeats its tests on 2.3.
+      - name: Test with pandas 2.3
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: |
+          uv pip install --require-hashes --no-deps -r .github/pandas-2.3.txt
+          uv run --no-sync pytest tests/python/test_pandas.py tests/python/test_compat.py
 
   # The free-threaded build of CPython: the test suite on a version-specific
   # build, then the abi3t wheel the release publishes (ADR 0013), imported
@@ -619,14 +644,12 @@ jobs:
         working-directory: website
       - run: npm run test:a11y
         working-directory: website
-      # lychee checks Python source links against the checkout and the
-      # site's relative and absolute links against out/. It skips Next.js'
-      # __next.*.txt prefetch files, which repeat each page's links, and goes
-      # slowly enough that github.com does not answer 503. It skips the
+      # lychee checks links to files on main against the checkout, so that a
+      # pull request can link to files it adds and github.com does not answer
+      # 503, and the site's own links against out/. It skips Next.js'
+      # __next.*.txt prefetch files, which repeat each page's links, the
       # CHANGELOG's release links, which exist only once the tag is pushed,
-      # and npmjs.com, which answers automated requests with 403. Links to
-      # ADRs and Python tests on main are checked against the checkout so
-      # a pull request can link to files it adds.
+      # and npmjs.com, which answers automated requests with 403.
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
@@ -637,10 +660,8 @@ jobs:
             --exclude-path '/__next\.'
             --root-dir ${{ github.workspace }}/website/out
             --index-files index.html
-            --remap '^https://github\.com/Karthik-beta/workclock/blob/main/(python/workclock/(?:[a-z0-9_]+/)*[a-z0-9_]+\.py)$ file://${{ github.workspace }}/$1'
+            --remap '^https://github\.com/Karthik-beta/workclock/blob/main/(.+)$ file://${{ github.workspace }}/$1'
             --remap 'https://workclock\.karthik\.nz/(.*) file://${{ github.workspace }}/website/out/$1'
-            --remap 'https://github\.com/Karthik-beta/workclock/blob/main/docs/adr/([0-9a-z-]+\.md) file://${{ github.workspace }}/docs/adr/$1'
-            --remap '^https://github\.com/Karthik-beta/workclock/blob/main/tests/python/((?:[a-z0-9_]+/)*test_[a-z0-9_]+\.py)(#L[0-9]+)?$ file://${{ github.workspace }}/tests/python/$1$2'
             --exclude '^https://(claude\.ai|chatgpt\.com|www\.npmjs\.com)/'
             --exclude '^https://github\.com/Karthik-beta/workclock/(compare|releases/tag)/'
             'website/out/**/*.html' 'website/out/**/*.md' 'website/out/**/*.txt'
@@ -772,6 +793,7 @@ jobs:
       - run: python3 .github/scripts/changelog_test.py
       - run: python3 .github/scripts/package_check_test.py
       - run: python3 .github/scripts/study_test.py
+      - run: python3 .github/scripts/registry_readme_test.py
 
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.

@@ -4,62 +4,88 @@ Cases and commands are in [README.md](https://github.com/Karthik-beta/workclock/
 
 | Machine | |
 |---|---|
-| Date | 2026-10-26 |
-| Run | [40285792116](https://github.com/Karthik-beta/workclock/actions/runs/40285792116) |
-| Runner | GitHub-hosted ubuntu24, image 20261023.334.3 |
-| CPU | AMD EPYC 7763 64-Core Processor, 4 logical cores |
+| Date | 2026-12-27 |
+| Run | [52085968766](https://github.com/Karthik-beta/workclock/actions/runs/52085968766) |
+| Runner | GitHub-hosted ubuntu26, image 20261214.36.1 |
+| CPU | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz, 4 logical cores |
 | Memory | 16 GiB |
-| OS | Linux-6.17.0-1022-azure-x86_64-with-glibc2.39 |
-| Rust | rustc 1.99.1 (58cf8f9c3 2026-10-13) |
-| Python | 3.15.1 |
-| Node.js | v26.12.1 |
+| OS | Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 |
+| Rust | rustc 1.101.0 (4fe83d837 2026-12-22) |
+| Python | 3.15.3 |
+| Node.js | v26.15.0 |
 
 ## single
 
 | Implementation | Median | p95 | Samples | vs businesstimedelta | vs stdlib |
 |---|---|---|---|---|---|
-| Rust | 1.19 µs | 1.2 µs | 100 | 140× | |
-| JavaScript | 1.77 µs | 1.81 µs | 1109598 | 95× | 5.1× |
-| Python, workclock | 3.96 µs | 4.08 µs | 50564 | 43× | 1× |
-| Python, stdlib | 4.01 µs | 4.12 µs | 41903 | 42× | 1× |
-| Python, workclock.compat, python-holidays | 6.93 µs | 7.33 µs | 1829 | 24× | 0.58× |
-| Python, workclock.compat | 7.24 µs | 14 µs | 9427 | 23× | 0.55× |
-| JavaScript, stdlib | 9.06 µs | 9.6 µs | 173166 | 19× | 1× |
-| Python, businesstimedelta | 169 µs | 182 µs | 3879 | 1× | 0.024× |
-| Python, businesstimedelta, python-holidays | 196 µs | 210 µs | 2790 | 0.86× | 0.02× |
+| Rust | 1.22 µs | 1.23 µs | 100 | 140× | |
+| JavaScript | 2.2 µs | 2.31 µs | 894627 | 76× | 4.6× |
+| Python, stdlib | 3.91 µs | 4 µs | 38222 | 43× | 1× |
+| Python, workclock | 3.94 µs | 4.1 µs | 41146 | 42× | 0.99× |
+| Python, workclock.compat | 6.84 µs | 7.09 µs | 7139 | 24× | 0.57× |
+| Python, workclock.compat, python-holidays | 6.97 µs | 42.6 µs | 855 | 24× | 0.56× |
+| JavaScript, stdlib | 10 µs | 11.1 µs | 159820 | 17× | 1× |
+| Python, businesstimedelta | 166 µs | 174 µs | 3623 | 1× | 0.023× |
+| Python, businesstimedelta, python-holidays | 191 µs | 207 µs | 2057 | 0.87× | 0.02× |
 
 ## year
 
 | Implementation | Median | p95 | Samples | vs businesstimedelta | vs stdlib |
 |---|---|---|---|---|---|
-| Rust | 84.5 µs | 86.9 µs | 100 | 630× | |
-| Python, workclock | 85.4 µs | 96.1 µs | 8093 | 620× | 8.4× |
-| Python, workclock.compat | 88.7 µs | 100 µs | 5481 | 600× | 8.1× |
-| JavaScript | 106 µs | 114 µs | 18747 | 500× | 16× |
-| Python, stdlib | 719 µs | 747 µs | 1256 | 74× | 1× |
-| JavaScript, stdlib | 1.71 ms | 1.74 ms | 891 | 31× | 1× |
-| Python, businesstimedelta | 53 ms | 54.7 ms | 19 | 1× | 0.014× |
+| Rust | 85 µs | 86.1 µs | 100 | 610× | |
+| Python, workclock | 86.8 µs | 92.2 µs | 6561 | 600× | 8.2× |
+| Python, workclock.compat | 89.8 µs | 96 µs | 3941 | 580× | 8× |
+| JavaScript | 111 µs | 118 µs | 17810 | 470× | 17× |
+| Python, stdlib | 715 µs | 734 µs | 1347 | 73× | 1× |
+| JavaScript, stdlib | 1.94 ms | 1.99 ms | 802 | 27× | 1× |
+| Python, businesstimedelta | 52.3 ms | 52.5 ms | 20 | 1× | 0.014× |
 
 ## batch
 
 | Implementation | Median | p95 | Samples | vs businesstimedelta | vs stdlib |
 |---|---|---|---|---|---|
-| Rust | 1.96 s | 1.97 s | 10 | 300× | |
-| Python, workclock between_many, NumPy | 2.13 s | 2.15 s | 5 | 280× | 4.7× |
-| JavaScript, betweenMany, Float64Array | 2.54 s | 2.55 s | 5 | 230× | 15× |
-| JavaScript, between in a loop | 2.68 s | 2.68 s | 5 | 220× | 14× |
-| JavaScript, betweenMany, Dates | 2.68 s | 2.71 s | 5 | 220× | 14× |
-| Python, workclock between_many | 3.42 s | 3.45 s | 5 | 170× | 2.9× |
-| Python, workclock | 4.6 s | 4.62 s | 3 | 130× | 2.2× |
-| Python, workclock.compat | 7.99 s | 8.01 s | 3 | 74× | 1.2× |
-| Python, stdlib | 9.95 s | 9.95 s | 3 | 60× | 1× |
-| JavaScript, stdlib | 38.3 s | 39 s | 5 | 16× | 1× |
-| Python, businesstimedelta | 9.9 min | 9.9 min | 1 | 1× | 0.017× |
+| Rust | 1.98 s | 1.98 s | 10 | 300× | |
+| Python, workclock between_many, NumPy | 2.14 s | 2.14 s | 5 | 280× | 4.9× |
+| JavaScript, betweenMany, Float64Array | 2.66 s | 2.68 s | 5 | 220× | 14× |
+| JavaScript, betweenMany, Dates | 3.14 s | 3.15 s | 5 | 190× | 12× |
+| JavaScript, between in a loop | 3.21 s | 3.24 s | 5 | 190× | 12× |
+| Python, workclock between_many | 3.47 s | 3.48 s | 5 | 170× | 3× |
+| Python, workclock | 4.61 s | 4.62 s | 3 | 130× | 2.3× |
+| Python, workclock.compat | 7.98 s | 8.07 s | 3 | 74× | 1.3× |
+| Python, stdlib | 10.4 s | 10.4 s | 3 | 57× | 1× |
+| JavaScript, stdlib | 38.3 s | 38.8 s | 5 | 15× | 1× |
+| Python, businesstimedelta | 9.9 min | 9.9 min | 1 | 1× | 0.018× |
+
+## changes
+
+| Implementation | Median | p95 | Samples |
+|---|---|---|---|
+| Rust, next_change_closed | 2.76 µs | 2.79 µs | 100 |
+| Rust, next_change_open | 3.85 µs | 3.89 µs | 100 |
+| Rust, previous_change_closed | 3.88 µs | 3.91 µs | 100 |
+| Rust, status_closed | 4.2 µs | 4.23 µs | 100 |
+| Rust, previous_change_open | 4.37 µs | 4.4 µs | 100 |
+| Rust, status_open | 5.3 µs | 5.32 µs | 100 |
+
+## holiday_expansion
+
+| Implementation | Median | p95 | Samples |
+|---|---|---|---|
+| Rust, one_year | 2.06 µs | 2.1 µs | 100 |
+| Rust, thirty_years | 22.8 µs | 23.6 µs | 100 |
+
+## combinations
+
+| Implementation | Median | p95 | Samples |
+|---|---|---|---|
+| Rust, union | 3.79 µs | 3.8 µs | 100 |
+| Rust, intersection | 3.79 µs | 3.8 µs | 100 |
+| Rust, difference | 3.79 µs | 3.83 µs | 100 |
 
 ## 0.5.0 release candidate
 
 Measured between 2026-12-19 and 2026-12-23, before the 0.5.0 release. The
-tables above are from 2026-10-26, on another runner.
+tables above are from the released 0.5.0, on another runner.
 
 ### v0.4.1 comparison
 

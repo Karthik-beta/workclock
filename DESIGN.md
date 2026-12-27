@@ -886,6 +886,15 @@ batch methods read them as UTC and return `datetime64` results in UTC.
 When the first argument of a batch method is a NumPy array, the two arguments
 broadcast together under NumPy's rules; lists must have the same length.
 
+**pandas.** `between_many`, `add_many` and `sub_many` also take a `Series` with a
+zone-aware dtype, converted to UTC and passed down the NumPy path. The result
+is a `Series` with the same index: `timedelta64[us]`, or datetimes in the zone
+of the input. The second argument is a `Series` with an equal index or a single
+value; different indexes raise `ValueError` rather than being aligned. A missing value gives a
+missing result, because open tickets are normal in a column, while NumPy arrays
+keep rejecting `NaT`. A naive `Series` and digits below a microsecond raise
+`ValueError`. pandas is not a dependency.
+
 | ID | Binding | Input | Result |
 |---|---|---|---|
 | N1 | Python typed | `schedule.between(datetime(2026, 1, 5, 10), aware)` | `ValueError` |
@@ -1067,14 +1076,14 @@ release's README examples and edge cases with workclock.
 `between`, one `between` across a year with bank holidays, and `between` for
 1,000,000 pairs of up to a week each. Medians from
 [benchmarks/RESULTS.md](benchmarks/RESULTS.md), which comes from a
-[GitHub Actions run](https://github.com/Karthik-beta/workclock/actions/runs/40285792116)
+[GitHub Actions run](https://github.com/Karthik-beta/workclock/actions/runs/52085968766)
 on a GitHub-hosted Ubuntu runner:
 
 | Case | Rust | JavaScript | Python | compat | Python stdlib | JavaScript stdlib | businesstimedelta 1.0.1 |
 |---|---|---|---|---|---|---|---|
-| single | 1.19 µs | 1.77 µs | 3.96 µs | 7.24 µs | 4.01 µs | 9.06 µs | 169 µs |
-| year | 84.5 µs | 106 µs | 85.4 µs | 88.7 µs | 719 µs | 1.71 ms | 53 ms |
-| batch, 1M pairs | 1.96 s | 2.54 s | 2.13 s | 7.99 s | 9.95 s | 38.3 s | 9.9 min |
+| single | 1.22 µs | 2.2 µs | 3.94 µs | 6.84 µs | 3.91 µs | 10 µs | 166 µs |
+| year | 85 µs | 111 µs | 86.8 µs | 89.8 µs | 715 µs | 1.94 ms | 52.3 ms |
+| batch, 1M pairs | 1.98 s | 2.66 s | 2.14 s | 7.98 s | 10.4 s | 38.3 s | 9.9 min |
 
 The stdlib columns are a loop written by hand for this one schedule, with
 `datetime` and `zoneinfo` or with `Temporal`
@@ -1083,7 +1092,7 @@ The batch row uses the fastest form each binding offers: `betweenMany` on
 `Float64Array`s and `between_many` on NumPy arrays. compat, businesstimedelta
 and the stdlib loops loop over the pairs. In the year case the engine's
 work dominates, so Rust and Python are level, and JavaScript, running the
-engine as WebAssembly, takes about a quarter longer. Runner CPUs vary between
+engine as WebAssembly, takes about 30% longer. Runner CPUs vary between
 runs: three runs on 2026-10-26 differed by about 20% in time, but the
 speed-ups over businesstimedelta stayed within about 6%.
 
@@ -1098,17 +1107,17 @@ one period at a time in Python.
 **Against the standard library.** The hand-written loop builds two intervals
 for every local date, so its cost grows with the number of days in a span. For
 one short span that is about as much work as crossing into the engine: from
-Python the loop takes 4.01 µs and workclock 3.96 µs, and compat, with its
-extra checks, is slower than the loop. Over a year workclock is 8.4× faster
-in Python and 16× in JavaScript. `Temporal`, new in Node.js 26, costs more
+Python the loop takes 3.91 µs and workclock 3.94 µs, and compat, with its
+extra checks, is slower than the loop. Over a year workclock is 8.2× faster
+in Python and 17× in JavaScript. `Temporal`, new in Node.js 26, costs more
 per date than Python's `datetime`, so the JavaScript loop is the slower of the
 two in every case.
 
 **Crossing the boundary.** The engine needs about 1.2 µs for the single case.
-A call from JavaScript costs about 0.6 µs more. A call from the typed Python
-API costs about 2.8 µs more, spent converting aware datetimes to epoch
+A call from JavaScript costs about 1 µs more. A call from the typed Python
+API costs about 2.7 µs more, spent converting aware datetimes to epoch
 microseconds and the result back to a `timedelta`, and in the call itself.
-compat adds about 3.3 µs on top. It keeps the engine schedule it built from its
+compat adds about 2.9 µs on top. It keeps the engine schedule it built from its
 rule objects, but because businesstimedelta's rules are mutable, every call
 compares the attributes the schedule was built from with their current
 values, and builds it again only when they differ.
@@ -1116,9 +1125,9 @@ values, and builds it again only when they differ.
 **Batches.** A batch call converts its inputs once and then runs the engine
 on every pair with the GIL released. With NumPy arrays the conversion is
 vectorized, and 1M pairs take about as long as from Rust. From lists of
-datetimes the per-item conversion stays in Python (3.42 s), and a loop of
-`between` calls pays the whole crossing every time (4.6 s). In JavaScript the
-crossing is cheap: a loop is only about 5% slower than `betweenMany` on
+datetimes the per-item conversion stays in Python (3.47 s), and a loop of
+`between` calls pays the whole crossing every time (4.61 s). In JavaScript the
+crossing is cheap: a loop is only about 20% slower than `betweenMany` on
 `Float64Array`s.
 
 ## Decisions
