@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Karthik P
 # SPDX-License-Identifier: MIT
 
-"""The three cases from `benchmarks/README.md`.
+"""The cases from `benchmarks/README.md`.
 
 Each runs against workclock's typed API, its businesstimedelta-compatible API,
 businesstimedelta 1.0.1 itself and `stdlib.py`, a hand-written loop over
@@ -12,14 +12,16 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+import business_duration
 import businesstimedelta
 import holidays
 import numpy as np
 import pytest
 import stdlib
-from cases import Between, office, pairs, rules
+from cases import BUSINESS_DURATION, Between, office, pairs, rules
 from pytest_benchmark.fixture import BenchmarkFixture
 from workclock import compat
+from workclock.compat.business_duration import businessDuration
 
 IMPLEMENTATIONS: dict[str, Callable[[], Between]] = {
     "workclock": lambda: office().between,
@@ -52,6 +54,24 @@ def test_single_python_holidays(benchmark: BenchmarkFixture, module: Any) -> Non
     a = datetime(2026, 3, 10, 10, 15, tzinfo=UTC)
     b = datetime(2026, 3, 10, 15, 45, tzinfo=UTC)
     benchmark(between, a, b)
+
+
+@pytest.mark.benchmark(group="business_duration")
+@pytest.mark.parametrize(
+    ("implementation", "function"),
+    [
+        ("workclock.compat.business_duration", businessDuration),
+        ("business-duration", business_duration.businessDuration),
+    ],
+    ids=["compat", "upstream"],
+)
+def test_business_duration(
+    benchmark: BenchmarkFixture,
+    implementation: str,
+    function: Callable[..., float],
+) -> None:
+    benchmark.extra_info["implementation"] = implementation
+    assert benchmark(function, *BUSINESS_DURATION) == 5.5
 
 
 @pytest.mark.benchmark(group="year")

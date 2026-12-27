@@ -311,7 +311,9 @@ npm run test:a11y
 
 The `instructions` CI job counts the instructions the benchmark cases execute,
 under Valgrind, on both the base and the head of a pull request. It fails if
-`single` or `year` executes over 3% more instructions in Rust or in Python.
+`single`, `year` or a `changes`, `holiday_expansion` or `combinations` case
+executes over 3% more instructions in Rust, or `single`, `year` or
+`business_duration` in Python.
 The counts are on the job's summary page. To count locally on Linux or WSL, see
 [Instruction counts](benchmarks/README.md#instruction-counts) in
 `benchmarks/README.md`.

@@ -14,6 +14,11 @@ its last holiday (upstream issue 8).
 
 Building the schedule and the pairs is not timed.
 
+The Python suite has one more case, `business_duration`: `businessDuration` in
+hours over the `single` interval as naive datetimes, 09:00–17:00 Monday to
+Friday with the same holidays and no lunch break. It times
+`workclock.compat.business_duration` against business-duration 0.68.
+
 ## Rust core operations
 
 Criterion measures wall-clock time and Gungraun counts instructions for the
@@ -95,9 +100,11 @@ The Rust and Python suites can also count the instructions each case executes,
 under Valgrind. Unlike a time, the count repeats from run to run of the same
 build, so it can catch a small slowdown in a pull request. `batch` uses 10,000
 pairs here instead of 1,000,000: code under Valgrind runs far slower, and the
-cost per pair is what matters. More than 3% extra instructions in `single` or
-`year` counts as a regression; a change in `batch` is only reported. Valgrind
-does not run on Windows; WSL works.
+cost per pair is what matters. More than 3% extra instructions counts as a
+regression in `single`, `year`, `business_duration` and the `changes`,
+`holiday_expansion` and `combinations` groups. A change in `batch` or in the
+business-day cases is only reported. Valgrind does not run on Windows; WSL
+works.
 
 ### Rust
 
@@ -113,10 +120,8 @@ cargo bench -p workclock --bench instructions
 Each run compares itself with the previous one. To compare two commits, run
 the first with `-- --save-baseline=base` and the second with
 `-- --baseline=base`; a regression makes the run exit with status 3.
-The new core operations initially report instruction counts without a
-regression threshold. The existing `single` and `year` gates compare
-against the pull request base. The release comparison below uses wall-clock
-timings for both releases.
+The gates compare against the pull request base. The release comparison below
+uses wall-clock timings for both releases.
 
 ### Python
 
@@ -125,7 +130,8 @@ warm-up call only and once with N more calls, and the difference divided by N
 is the count per call. That leaves out start-up, imports and building the
 inputs, but keeps the cost of crossing from Python into Rust. It covers
 `workclock` and `workclock.compat` on `single` (N = 1,000) and `year`
-(N = 100), and `between_many` for `batch`. businesstimedelta is too slow under
+(N = 100), `between_many` for `batch`, and `business_duration` on
+`workclock.compat` (N = 1,000). businesstimedelta is too slow under
 Valgrind.
 
 To compare two commits, count on each and compare the two files. `uv run`
