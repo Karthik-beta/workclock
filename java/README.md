@@ -2,7 +2,15 @@
 
 A Java binding of the workclock [C ABI](../spec/contract-v1.md) for JDK 25 or
 later on 64-bit platforms, using the Foreign Function and Memory API. It has no
-runtime dependency. Not released yet: it is not on Maven Central.
+runtime dependency. It is on Maven Central from version 0.6.0:
+
+```xml
+<dependency>
+  <groupId>io.github.karthik-beta</groupId>
+  <artifactId>workclock</artifactId>
+  <version>0.6.0</version>
+</dependency>
+```
 
 The jar carries the native library for `linux-x64`, `linux-arm64` (glibc 2.35 or
 later), `osx-arm64` and `win-x64` (needs the Visual C++ runtime). Run your
