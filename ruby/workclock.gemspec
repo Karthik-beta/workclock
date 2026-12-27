@@ -11,8 +11,9 @@ Gem::Specification.new do |spec|
   }
   platform = ENV["WORKCLOCK_PLATFORM"]
   name = libraries[platform] or raise "Set WORKCLOCK_PLATFORM to one of #{libraries.keys.join(", ")}"
-  library = "native/#{platform}/#{name}"
-  raise "Missing native library: #{library}" unless File.file?(File.join(__dir__, library))
+  # The library and the notices of the Rust crates and standard library linked into it.
+  native = [name, "LICENSE-THIRD-PARTY.txt", "LICENSE-RUST-STD.html"].map { |file| "native/#{platform}/#{file}" }
+  native.each { |file| raise "Missing native library file: #{file}" unless File.file?(File.join(__dir__, file)) }
 
   spec.name = "workclock"
   spec.version = "0.5.0"
@@ -23,7 +24,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.3"
   # The first RubyGems that tells a -gnu platform from a -musl one.
   spec.required_rubygems_version = ">= 3.3.22"
-  spec.files = ["LICENSE", "README.md", library, *Dir["lib/**/*.rb", base: __dir__]]
+  spec.files = ["LICENSE", "README.md", *native, *Dir["lib/**/*.rb", base: __dir__]]
   spec.homepage = "https://workclock.karthik.nz/"
   spec.metadata = {
     "source_code_uri" => "https://github.com/Karthik-beta/workclock",

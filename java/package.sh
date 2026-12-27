@@ -26,8 +26,10 @@ for entry in \
   directory="$classes/io/github/karthikbeta/workclock/native/${entry%%:*}"
   mkdir -p "$directory"
   cp "$library" "$directory/"
+  # Notices of the Rust crates and standard library linked into the library.
+  mkdir -p "$classes/META-INF/licenses/${entry%%:*}"
+  cp "${library%/*/*}"/LICENSE-* "$classes/META-INF/licenses/${entry%%:*}/"
 done
-mkdir "$classes/META-INF"
 cp "$java/../LICENSE" "$classes/META-INF/"
 
 find "$java/src/main/java" -name '*.java' -exec javadoc -quiet -Xdoclint:all,-missing -d "$build/javadoc" {} +
