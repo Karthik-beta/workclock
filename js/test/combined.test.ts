@@ -4,7 +4,7 @@
 import { describe, expect, test } from "vitest";
 
 import { type CombinedSchedule, Schedule } from "../node.js";
-import { type Case, load, scheduleOptions } from "./support/fixture.js";
+import { type Case, load, scheduleOptions, toDuration, toMillis } from "./support/fixture.js";
 
 const fixture = load();
 
@@ -22,10 +22,10 @@ const iso = (date: Date | null) => date?.toISOString().replace(".000Z", "Z") ?? 
 function run(schedule: Schedule | CombinedSchedule, c: Case): unknown {
   switch (c.op) {
     case "between":
-      return { seconds: schedule.between(c.a, c.b) / 1000 };
+      return toDuration(schedule.between(c.a, c.b));
     case "add":
     case "sub":
-      return { instant: iso(schedule[c.op](c.t, c.seconds * 1000)) };
+      return { instant: iso(schedule[c.op](c.t, toMillis(c))) };
     case "next_period":
     case "previous_period": {
       const { start, end } = c.op === "next_period" ? schedule.nextPeriod(c.t) : schedule.previousPeriod(c.t);

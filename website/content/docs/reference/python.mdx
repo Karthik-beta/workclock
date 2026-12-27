@@ -253,7 +253,7 @@ Returns the `Holidays` whose dates, once observed, fall in `years`. A holiday ob
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `years` | `int` or `Iterable[int]` | Required | One year or several, such as `range(2026, 2031)`. |
+| `years` | `int` or `Iterable[int]` | Required | One year or several, such as `range(2026, 2031)`. It holds every year to include: `[2026, 2030]` means only those two, unlike the `[first, last]` pair in a schedule document. |
 | `time_zone` | `str`, `tzinfo` or `None` | `None` | Keyword only. The time zone of the `Holidays`. |
 
 | Raises | When |

@@ -72,15 +72,38 @@ Instants use RFC 3339 with seconds and an explicit `Z` or `±HH:MM` offset.
 Fractions may have one to nine decimal digits. The ABI uses `-YYYYYY` for
 negative years and rejects leap-second notation. Returned instants use UTC
 with `Z` and retain subsecond precision. Dates and wall-clock times use the
-[schedule format's syntax](schedule-v1.md#rule-schedules). Durations and day
-counts are signed 64-bit integers with no fraction or exponent. `between`
-truncates subsecond results toward zero. Periods are `[start,end]` pairs of
-instants. A missing change is JSON `null`.
+[schedule format's syntax](schedule-v1.md#rule-schedules). Every number is a
+signed 64-bit integer with no fraction or exponent. Periods are `[start,end]`
+pairs of instants. A missing change is JSON `null`.
+
+Instants run from `-009999-01-02T01:59:59Z` to
+`9999-12-30T22:00:00.999999999Z`. An input outside them is an `invalid_value`,
+a result outside them is `out_of_range`.
+
+### Durations
+
+A duration is two members, `seconds` and `nanoseconds`, and its length is their
+exact sum, `seconds` + `nanoseconds` / 1,000,000,000.
+
+- `nanoseconds` runs from −999,999,999 to 999,999,999.
+- The two never have opposite signs. −1.5 s is `"seconds":-1` with
+  `"nanoseconds":-500000000`, and −0.5 s is `"seconds":0` with
+  `"nanoseconds":-500000000`.
+- In the input of `add` and `sub`, `seconds` is required and `nanoseconds` is
+  optional, with 0 as the default. A value outside the range or with the
+  opposite sign is an `invalid_value`.
+- In the result of `between`, `seconds` is always present. `nanoseconds` is
+  present only when it is not 0, so read a missing member as 0. A caller that
+  reads only `seconds` gets the duration truncated toward zero.
+
+Nothing is rounded. The members of a `between` result are valid in `add` and
+`sub`, and the results for adjacent ranges add up to the result for the whole
+range.
 
 | Operation | Members of `input` | Result object |
 | --- | --- | --- |
-| `between` | Instants `a`, `b` | `{"seconds": number}` |
-| `add`, `sub` | Instant `t`, duration `seconds` | `{"instant": instant}` |
+| `between` | Instants `a`, `b` | `{"seconds": number}`, with `"nanoseconds": number` for a fraction of a second |
+| `add`, `sub` | Instant `t`, `seconds`, optional `nanoseconds` | `{"instant": instant}` |
 | `is_working` | Instant `t` | `{"working": boolean}` |
 | `status` | Instant `t` | `{"status":{"is_open": boolean,"change": instant or null}}` |
 | `next_period`, `previous_period` | Instant `t` | `{"period": period}` |
@@ -97,15 +120,24 @@ instants. A missing change is JSON `null`.
 `modified_following` and `modified_preceding`. Omit `cutoff` or use `null`
 for no cutoff. `hours_on` through `business_date_of` require a rule schedule.
 `periods` returns a limit error when the result would exceed 8,192 periods.
-Holiday expansion applies the same rules, year and candidate-date limits as
-a document with a single recurring holiday group.
+In `expand_holidays`, as in a document, `years` is an inclusive `[first, last]`
+pair and not a list of years. Holiday expansion applies the same rules, year
+and candidate-date limits as a document with a single recurring holiday group.
 
-These limits do not bound execution time. A sparse schedule can require a
-long scan even when the result contains few periods. Hosts accepting
-untrusted requests should cap date ranges, durations and business-day
-counts. For period and change searches, restrict schedule complexity and
-the number of holiday and special dates, which increase the search bound.
-The ABI has no per-call work budget or cancellation mechanism.
+Each request may also do a fixed amount of work: 16,777,216 units, where a unit
+is about one workday or break rule read on one local date. A week that repeats
+the week before costs one unit per rule, and `add`, `sub` and `between` skip
+whole 400-year cycles where they can. A request that needs more returns
+`limit_exceeded`, whatever part of an answer it had found. The count depends
+only on the schedule and the request, so the same request gives the same
+answer on every machine that has the same time zone data. A limited call does
+not affect other calls on the handle.
+
+The limit is per request, and it is not a time limit. Building a schedule and
+`expand_holidays` are not counted; the document limits bound them. The ABI has
+no cancellation. Hosts that accept untrusted requests should still cap ranges,
+durations, business-day counts and the number of requests. The Rust, Python and
+JavaScript packages have no work limit.
 
 ## Errors
 
@@ -121,7 +153,7 @@ terminate the host.
 | `invalid_json` | Invalid UTF-8, malformed JSON or a document/request with the wrong shape, field names, field types or operation name. |
 | `unsupported_version` | The schedule document's `spec` is an integer other than `1`. |
 | `invalid_value` | A value failed semantic validation, for example an invalid instant, cutoff, calendar date or reversed holiday range. |
-| `limit_exceeded` | A byte, schedule, holiday or period count limit was exceeded. |
+| `limit_exceeded` | A byte, schedule, holiday or period count limit was exceeded, or the request needs more work than one call may do. |
 | `unsupported_operation` | The operation requires a rule schedule and received a combined schedule. |
 | `unknown_zone` | The host time zone database does not recognize the specified zone. |
 | `invalid_holiday_rule` | The engine rejected a recurring holiday rule or observation weekend. |

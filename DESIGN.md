@@ -806,6 +806,8 @@ Below, "London" and "New York" are 9–17 Mon–Fri in `Europe/London` and
 | X22 | same | `next_period(Fri 2029-06-01 00:00)` | Mon 2030-01-07 09:00–17:00 |
 | X23 | 00–00 Mon–Sun ∪ 9–17 Mon–Fri | `next_period(Mon 10:00)` | Mon 10:00–Wed 2027-01-06 10:00 (366 days) |
 | X24 | same | `next_change(Mon 10:00)` | none |
+| X25 | X1's schedule | `between(Fri 2026-01-09 16:59:59.4, Mon 2026-01-12 14:00:00.2)` | 0.8s |
+| X26 | same | `add(Fri 2026-01-09 16:59:59.4, 1.2s)` | Mon 2026-01-12 14:00:00.6 |
 
 ## Time zones and DST
 
@@ -856,6 +858,10 @@ in standard time at midnight on 1986-01-01.
 | Rust | `jiff::Timestamp` or `jiff::ZonedDateTime` | `jiff::SignedDuration` | nanoseconds |
 | Python | timezone-aware `datetime` | `timedelta` | microseconds |
 | JavaScript | `Date`, ISO 8601 string with an offset, `Temporal.Instant` or `Temporal.ZonedDateTime` | number of milliseconds or `Temporal.Duration` | milliseconds |
+| C ABI | RFC 3339 string | `seconds` and `nanoseconds` integers | nanoseconds |
+| .NET | `DateTimeOffset`, or `DateTime` of kind Utc or Local | `TimeSpan` | 100 nanoseconds |
+| Java | `Instant` | `Duration` | nanoseconds |
+| Ruby | `Time` | `Integer` or `Rational` seconds, results `Rational` | nanoseconds |
 
 Time zones are IANA names. Python accepts `zoneinfo.ZoneInfo` (via `.key`),
 pytz zones (via `.zone`) and `datetime.timezone.utc`, and converts them to
@@ -864,6 +870,16 @@ names.
 Results combine input instants, input durations and rule boundaries, and a
 rule boundary is a wall-clock time shifted by a whole-second UTC offset. Results
 are therefore exact at each binding's precision; nothing is rounded.
+
+| ID | Schedule | Query | Result |
+|---|---|---|---|
+| F1 | 9–17 Mon–Fri | `between(Mon 09:00:00, Mon 09:00:01.5)` | 1.5s |
+| F2 | same | `between(Mon 09:00:01.5, Mon 09:00:00)` | -1.5s |
+| F3 | 9–17 Mon–Fri, break 12:00:00–12:00:02 Mon–Fri | `between(Mon 11:59:59.4, Mon 12:00:02.2)` | 0.8s |
+| F4 | same | `between(Mon 12:00:02.2, Mon 11:59:59.4)` | -0.8s |
+| F5 | same | `add(Mon 11:59:59.4, 1.2s)` | Mon 12:00:02.6 |
+| F6 | same | `add(Mon 12:00:02.6, -1.2s)` | Mon 11:59:59.4 |
+| F7 | same | `sub(Mon 12:00:02.2, 0.8s)` | Mon 11:59:59.4 |
 
 Inputs finer than a binding's precision are rejected rather than truncated:
 
@@ -881,10 +897,15 @@ Inputs finer than a binding's precision are rejected rather than truncated:
   working time is elapsed time ([ADR 0014](docs/adr/0014-temporal-inputs-in-javascript.md)).
   Results are always `Date`s and numbers, whatever type the inputs have
   ([ADR 0029](docs/adr/0029-javascript-api-for-1-0.md)).
+- Ruby: a `Time` or `Rational` with digits below a nanosecond raises
+  `ArgumentError`, and so does a `Float` duration.
+
+The .NET types are coarser than the engine. A result with digits below 100 ns,
+which needs a rule time that has them, throws `OutOfRangeException`.
 
 **Naive datetimes.** The typed Python API raises `ValueError` for a datetime
-without `tzinfo`, and the JavaScript API rejects an ISO string without an
-offset. The compatibility layer treats naive datetimes as UTC, as
+without `tzinfo`, the JavaScript API rejects an ISO string without an offset,
+and .NET throws `ArgumentException` for a `DateTime` of unspecified kind. The compatibility layer treats naive datetimes as UTC, as
 businesstimedelta does. NumPy `datetime64` values carry no zone, so the Python
 batch methods read them as UTC and return `datetime64` results in UTC.
 When the first argument of a batch method is a NumPy array, the two arguments
@@ -953,6 +974,10 @@ Library code does not panic.
   every week. The first week of jiff's range is always evaluated: a shift that
   would start on the day before the first date does not exist, so that week can
   hold different working time from the same week of later cycles.
+- **Work limit of the C ABI.** A request through the C ABI that needs more than
+  a fixed amount of work returns `limit_exceeded` instead of an answer
+  ([ADR 0027](docs/adr/0027-work-budget-per-call.md)). The Rust, Python and
+  JavaScript APIs have no such limit.
 - **Past the last holiday.** Holidays are a finite set; searching beyond the
   last date simply finds no more time off
   ([seppemans/businesstimedelta#8](https://github.com/seppemans/businesstimedelta/issues/8),

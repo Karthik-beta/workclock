@@ -56,6 +56,14 @@ before its end. Every date in it counts as a holiday, including both ends.
 
 ### Recurring holiday groups
 
+> **`years` is a first and a last year, not a list of years.** `[2026, 2030]`
+> means 2026, 2027, 2028, 2029 and 2030, and a single year is written
+> `[2026, 2026]`. The `expand` methods of the Rust, Python and JavaScript
+> packages take the individual years instead: there `[2026, 2030]` means only
+> 2026 and 2030, and the same five years are `2026..=2030` in Rust,
+> `range(2026, 2031)` in Python and `[2026, 2027, 2028, 2029, 2030]` in
+> JavaScript.
+
 Each group requires `years`, an inclusive `[first, last]` pair, and `holidays`,
 a list of the recurring rules below. Years are integers from −9999 through
 9999. `observed` may be `none` (the default), `nearest`, `next` or `previous`.

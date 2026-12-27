@@ -73,13 +73,14 @@ workclock computes with the schedules and instants it is given. It:
 
 The [C ABI contract](spec/contract-v1.md#ownership-and-safety) requires callers
 to provide valid pointers and manage handle and buffer lifetimes. The ABI
-limits JSON inputs and the number of periods in a response, and catches
-unwinding panics during schedule construction and request evaluation.
+limits JSON inputs, the work of each request and the number of periods in a
+response, and catches unwinding panics during schedule construction and
+request evaluation.
 
 It does not sandbox the host program, check that holiday dates are correct,
 or protect against a malicious time zone database on the host. Work grows
 with the range or amount asked for, so a program that passes untrusted
-ranges should limit them; see the
+ranges should limit them. Only the C ABI has a work limit of its own. See the
 [security review](docs/security-review-2026-12.md) for the details.
 [docs/assurance-case.md](docs/assurance-case.md) argues why these hold.
 

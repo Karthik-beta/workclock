@@ -26,18 +26,23 @@ schedule.close
 
 Schedules are built from [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md)
 documents, including combined schedules. `Workclock::HolidayRules.expand`
-takes one recurring holiday group. Errors are subclasses of
+takes one recurring holiday group, whose `years` is an inclusive `[first, last]`
+pair and not a list of years. Errors are subclasses of
 `Workclock::Error`, one for each ABI error code. A `Schedule` can be shared
 between threads. `close` frees it, or the garbage collector does; using a
 closed schedule raises `IOError`.
 
 ## Precision and range
 
-- Instants are `Time`s, dates are `Date`s and durations are whole `Integer`
-  seconds. Returned instants are in UTC.
-- `between` truncates toward zero to whole seconds.
-- A `Time` finer than a nanosecond, such as one made from a `Float`, raises
-  `Workclock::Error::OutOfRange` instead of being rounded.
+- Instants are `Time`s and dates are `Date`s. Returned instants are in UTC.
+- Durations are seconds. `between` returns a `Rational`, so that fractions of a
+  second are exact; call `to_i` for whole seconds or `to_f` for a `Float`. `add`
+  and `sub` take an `Integer` or a `Rational`, such as `3/2r` or `"1.5".to_r`.
+- A `Float` duration raises `ArgumentError`, and so does a `Time` or `Rational`
+  finer than a nanosecond, such as a `Time` made from a `Float`. Nothing is
+  rounded.
+- An instant outside `-9999-01-02 01:59:59 UTC` to
+  `9999-12-30 22:00:00.999999999 UTC` raises `Workclock::Error::OutOfRange`.
 - A cutoff is an `"HH:MM[:SS]"` string.
 
 ## Test

@@ -12,7 +12,7 @@ and has one maintainer.
 | Python | CPython 3.11 | 3.11, 3.15, free-threaded 3.15 | PyPI |
 | JavaScript | Node.js 22 | 22, 24, 26 | npm |
 | C and C++ | C ABI 1 | C11 | not yet |
-| .NET | .NET 8 | 8 | not yet |
+| .NET | .NET 10 | 10 | not yet |
 | Java and Kotlin | JDK 25 | 25 | not yet |
 | Ruby | Ruby 3.3 | 3.3, 4.0 | not yet |
 | PHP ([workclock-php](https://github.com/Karthik-beta/workclock-php)) | PHP 8.3 | 8.3, 8.6 | not yet |

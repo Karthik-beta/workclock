@@ -28,7 +28,7 @@ DRIFT = [
     ("Cargo.toml", 'rust-version = "1.85"', 'rust-version = "1.90"', "Rust"),
     ("pyproject.toml", '">=3.11"', '">=3.12"', "Python"),
     ("js/package.json", '">=22"', '">=24"', "JavaScript"),
-    ("dotnet/Workclock/Workclock.csproj", "net8.0<", "net10.0<", ".NET"),
+    ("dotnet/Workclock/Workclock.csproj", "net10.0<", "net11.0<", ".NET"),
     ("java/package.sh", "javac --release 25", "javac --release 26", "Java"),
     ("ruby/workclock.gemspec", '">= 3.3"', '">= 3.4"', "Ruby"),
     (

@@ -3,6 +3,12 @@
 - Status: Accepted
 - Date: 2026-12-27
 
+Status (2026-12-27): corrected to match the proofs as written. Verus, not Kani,
+proves the cycle count, now `cycles_to_skip`. jiff's arithmetic, `times`
+included, is trusted and sampled, not checked with Kani. A combined schedule's
+`repeats` is trusted, not proved. [VERIFICATION.md](../../VERIFICATION.md) says
+which proofs have passed.
+
 ## Context
 
 The engine is fast because it skips work. `between`, `forward` and `backward`
@@ -36,7 +42,7 @@ package.
 
 | Tool | Version | Checks |
 | --- | --- | --- |
-| [Kani](https://github.com/model-checking/kani) | 0.69.0 | The compiled Rust, jiff's arithmetic included, for every input up to a stated size |
+| [Kani](https://github.com/model-checking/kani) | 0.69.0 | The compiled Rust, on real `jiff::Timestamp` values, for every input up to a stated size |
 | [Verus](https://github.com/verus-lang/verus) | 0.2026.12.20.7c69201 | Annotated Rust, for inputs of any size, on top of stated assumptions |
 
 ### What Kani proves (required for 0.6)
@@ -46,12 +52,11 @@ package.
 - `union` and `subtract`: the output is sorted, disjoint and non-empty, and an
   instant is in it exactly when it is in `on` and not in `off`. This holds for
   lists up to a length that VERIFICATION.md states.
-- `times` and `Cycle::skip`: no overflow or panic, the right answer when the
-  count saturates, and skipped cycles always leave some of the work to find.
+- Comparisons of timestamps agree with each other and give one order.
 - The same properties at `Timestamp::MIN` and `Timestamp::MAX`.
 
-`times` divides 128-bit numbers, and `Cycle::skip` divides by an unknown one.
-That is hard for the solvers behind Kani. Lists cost memory too: on a standard
+Cycle skips divide 128-bit numbers by an unknown one, which is hard for the
+solvers behind Kani, so Verus proves them. Lists cost memory too: on a standard
 GitHub runner, the first `subtract` proofs with two blocks to remove ran out of
 it. If the full range does not finish, the bound is stated and Verus proves the
 rest. The property is not weakened.
@@ -66,6 +71,12 @@ rest. The property is not weakened.
    working time in the range. `forward` gives the earliest instant with `d` of
    working time after `t`, or `NoWorkingTime` if an idle stretch longer than
    the limit comes first. `backward` mirrors it.
+
+`cycles_to_skip` (once `Cycle::skip`) is part of theorem 2: skipped cycles always
+leave some of the work to find. It holds for any count that `times` returns that
+is not too high, so a saturated count is safe. That `times` never returns more
+than fits is trusted, as part of jiff's arithmetic. Verus speaks only of calls
+that return, so a panic on overflow is not ruled out.
 
 Theorem 2 alone shows only that two versions of the code agree. Theorem 3
 connects them to the definition of working time.
@@ -85,7 +96,7 @@ connects them to the definition of working time.
   exception is deriving `Debug` and `PartialEq`, which the kernel does not use
   and Verus would try to verify.
 - `union` loses `dedup_by` and `subtract` loses `peekable`, in favour of plain
-  loops, if Verus cannot handle them.
+  loops, as Verus has no specification for `dedup_by`.
 
 A spike on `subtract` settled the layout: production and Verus compile the same
 file, with no new dependency and no newer Rust version, and `subtract` is
@@ -101,13 +112,13 @@ kernel above is that layout: production runs it on `jiff::Timestamp` directly.
 
 | Assumption | Treatment |
 | --- | --- |
-| A chunk's working time is the part of one fixed set inside the chunk, so it splits consistently at chunk edges | Proved for the union, subtraction and clipping steps. Trusted for finding the dates a chunk can touch, which uses time zones. |
-| A true `repeats` means the two weeks match | Proved for combined schedules, given it for each part. Trusted for one schedule. |
+| A chunk's working time is the part of one fixed set inside the chunk, so it splits consistently at chunk edges | `union`, `subtract` and `clipped` are each proved. Trusted for how the engine puts them together and for finding the dates a chunk can touch, which uses time zones. |
+| A true `repeats` means the two weeks match | Trusted, for one schedule and for combined ones. The code that combines them is outside the kernel, so Verus does not read it. |
 | Working time repeats every 400 years outside `irregular` | Trusted, once the first instant is fixed as above. |
-| The search limit is at least two weeks | Proved: it is never below 366 days. Theorem 2 needs it, because a skipped week does not check the gap that leads into it. |
-| The standard library's sort sorts | Trusted, with the specification that ships with Verus. |
+| The search limit is at least a week | Trusted: it is never below 366 days. Theorem 2 needs it, because a skipped week does not check the gap that leads into it. |
+| The standard library's sort sorts | Trusted, with the specification of `sort_unstable_by_key` that ships with Verus. It asks for `Ord` on timestamps to be a total order that agrees with `<`, which is trusted too. |
 | jiff compares timestamps in one consistent order | Checked with Kani for every timestamp, as far as it finishes, and by a property test against `as_nanosecond()`. |
-| jiff's arithmetic matches integer arithmetic | Checked with Kani for the operations the adapter uses, as far as it finishes. The rest is trusted. |
+| jiff's arithmetic matches integer arithmetic | Trusted. |
 
 Every trusted row gets its own property test against the real `Schedule`, with
 many zones, both ends of the range and the edges of `irregular`.

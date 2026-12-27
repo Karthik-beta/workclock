@@ -3,10 +3,12 @@
 
 package io.github.karthikbeta.workclock;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 final class Wire {
@@ -37,6 +39,11 @@ final class Wire {
 
     static Instant instant(Object value) {
         return Instant.parse((String) value);
+    }
+
+    static Duration duration(Map<?, ?> value) {
+        var nanoseconds = (Long) value.get("nanoseconds");
+        return Duration.ofSeconds((Long) value.get("seconds"), nanoseconds == null ? 0 : nanoseconds);
     }
 
     static Instant change(Object value) {

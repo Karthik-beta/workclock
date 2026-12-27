@@ -1,10 +1,8 @@
-diff --git a/crates/workclock/src/engine.rs b/crates/workclock/src/engine.rs
-index 816df22..adfa6bb 100644
---- a/crates/workclock/src/engine.rs
-+++ b/crates/workclock/src/engine.rs
-@@ -116,7 +116,7 @@ pub(crate) fn subtract(on: &[Block], off: &[Block]) -> Vec<Block> {
-                     end: gap.start,
-                 });
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -111,7 +111,7 @@ pub fn subtract<T: Copy + PartialOrd>(on: &[Span<T>], off: &[Span<T>]) -> Vec<Sp
+                     assert(holds(off@[next as int], t));
+                 }
              }
 -            start = gap.end;
 +            start = gap.start;

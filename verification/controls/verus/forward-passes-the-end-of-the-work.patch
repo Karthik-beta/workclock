@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -669,7 +669,7 @@
+                 return Err(Stop::NoWorkingTime);
+             }
+             let found = S::Time::length_since(block.end, block.start);
+-            if left <= found {
++            if left < found {
+                 if let Some(x) = S::Time::later(block.start, left) {
+                     proof! {
+                         lemma_arrive(

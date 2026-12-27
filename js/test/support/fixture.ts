@@ -37,9 +37,15 @@ export interface ScheduleSpec {
   specialdays?: SpecialDaySpec[];
 }
 
+/** Both members have the same sign, or are 0. */
+export interface Duration {
+  seconds: number;
+  nanoseconds?: number;
+}
+
 export type Op =
   | { op: "between"; a: string; b: string }
-  | { op: "add" | "sub"; t: string; seconds: number }
+  | ({ op: "add" | "sub"; t: string } & Duration)
   | { op: "next_period" | "previous_period" | "is_working"; t: string }
   | { op: "status" | "next_change" | "previous_change"; t: string }
   | { op: "periods"; a: string; b: string }
@@ -52,7 +58,7 @@ export type Op =
 export type FixtureRoll = "following" | "preceding" | "modified_following" | "modified_preceding";
 
 export type Expect =
-  | { seconds: number }
+  | Duration
   | { instant: string }
   | { period: [start: string, end: string] }
   | { working: boolean }
@@ -91,6 +97,17 @@ const PATH = new URL("../../../tests/fixtures/design_examples.json", import.meta
 
 export function load(): Fixture {
   return JSON.parse(readFileSync(PATH, "utf8")) as Fixture;
+}
+
+export function toMillis({ seconds, nanoseconds = 0 }: Duration): number {
+  return seconds * 1000 + nanoseconds / 1_000_000;
+}
+
+export function toDuration(ms: number): Duration {
+  const nanoseconds = (ms % 1000) * 1_000_000;
+  // Adding 0 turns -0 into 0.
+  const seconds = Math.trunc(ms / 1000) + 0;
+  return nanoseconds === 0 ? { seconds } : { nanoseconds, seconds };
 }
 
 /** Every date listed or inside a range, as `YYYY-MM-DD`. */

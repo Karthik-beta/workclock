@@ -419,6 +419,17 @@ impl CombinedSchedule {
         Periods::new(Source::Combined(self), a.into(), b.into())
     }
 
+    /// The work of reading `dates` local dates, in the units of `Budget`.
+    pub(crate) fn work(&self, dates: u64) -> u64 {
+        self.steps
+            .iter()
+            .map(|step| match step {
+                Step::Operand(schedule) => schedule.work(dates),
+                Step::Combine(_) => 0,
+            })
+            .sum()
+    }
+
     fn combine(&self, other: &Self, operator: Operator) -> Self {
         let mut steps = Vec::with_capacity(self.steps.len() + other.steps.len() + 1);
         steps.extend_from_slice(&self.steps);

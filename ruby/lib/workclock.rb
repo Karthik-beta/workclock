@@ -122,7 +122,9 @@ module Workclock
 
   # Conversions between Ruby values and the JSON contract. Nothing is rounded.
   module Wire
-    LAST_INSTANT = Time.utc(9999, 12, 30, 22)
+    NANOSECONDS = 1_000_000_000
+    # The engine's range includes the fraction of its last second.
+    INSTANTS = (Time.utc(-9999, 1, 2, 1, 59, 59)...Time.utc(9999, 12, 30, 22, 0, 1))
     INSTANT = /\A(-?\d+)-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d+))?Z\z/
     DATE = /\A(-?\d+)-(\d\d)-(\d\d)\z/
 
@@ -131,9 +133,9 @@ module Workclock
         raise TypeError, "expected a Time, got #{time.class}" unless Time === time
 
         utc = time.getutc
-        raise Error::OutOfRange, "#{utc} is after the last supported instant" if utc > LAST_INSTANT
-        unless (utc.subsec * 1_000_000_000).denominator == 1
-          raise Error::OutOfRange, "#{utc.inspect} is finer than a nanosecond"
+        raise Error::OutOfRange, "#{utc} is outside the supported instants" unless INSTANTS.cover?(utc)
+        unless (utc.subsec * NANOSECONDS).denominator == 1
+          raise ArgumentError, "#{utc.inspect} is finer than a nanosecond"
         end
 
         "#{year(utc.year)}-#{utc.strftime("%m-%dT%H:%M:%S.%NZ")}"
@@ -152,6 +154,23 @@ module Workclock
         raise Error::OutOfRange, "#{value} does not fit in 64 bits" if value.bit_length > 63
 
         value
+      end
+
+      # Both members carry the sign of the duration.
+      def duration(value)
+        unless Integer === value || Rational === value
+          raise ArgumentError, "expected an Integer or Rational number of seconds, got #{value.inspect}"
+        end
+
+        total = value * NANOSECONDS
+        raise ArgumentError, "#{value.inspect} seconds is finer than a nanosecond" unless total.denominator == 1
+
+        fraction = total.to_i.remainder(NANOSECONDS)
+        { seconds: integer((total.to_i - fraction) / NANOSECONDS), nanoseconds: fraction }
+      end
+
+      def parse_duration(result)
+        result.fetch("seconds") + Rational(result.fetch("nanoseconds", 0), NANOSECONDS)
       end
 
       def parse_instant(text)
@@ -174,7 +193,7 @@ module Workclock
       private
 
       def year(year)
-        raise Error::OutOfRange, "year #{year} is after 9999" if year > 9999
+        raise Error::OutOfRange, "year #{year} is outside -9999 to 9999" unless year.between?(-9999, 9999)
 
         year.negative? ? format("-%06d", -year) : format("%04d", year)
       end
@@ -220,9 +239,10 @@ module Workclock
       nil
     end
 
-    # Working seconds from a to b, truncated toward zero.
-    def between(a, b) = call("between", { a: Wire.instant(a), b: Wire.instant(b) }, "seconds")
+    # Working seconds from a to b, always as a Rational so that the result is exact. Negative if b is before a.
+    def between(a, b) = Wire.parse_duration(request("between", { a: Wire.instant(a), b: Wire.instant(b) }))
 
+    # seconds is an Integer or a Rational of whole nanoseconds, here and in sub.
     def add(t, seconds) = shift("add", t, seconds)
 
     def sub(t, seconds) = shift("sub", t, seconds)
@@ -276,13 +296,15 @@ module Workclock
     def on(date) = { date: Wire.date(date) }
 
     def shift(op, t, seconds)
-      input = at(t).merge(seconds: Wire.integer(seconds))
+      input = at(t).merge(Wire.duration(seconds))
       Wire.parse_instant(call(op, input, "instant"))
     end
 
-    def call(op, input, result)
+    def call(op, input, result) = request(op, input).fetch(result)
+
+    def request(op, input)
       request = JSON.generate({ op: op, input: input })
-      with_handle { |handle| Native.request(handle, request) }.fetch(result)
+      with_handle { |handle| Native.request(handle, request) }
     end
 
     # Fiddle releases the GVL, so another thread can call close while the handle is in use.
@@ -312,7 +334,9 @@ module Workclock
 
   # Recurring holidays.
   module HolidayRules
-    # Expands a schedule-v1 recurring holiday group into ascending Dates.
+    # Expands a schedule-v1 recurring holiday group into ascending Dates. Its years is an inclusive
+    # [first, last] pair, not a list: [2026, 2030] means all five years. The Rust, Python and
+    # JavaScript packages take individual years instead.
     def self.expand(group_json)
       # The library rejects anything that is not exactly one group, so the text is embedded as is.
       request = %({"op":"expand_holidays","input":).b + String.new(group_json).b + "}"

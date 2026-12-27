@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 import { type CombinedSchedule, type Period, type Roll, Schedule } from "../../node.js";
-import type { FixtureRoll, Op } from "./fixture.ts";
+import { type Duration, type FixtureRoll, type Op, toDuration, toMillis } from "./fixture.ts";
 
 type Outcome =
-  | { seconds: number }
+  | Duration
   | { instant: number }
   | { period: [number, number] }
   | { working: boolean }
@@ -50,11 +50,11 @@ export function outcome(c: Op, build: () => Implementation): Outcome {
       case "build":
         return { built: true };
       case "between":
-        return { seconds: schedule.between(c.a, c.b) / 1000 };
+        return toDuration(schedule.between(c.a, c.b));
       case "add":
-        return { instant: schedule.add(c.t, c.seconds * 1000) };
+        return { instant: schedule.add(c.t, toMillis(c)) };
       case "sub":
-        return { instant: schedule.sub(c.t, c.seconds * 1000) };
+        return { instant: schedule.sub(c.t, toMillis(c)) };
       case "next_period":
         return { period: schedule.nextPeriod(c.t) };
       case "previous_period":

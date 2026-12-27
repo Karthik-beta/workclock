@@ -213,13 +213,19 @@ def instant(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
+def _duration(value: dict[str, Any]) -> timedelta:
+    nanoseconds = value.get("nanoseconds", 0)
+    assert nanoseconds % 1000 == 0, "timedelta holds whole microseconds"
+    return timedelta(seconds=value["seconds"], microseconds=nanoseconds // 1000)
+
+
 def parse_op(case: dict[str, Any]) -> Op:
     if case["op"] == "between":
         return Between(instant(case["a"]), instant(case["b"]))
     if case["op"] == "add":
-        return Add(instant(case["t"]), timedelta(seconds=case["seconds"]))
+        return Add(instant(case["t"]), _duration(case))
     if case["op"] == "sub":
-        return Sub(instant(case["t"]), timedelta(seconds=case["seconds"]))
+        return Sub(instant(case["t"]), _duration(case))
     if case["op"] == "next_period":
         return NextPeriod(instant(case["t"]))
     if case["op"] == "previous_period":
@@ -263,7 +269,7 @@ def _change(expect: dict[str, Any]) -> datetime | None:
 
 def _expect(expect: dict[str, Any]) -> Expect:
     if "seconds" in expect:
-        return timedelta(seconds=expect["seconds"])
+        return _duration(expect)
     if "instant" in expect:
         return instant(expect["instant"])
     if "period" in expect:

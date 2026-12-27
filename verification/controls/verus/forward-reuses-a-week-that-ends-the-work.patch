@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -625,7 +625,7 @@
+             lemma_rank(lo, hi, last);
+         }
+         if let Some(time) = previous {
+-            if left > time && week && source.repeats(lo) {
++            if left >= time && week && source.repeats(lo) {
+                 if let Some(work) = S::Time::later(last_work, S::Time::length_since(hi, lo)) {
+                     let rest = S::Time::minus(left, time);
+                     proof! {

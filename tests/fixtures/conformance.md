@@ -16,7 +16,9 @@ name in `op`, its arguments in `input`, and the expected result in `expected`.
   optional observation settings and an inclusive `years` pair in `input`.
   Its result has an ascending `dates` array or an `error` code.
 - Operation inputs use RFC 3339 instants, calendar dates in `YYYY-MM-DD`, and
-  whole seconds for durations. Results use the same fields as the design
+  [durations](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md#durations)
+  in `seconds` and an optional `nanoseconds`. All are whole milliseconds, the
+  finest unit that every binding has. Results use the same fields as the design
   fixture. Instants in results are UTC with three fractional digits and a
   trailing `Z`. A successful `build` returns `{"built":true}`.
 - A transcript contains one `{"id":"…","result":{…}}` object per case,

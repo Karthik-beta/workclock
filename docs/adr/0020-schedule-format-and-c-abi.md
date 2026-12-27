@@ -27,9 +27,20 @@ Accepted for 0.5.0:
   libraries and `workclock.h`. The ABI takes a schedule document and a
   request as JSON and returns JSON: build a schedule handle once, call
   operations on it, free it. Instants are RFC 3339 strings and durations are
-  whole seconds, as in the fixture. `spec/contract-v1.md` documents every
-  call, its error codes and who frees which memory.
+  whole seconds, as in the fixture (amended below). `spec/contract-v1.md`
+  documents every call, its error codes and who frees which memory.
 - `workclock_abi_version()` returns 1; bindings check it when they load.
+- **Durations keep nanoseconds** (amended 2026-12-27, for 0.6.0). Whole seconds
+  lost what Rust, Python and JavaScript keep: 1.5 s of working time came back
+  as 1 s, and two parts of 0.6 s added up to 0. `add` and `sub` take an
+  optional `nanoseconds` next to `seconds`, and `between` returns it when it is
+  not 0. Both members have the same sign and |`nanoseconds`| is below one
+  second, as in jiff's `SignedDuration`, so `seconds` alone still means what it
+  did and every earlier request stays valid. The ABI version stays 1. Rejected:
+  a single count of nanoseconds, because 64 bits hold only 292 years of them;
+  a decimal fraction or an ISO 8601 string, because each binding would need
+  its own exact parser; and a `nanoseconds` that is always positive, as in
+  Java's `Duration`, because it would change `seconds` for negative results.
 - **Limits.** The parser rejects documents above fixed sizes (document
   bytes, rules, dates) with an error, so untrusted input cannot exhaust
   memory.

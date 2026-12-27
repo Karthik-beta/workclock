@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -153,7 +153,7 @@
+     ))]
+     while i < blocks.len() {
+         let block = blocks[i];
+-        if kept > 0 && block.start <= blocks[kept - 1].end {
++        if kept > 0 && block.start < blocks[kept - 1].end {
+             let last = blocks[kept - 1];
+             proof! {
+                 lemma_sortable::<T>();
