@@ -67,6 +67,11 @@ Linux (x86_64 and arm64), macOS (arm64) and Windows (x86_64).
   this one.
 - Every package carries the core's version number, and checks the C ABI
   version when it loads.
+- Machine-checked proofs of the engine's block arithmetic with Kani, for
+  inputs up to a stated size. Proofs with Verus that skipping weeks and
+  400-year cycles never changes an answer ship here only if they are
+  complete; otherwise they move to a later release
+  ([ADR 0025](docs/adr/0025-machine-checked-proofs.md)).
 
 ## 0.7: release candidate
 
