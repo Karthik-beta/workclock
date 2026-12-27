@@ -82,7 +82,7 @@ At a glance:
   loops across time zones ([#9](https://github.com/seppemans/businesstimedelta/issues/9))
   and negative spans ([#12](https://github.com/seppemans/businesstimedelta/issues/12)).
   See [Correct](#correct).
-- **43× to 620× faster** than businesstimedelta 1.0.1 from Python, and 280×
+- **42× to 600× faster** than businesstimedelta 1.0.1 from Python, and 280×
   on a million pairs with `between_many`. See [Fast](#fast).
 - **One-line migration:** `import workclock.compat as businesstimedelta`
   keeps the old API, and businesstimedelta's own test suite runs against it
@@ -243,24 +243,24 @@ each binding is checked against a brute-force oracle with property-based tests.
 ### Fast
 
 Medians from Python, in a
-[GitHub Actions run](https://github.com/Karthik-beta/workclock/actions/runs/40285792116)
-on a GitHub-hosted Ubuntu runner (AMD EPYC 7763, 4 cores), against
+[GitHub Actions run](https://github.com/Karthik-beta/workclock/actions/runs/52085968766)
+on a GitHub-hosted Ubuntu runner (Intel Xeon 8370C, 4 cores), against
 businesstimedelta 1.0.1 and against a loop written by hand for this one
 schedule with `datetime` and `zoneinfo`:
 
 | Case | businesstimedelta 1.0.1 | Standard library | workclock | vs businesstimedelta | vs standard library |
 |---|---|---|---|---|---|
-| One call, a 5½-hour span | 169 µs | 4.01 µs | 3.96 µs | 43× | 1× |
-| One call, a year with bank holidays | 53 ms | 719 µs | 85.4 µs | 620× | 8.4× |
-| 1,000,000 pairs | 9.9 min | 9.95 s | 2.13 s (`between_many` on NumPy arrays) | 280× | 4.7× |
+| One call, a 5½-hour span | 166 µs | 3.91 µs | 3.94 µs | 42× | 0.99× |
+| One call, a year with bank holidays | 52.3 ms | 715 µs | 86.8 µs | 600× | 8.2× |
+| 1,000,000 pairs | 9.9 min | 10.4 s | 2.14 s (`between_many` on NumPy arrays) | 280× | 4.9× |
 
 For one short span the hand-written loop keeps up: most of workclock's call
 goes on converting datetimes into and out of Rust. workclock pulls ahead as
 spans get longer or calls are batched. The loop also handles only this one
 schedule, without overnight shifts or per-rule time zones.
 
-The same single call takes 1.19 µs from Rust and 1.77 µs from JavaScript, 5.1×
-faster than the same loop written with `Temporal`, and 7.24 µs through
+The same single call takes 1.22 µs from Rust and 2.2 µs from JavaScript, 4.6×
+faster than the same loop written with `Temporal`, and 6.84 µs through
 `workclock.compat`, which keeps the schedule it builds from
 businesstimedelta's mutable rules until their attributes change. Runner CPUs
 vary, so the times move from run to run; the speed-ups, measured within one
