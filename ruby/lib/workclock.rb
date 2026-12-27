@@ -65,7 +65,21 @@ module Workclock
         functions[:free].call(handle)
       end
 
+      # WORKCLOCK_LIBRARY names a library; otherwise it is the one in the platform gem.
+      def library_path
+        ENV["WORKCLOCK_LIBRARY"] || packaged_library
+      end
+
       private
+
+      def packaged_library
+        name = Gem.win_platform? ? "workclock_ffi.dll" : "libworkclock_ffi.#{RbConfig::CONFIG["SOEXT"]}"
+        directory = File.expand_path("../native", __dir__)
+        found = Dir.glob("*/#{name}", base: directory).first
+        return File.join(directory, found) if found
+
+        raise LoadError, "workclock has no packaged library for #{RUBY_PLATFORM}; set WORKCLOCK_LIBRARY to one"
+      end
 
       def read(address)
         raise Error::InternalError if address.to_i.zero?
@@ -86,8 +100,7 @@ module Workclock
       end
 
       def load_library
-        name = Gem.win_platform? ? "workclock_ffi.dll" : "libworkclock_ffi.#{RbConfig::CONFIG["SOEXT"]}"
-        library = Fiddle.dlopen(ENV.fetch("WORKCLOCK_LIBRARY", name))
+        library = Fiddle.dlopen(library_path)
         # Fiddle releases the GVL during a call unless need_gvl is set.
         function = lambda do |symbol, arguments, result, need_gvl: false|
           Fiddle::Function.new(library[symbol], arguments, result, need_gvl: need_gvl)

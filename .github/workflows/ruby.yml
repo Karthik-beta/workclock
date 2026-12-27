@@ -11,24 +11,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Not "github.workflow-ref": the called c-package.yml uses that group, which would deadlock.
+  group: ruby-package-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
+  CONFORMANCE_COUNT: "10000"
 
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, ruby: "3.3" }
-          - { os: ubuntu-latest, ruby: "4.0" }
-          - { os: macos-latest, ruby: "4.0" }
-          - { os: windows-latest, ruby: "4.0" }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+  archives:
+    # actionlint does not accept the $/ form zizmor asks for yet.
+    uses: ./.github/workflows/c-package.yml # zizmor: ignore[self-repository]
+
+  pack:
+    needs: [archives]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,28 +40,106 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
+          ruby-version: "4.0"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: c-*
+          path: ${{ runner.temp }}/archives
+          merge-multiple: true
+      - name: Build the gems
+        shell: bash
+        run: |
+          version="$(awk -F'"' '/^\[workspace.package\]/ {f = 1; next} /^\[/ {f = 0} f && /^version/ {print $2; exit}' Cargo.toml)"
+          # RubyGems spells the prerelease 0.5.0-rc.2 as 0.5.0.rc.2.
+          gem_version="${version/-/.}"
+          native="$RUNNER_TEMP/native"
+          mkdir "$native" "$RUNNER_TEMP/gems"
+          for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$native"; done
+
+          platforms=(x86_64-linux-gnu aarch64-linux-gnu arm64-darwin x64-mingw-ucrt)
+          libraries=(
+            x86_64-unknown-linux-gnu/lib/libworkclock_ffi.so
+            aarch64-unknown-linux-gnu/lib/libworkclock_ffi.so
+            aarch64-apple-darwin/lib/libworkclock_ffi.dylib
+            x86_64-pc-windows-msvc/bin/workclock_ffi.dll
+          )
+          cp LICENSE ruby/
+          for i in "${!platforms[@]}"; do
+            mkdir -p "ruby/native/${platforms[$i]}"
+            cp "$native/workclock-c-$version-${libraries[$i]}" "ruby/native/${platforms[$i]}/"
+          done
+          cd ruby
+
+          # Building without one of the libraries must fail.
+          dll=native/x64-mingw-ucrt/workclock_ffi.dll
+          mv "$dll" "$dll.away"
+          if WORKCLOCK_PLATFORM=x64-mingw-ucrt gem build workclock.gemspec > "$RUNNER_TEMP/build.log" 2>&1; then
+            echo "::error::built a gem without the Windows library"
+            exit 1
+          fi
+          grep -q "Missing native library" "$RUNNER_TEMP/build.log" || { cat "$RUNNER_TEMP/build.log"; exit 1; }
+          mv "$dll.away" "$dll"
+
+          for platform in "${platforms[@]}"; do
+            WORKCLOCK_PLATFORM="$platform" gem build workclock.gemspec
+            file="workclock-$gem_version-$platform.gem"
+            if [ ! -f "$file" ]; then
+              echo "::error::ruby/workclock.gemspec does not have the version in Cargo.toml, $gem_version"
+              exit 1
+            fi
+            mv "$file" "$RUNNER_TEMP/gems/"
+          done
+      - name: Generate conformance cases
+        env:
+          CONFORMANCE_SEED: ${{ github.run_id }}
+        run: |
+          CONFORMANCE_OUTPUT="$RUNNER_TEMP/gems/generated.jsonl" \
+            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gems
+          path: ${{ runner.temp }}/gems
+          if-no-files-found: error
+
+  test:
+    needs: [pack]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, ruby: "3.3", platform: x86_64-linux-gnu }
+          - { os: ubuntu-latest, ruby: "4.0", platform: x86_64-linux-gnu }
+          - { os: ubuntu-24.04-arm, ruby: "4.0", platform: aarch64-linux-gnu }
+          - { os: macos-latest, ruby: "4.0", platform: arm64-darwin }
+          - { os: windows-latest, ruby: "4.0", platform: x64-mingw-ucrt }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
           ruby-version: ${{ matrix.ruby }}
-      - run: cargo build -p workclock-ffi --locked
-      - name: Test and replay the shared fixture and generated cases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gems
+          path: ${{ runner.temp }}/gems
+      - name: Test the installed gem and replay the shared fixture and generated cases
         shell: bash
         env:
-          CONFORMANCE_COUNT: "10000"
-          CONFORMANCE_SEED: ${{ github.run_id }}
+          PLATFORM: ${{ matrix.platform }}
+          WORKCLOCK_INSTALLED: "1"
         run: |
           python="$(command -v python3 || command -v python)"
           directory="$RUNNER_TEMP/conformance"
           fixed="$directory/workclock-conformance.jsonl"
-          generated="$directory/generated.jsonl"
+          generated="$RUNNER_TEMP/gems/generated.jsonl"
+          (cd "$RUNNER_TEMP/gems" && gem install --local ./workclock-*-"$PLATFORM".gem)
           "$python" tests/fixtures/conformance.py flatten "$directory"
-          CONFORMANCE_OUTPUT="$generated" \
-            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
           ruby ruby/test/test.rb \
             "$fixed" "$directory/fixed.ruby.jsonl" \
             "$generated" "$directory/generated.ruby.jsonl"
           "$python" tests/fixtures/conformance.py check "$fixed" "$directory/fixed.ruby.jsonl"
           "$python" tests/fixtures/conformance.py check "$generated" "$directory/generated.ruby.jsonl" \
             --count "$CONFORMANCE_COUNT"
-      - name: Build the gem
-        shell: bash
-        working-directory: ruby
-        run: gem build workclock.gemspec --output "$RUNNER_TEMP/workclock.gem"
