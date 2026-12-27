@@ -4,9 +4,8 @@
 
 workclock is pre-1.0. Only the latest minor release is supported: it gets
 bug and security fixes as patch releases until the next minor release comes
-out, and from then on the previous minor release gets none. Each release
-supports Rust 1.85 and later ([ADR 0001](docs/adr/0001-minimum-supported-rust-version.md)),
-CPython 3.11 and later, and Node.js 22 and later.
+out, and from then on the previous minor release gets none. The
+[support policy](docs/support-policy.md) lists minimum versions and what changes at 1.0.
 
 ## Reporting a vulnerability
 

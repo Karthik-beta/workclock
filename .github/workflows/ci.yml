@@ -101,7 +101,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          for test in cache_check changelog ci_jobs full_run package_check registry_readme study; do
+          for test in cache_check changelog ci_jobs contract_check full_run package_check registry_readme study support_check; do
             python3 ".github/scripts/${test}_test.py" || status=1
           done
           exit "$status"

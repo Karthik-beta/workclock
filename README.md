@@ -278,6 +278,8 @@ explains where the time goes.
 
 ## Requirements
 
+The [support policy](https://github.com/Karthik-beta/workclock/blob/main/docs/support-policy.md) covers every language, platform and upgrade rule.
+
 - **Rust:** 1.85 or later.
 - **Python:** CPython 3.11 or later. The wheels use the stable ABI, two per
   platform: an abi3 wheel for CPython 3.11 and later, and an abi3t wheel that

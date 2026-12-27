@@ -376,6 +376,14 @@ The counts are on the job's summary page. To count locally on Linux or WSL, see
 [Instruction counts](benchmarks/README.md#instruction-counts) in
 `benchmarks/README.md`.
 
+### Frozen contract
+
+`python3 .github/scripts/contract_check.py` fails when something in
+`spec/baseline-v1.json` is removed or changed: a C function, an error code, an
+accepted input, a limit, the schedule schema or a shared-fixture answer.
+Additions pass. For an intended change, and after adding to the contract before
+a release, run it with `--update` and review the diff of the baseline.
+
 ### Workflows
 
 CI checks `.github/` with [zizmor](https://docs.zizmor.sh) for security
