@@ -153,7 +153,8 @@ and the JavaScript tests on Node.js 22, 24 and 26.
 ### Rust
 
 Requires stable Rust via [rustup](https://rustup.rs), plus
-`cargo install --locked cargo-deny`.
+`cargo install --locked cargo-deny` and
+`cargo install --locked cargo-machete@0.10.1`.
 
 ```sh
 cargo fmt --all
@@ -161,6 +162,7 @@ cargo clippy --workspace --locked --all-targets --all-features -- -D warnings -W
 cargo test --workspace --locked --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps --all-features
 cargo deny check
+cargo machete
 ```
 
 CI also checks the minimum supported Rust version and line coverage of the
