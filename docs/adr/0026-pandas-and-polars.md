@@ -57,13 +57,14 @@ second name for the same calls that also needs an import to register it.
   after `polars-xdt`, `polars-hash` and the other
   [community plugins](https://docs.pola.rs/user-guide/plugins/). It depends on
   `workclock` and `polars`; `workclock` gains no dependency.
-- **Location.** This repository, in `polars/`, with its own Cargo workspace,
-  lockfile, version and `polars-v*` tags. There it can use the shared
-  fixtures and the schedule parser in `workclock-ffi`, which is not published.
-  It cannot join the root workspace: the newest `pyo3-polars` (0.28.0)
-  [needs PyO3 0.29](https://crates.io/crates/pyo3-polars/0.28.0/dependencies),
-  workclock uses 0.30, and Cargo allows
-  [one version of a crate that links `python`](https://doc.rust-lang.org/cargo/reference/resolver.html#links).
+- **Location.** A repository of its own,
+  [workclock-polars](https://github.com/Karthik-beta/workclock-polars), like
+  the PHP and Go bindings. The plugin has to contain Polars' Rust code, and
+  that brings in crates with open security notices only Polars can resolve.
+  Our required scan reads every lockfile in this repository, so there they
+  would block unrelated pull requests. The plugin takes the schedule parser,
+  `workclock-ffi`, and the shared fixtures from a workclock release tag, so
+  the parser stays unpublished and nothing is copied.
 - **API.** `between(schedule, start, end)` first, then `add` and `is_working`,
   as functions that return expressions. The package writes a `Schedule` as a
   [version 1 document](../../spec/schedule-v1.md), with that format's limits,
@@ -108,9 +109,9 @@ second name for the same calls that also needs an import to register it.
 Rejected: **`map_batches` over `between_many`** as the only answer, because it
 goes back through Python for every batch, though it needs no package and makes
 a good recipe until then; **the plugin inside the `workclock` wheel**, which
-puts a large Rust dependency into every install; **a separate repository**,
-which would need the parser published and the fixtures copied; and **writing
-the interface by hand without `pyo3-polars`**, which means more `unsafe` code to
+puts a large Rust dependency into every install; **the plugin in this
+repository**, because of the security notices above; and **writing the
+interface by hand without `pyo3-polars`**, which means more `unsafe` code to
 maintain.
 
 ### Retired if unused
@@ -121,7 +122,7 @@ it in public: an issue, a pull request or a dependent project. Download counts
 do not decide, because mirrors and CI inflate them. Retiring means a last
 release that points to the recipe, then
 [archiving the project on PyPI](https://docs.pypi.org/project-management/archiving-projects/):
-nothing is yanked, and the code and its CI jobs leave this repository.
+nothing is yanked, and its repository is archived.
 
 pandas support is part of `workclock` and follows its deprecation policy.
 
@@ -134,12 +135,13 @@ pandas support is part of `workclock` and follows its deprecation policy.
 - Accepting this moves the Polars plugin in ROADMAP.md from 1.x to 0.6.
 - The `polars` and `pyo3-polars` dependencies, the PyPI project and its first
   release each need the maintainer's approval.
-- The second lockfile needs its own Dependabot, `cargo-deny` and licence
-  entries, and an advisory anywhere in Polars' dependencies can lower the
-  repository's Scorecard result.
+- The plugin's repository has its own Dependabot, `cargo-deny` and licence
+  settings, and states there which security notices wait for Polars. This
+  repository's checks and Scorecard result do not depend on Polars.
+- An engine change reaches the plugin only when it moves to a newer workclock
+  release, so a problem between the two is found after that release.
 - Polars publishes a minor release
   [about every two weeks and a major one about every six months](https://docs.pola.rs/development/versioning/),
   and its Rust crates are behind: 0.55.2, from August 2026, is the newest.
-- To settle in the first pull request: whether an sdist can include crates from
-  outside `polars/` (otherwise only wheels are published), the wheel
-  size, and which stable Rust `polars` 0.55 needs.
+- To settle before its first release: the wheel size, and which stable Rust
+  `polars` 0.55 needs.
