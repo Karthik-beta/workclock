@@ -30,20 +30,23 @@ env:
 jobs:
   proofs:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         proof:
+          - timestamps_are_ordered
           - clipped_is_the_intersection
           - union_of_up_to_one_block
           - union_of_two_blocks
           - union_of_three_blocks
-          - subtract_with_an_empty_list
           - subtract_one_block_from_one
-          - subtract_two_blocks_from_one
-          - subtract_one_block_from_two
-          - subtract_two_blocks_from_two
+          - subtract_each_nothing_from_nothing
+          - subtract_each_one_block_from_nothing
+          - subtract_each_nothing_from_one_block
+          - subtract_each_two_blocks_from_one
+          - subtract_each_one_block_from_two
+          - subtract_each_two_blocks_from_two
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
