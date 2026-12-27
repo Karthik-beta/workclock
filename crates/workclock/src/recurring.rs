@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::iter::successors;
 
 use jiff::civil::{Date, Weekday};
 use jiff::ToSpan;
@@ -546,41 +547,42 @@ impl HolidayRules {
         let (weekend, mut taken): (BTreeSet<Date>, BTreeSet<Date>) = dates
             .into_iter()
             .partition(|date| self.weekend.contains(date.weekday()));
-        let (mut after, mut before) = (BTreeMap::new(), BTreeMap::new());
+        // No day becomes free again and the dates are in order, so a search
+        // jumps over the days that the one before found taken.
+        let (mut after, mut before) = (Some(Date::MIN), (Date::MIN, None));
         for date in weekend {
-            let free = |d: Date| !self.weekend.contains(d.weekday()) && !taken.contains(&d);
-            let mut next = || find_free(date, free, |d| d.tomorrow().ok(), &mut after);
-            let mut previous = || find_free(date, free, |d| d.yesterday().ok(), &mut before);
+            let free = |d: &Date| !self.weekend.contains(d.weekday()) && !taken.contains(d);
+            let next = || {
+                let start = after.map(|found| date.max(found));
+                successors(start, |d| d.tomorrow().ok()).find(free)
+            };
+            let previous = || {
+                let (last, found) = before;
+                let step = |&d: &Date| if d == last { found } else { d.yesterday().ok() };
+                (date, successors(Some(date), step).find(free))
+            };
             let observed = match self.observed {
                 Observed::None => Some(date),
-                Observed::Next => next(),
-                Observed::Previous => previous(),
-                Observed::Nearest => previous()
-                    .into_iter()
-                    .chain(next())
-                    .min_by_key(|&d| (date.duration_until(d).abs(), Reverse(d))),
+                Observed::Next => {
+                    after = next();
+                    after
+                }
+                Observed::Previous => {
+                    before = previous();
+                    before.1
+                }
+                Observed::Nearest => {
+                    after = next();
+                    before = previous();
+                    before
+                        .1
+                        .into_iter()
+                        .chain(after)
+                        .min_by_key(|&d| (date.duration_until(d).abs(), Reverse(d)))
+                }
             };
             taken.extend(observed);
         }
         taken
     }
-}
-
-/// The first free day from `date` on, in the direction of `step`. `seen` keeps
-/// where each search went, so that a later one jumps over the same days. That
-/// is right because no day becomes free again.
-fn find_free(
-    date: Date,
-    free: impl Fn(Date) -> bool,
-    step: impl Fn(Date) -> Option<Date>,
-    seen: &mut BTreeMap<Date, Option<Date>>,
-) -> Option<Date> {
-    let mut passed = Vec::new();
-    let mut day = Some(date);
-    while let Some(d) = day.filter(|&d| !free(d)) {
-        passed.push(d);
-        day = seen.get(&d).copied().unwrap_or_else(|| step(d));
-    }
-    seen.extend(passed.into_iter().map(|d| (d, day)));
-    day
 }
