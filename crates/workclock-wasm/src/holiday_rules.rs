@@ -6,8 +6,8 @@ use wasm_bindgen::prelude::*;
 use workclock::{HolidayRules as CoreRules, Observed, RecurringHoliday};
 
 use crate::{
-    at, integer, optional_string, optional_weekdays, prefixed, property, range_error, show,
-    type_error, weekday,
+    at, integer, only_fields, optional_string, optional_weekdays, prefixed, property, range_error,
+    show, type_error, weekday,
 };
 
 /// Recurring holidays, and where those on a weekend are observed.
@@ -21,8 +21,9 @@ impl HolidayRules {
     /// Reads recurring holidays.
     ///
     /// @param options The holidays and where they are observed.
-    /// @throws {TypeError} If `options` or a holiday has the wrong shape; the
-    /// message names the holiday, such as `holidays[1]`.
+    /// @throws {TypeError} If `options` or a holiday has the wrong shape or a
+    /// field it does not take; the message names the holiday, such as
+    /// `holidays[1]`.
     /// @throws {RangeError} If no year has a month, day, `n` or `offset`, a
     /// weekday or `observed` is unknown, or the weekend is all seven days.
     /// @example
@@ -47,6 +48,7 @@ impl HolidayRules {
                 show(options)
             )));
         }
+        only_fields(options, &["holidays", "observed", "weekend"])?;
         let holidays = property(options, "holidays")?;
         if !Array::is_array(&holidays) {
             return Err(type_error(&format!(
@@ -142,7 +144,24 @@ fn recurring_holiday(value: &JsValue) -> Result<RecurringHoliday, JsValue> {
     // A number too large for `i8` becomes one that no rule accepts.
     let small = |key| number(key).map(|n| i8::try_from(n).unwrap_or(i8::MAX));
     let day_of_week = || weekday(&property(value, "weekday")?);
-    let holiday = match optional_string(value, "type")?.as_deref() {
+    let kind = optional_string(value, "type")?;
+    let fields: &[&str] = match kind.as_deref() {
+        Some("fixed") => &["month", "day"],
+        Some("nthWeekday") => &["month", "n", "weekday"],
+        Some("lastWeekday") => &["month", "weekday"],
+        Some("weekdayBefore" | "weekdayAfter") => &["month", "day", "weekday"],
+        Some("easter" | "orthodoxEaster") => &["offset"],
+        _ => {
+            return Err(type_error(
+                "holiday `type` must be \"fixed\", \"nthWeekday\", \"lastWeekday\", \"weekdayBefore\", \"weekdayAfter\", \"easter\" or \"orthodoxEaster\"",
+            ))
+        }
+    };
+    only_fields(
+        value,
+        &[&["type"], fields, &["firstYear", "lastYear"]].concat(),
+    )?;
+    let holiday = match kind.as_deref() {
         Some("fixed") => RecurringHoliday::fixed(small("month")?, small("day")?),
         Some("nthWeekday") => {
             RecurringHoliday::nth_weekday(small("month")?, small("n")?, day_of_week()?)
@@ -155,12 +174,7 @@ fn recurring_holiday(value: &JsValue) -> Result<RecurringHoliday, JsValue> {
             RecurringHoliday::weekday_after(small("month")?, small("day")?, day_of_week()?)
         }
         Some("easter") => RecurringHoliday::easter(number("offset")?),
-        Some("orthodoxEaster") => RecurringHoliday::orthodox_easter(number("offset")?),
-        _ => {
-            return Err(type_error(
-                "holiday `type` must be \"fixed\", \"nthWeekday\", \"lastWeekday\", \"weekdayBefore\", \"weekdayAfter\", \"easter\" or \"orthodoxEaster\"",
-            ))
-        }
+        _ => RecurringHoliday::orthodox_easter(number("offset")?),
     };
     let mut holiday = holiday.map_err(|e| range_error(&e.to_string()))?;
     let first = property(value, "firstYear")?;

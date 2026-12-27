@@ -325,8 +325,8 @@ impl Schedule {
     /// @throws {UnknownZoneError} If a time zone is not in the IANA database.
     /// @throws {NoWorkingTimeError} If the working hours minus the breaks are
     /// empty.
-    /// @throws {TypeError} If `options` or a rule has the wrong shape; the
-    /// message names the rule, such as `rules[1]`.
+    /// @throws {TypeError} If `options` or a rule has the wrong shape or a field
+    /// it does not take; the message names the rule, such as `rules[1]`.
     /// @throws {RangeError} If a time, day or date cannot be read.
     /// @example
     /// ```js
@@ -349,6 +349,7 @@ impl Schedule {
                 show(options)
             )));
         }
+        only_fields(options, &["timeZone", "rules"])?;
         let mut builder = CoreSchedule::builder();
         if let Some(zone) = optional_string(options, "timeZone")? {
             builder = builder.time_zone(zone);
@@ -1073,6 +1074,8 @@ fn change_many(
     })
 }
 
+const HOURS_FIELDS: &[&str] = &["type", "start", "end", "days", "timeZone"];
+
 fn rule(value: &JsValue) -> Result<Rule, JsValue> {
     if !value.is_object() {
         return Err(type_error(&format!(
@@ -1083,18 +1086,22 @@ fn rule(value: &JsValue) -> Result<Rule, JsValue> {
     let zone = optional_string(value, "timeZone")?;
     Ok(match optional_string(value, "type")?.as_deref() {
         Some("workday") => {
+            only_fields(value, HOURS_FIELDS)?;
             let (start, end, days) = hours(value)?;
             in_zone(WorkDay::new(start, end, days), zone, WorkDay::time_zone).into()
         }
         Some("break") => {
+            only_fields(value, HOURS_FIELDS)?;
             let (start, end, days) = hours(value)?;
             in_zone(Break::new(start, end, days), zone, Break::time_zone).into()
         }
         Some("holidays") => {
+            only_fields(value, &["type", "dates", "timeZone"])?;
             let rule = Holidays::new(dates(value, "holiday")?);
             in_zone(rule, zone, Holidays::time_zone).into()
         }
         Some("specialday") => {
+            only_fields(value, &["type", "start", "end", "dates", "timeZone"])?;
             let (start, end) = (time(value, "start")?, time(value, "end")?);
             let rule = SpecialDay::new(start, end, dates(value, "special day")?);
             in_zone(rule, zone, SpecialDay::time_zone).into()
@@ -1117,6 +1124,23 @@ fn in_zone<R>(rule: R, zone: Option<String>, time_zone: impl FnOnce(R, String) -
 
 fn property(object: &JsValue, key: &str) -> Result<JsValue, JsValue> {
     Reflect::get(object, &JsValue::from_str(key))
+}
+
+/// Rejects a field outside `known`, such as a misspelt `timezone`, which would
+/// otherwise be ignored. One that is `undefined` counts as absent.
+fn only_fields(object: &JsValue, known: &[&str]) -> Result<(), JsValue> {
+    for key in Reflect::own_keys(object)?.iter() {
+        let Some(name) = key.as_string() else {
+            continue; // a symbol
+        };
+        if !known.contains(&name.as_str()) && !property(object, &name)?.is_undefined() {
+            return Err(type_error(&format!(
+                "unknown field `{name}`; expected `{}`",
+                known.join("`, `")
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn optional_string(object: &JsValue, key: &str) -> Result<Option<String>, JsValue> {

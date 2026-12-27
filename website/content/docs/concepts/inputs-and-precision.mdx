@@ -99,7 +99,7 @@ support.between(opened, now); // 9000000 ms
 
 ## Temporal in JavaScript
 
-From 0.3, JavaScript also takes `Temporal.Instant` and `Temporal.ZonedDateTime` wherever it takes an instant, and `Temporal.Duration` wherever it takes milliseconds, in the single and batch methods. Native `Temporal`, as in Node.js 26 and Chrome 144, and polyfills both work, because values are recognised by their `Symbol.toStringTag`. Results are still `Date`s and numbers ([ADR 0014](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0014-temporal-inputs-in-javascript.md)).
+From 0.3, JavaScript also takes `Temporal.Instant` and `Temporal.ZonedDateTime` wherever it takes an instant, and `Temporal.Duration` wherever it takes milliseconds, in the single and batch methods. Native `Temporal`, as in Node.js 26 and Chrome 144, and polyfills both work, because values are recognised by their `Symbol.toStringTag`. Results are `Date`s and numbers whatever type the inputs have ([ADR 0029](https://github.com/Karthik-beta/workclock/blob/main/docs/adr/0029-javascript-api-for-1-0.md)); where `Temporal` is built in, `toTemporalInstant()` converts a `Date`.
 
 A `Temporal.Duration` may use hours and smaller units. Years, months, weeks and days are rejected, because working time is elapsed time and a day of it has no fixed length: write `{ hours: 24 }`, not `{ days: 1 }`.
 
@@ -118,7 +118,8 @@ const support = new Schedule({
 const opened = Temporal.ZonedDateTime.from("2026-12-24T16:30[Europe/London]");
 const due = support.add(opened, Temporal.Duration.from({ hours: 8 }));
 due; // Date 2026-12-30T09:30:00.000Z
-Temporal.Instant.fromEpochMilliseconds(due.getTime()); // back to Temporal
+due.toTemporalInstant(); // back to Temporal
+Temporal.Instant.fromEpochMilliseconds(due.getTime()); // the same, for a polyfill
 ```
 
 ## Time zones

@@ -67,7 +67,8 @@ for (const file of ["README.md", "node.d.ts", "bundler.js", "dayjs.d.ts", "momen
 }'
 
 # Type-checks the package's own declarations too (no skipLibCheck), so a
-# missing .d.ts behind an `export *` fails. The bundler pass resolves
+# missing .d.ts behind an `export *` fails, and so does a declaration that
+# needs a newer `lib` than the entry points reference themselves. The bundler pass resolves
 # bundler.d.ts instead of node.d.ts.
 cat > check.ts <<'EOF'
 import { NoWorkingTimeError, Schedule, version, WorkclockError } from "workclock";
@@ -84,6 +85,6 @@ import init, { version } from "workclock/web";
 await init();
 export const webVersion: string = version();
 EOF
-lib=es2022,esnext.disposable,dom
+lib=es2022,dom
 "$tsc" --strict --noEmit --lib "$lib" --target es2022 --module nodenext --moduleResolution nodenext check.ts check-web.ts
 "$tsc" --strict --noEmit --lib "$lib" --target es2022 --module esnext --moduleResolution bundler check.ts

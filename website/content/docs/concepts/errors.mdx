@@ -15,7 +15,7 @@ workclock reports a failure as one of three errors: no working time, out of rang
 
 - **Rust.** `workclock::Error` is `#[non_exhaustive]`, so a `match` on it needs a wildcard arm, and a pattern on its fields needs `..`. It implements `std::error::Error`, and is `Send`, `Sync`, `Clone` and `PartialEq`.
 - **Python.** All three classes subclass `workclock.WorkclockError`. A kind added in a later version reaches Python as a plain `WorkclockError`.
-- **JavaScript.** All three classes extend `WorkclockError` and are exported from `"workclock"`. The values thrown are `Error` objects whose `name` is the class name. `instanceof` checks their `kind`, so it works across the node, bundler and web builds. A kind added later arrives as a `WorkclockError` with `kind` `"unknown"`.
+- **JavaScript.** All three classes extend `WorkclockError` and are exported from `"workclock"`. The values thrown are `Error` objects whose `name` is the class name. `instanceof` checks their `name` and `kind`, so it works across the node, bundler and web builds. A kind added later arrives as a `WorkclockError` with `kind` `"unknown"`.
 
 ## When each error is raised
 
