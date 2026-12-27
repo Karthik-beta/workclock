@@ -31,8 +31,8 @@ and gives the same answer more slowly.
 - `Search::between`: replace the match guard `whole && self.repeats(lo)`
   with `false`; replace `==` with `!=` in `whole`, after which only the last,
   partial chunk could be a previous week.
-- `Schedule::business_days`: replace the match guard
-  `week_end.is_some() && self.dates_repeat(start)` with `false`.
+- `Schedule::business_days_within`: replace the match guard
+  `week_end.is_some() && self.dates_repeat(start, budget)` with `false`.
 - `Search::forward` and `Search::backward`: replace `==` with `!=` in `whole`.
   Only the last, partial chunk can then be marked whole. Neither schedule can
   repeat that chunk because the repetition check extends past the timestamp
@@ -141,7 +141,7 @@ crates/workclock/src/engine.rs: replace < with <= in resolve
 crates/workclock/src/holiday.rs: replace HolidayDates::none_near -> bool with false
 crates/workclock/src/recurring.rs: replace + with - in western_easter
 crates/workclock/src/schedule.rs: replace Schedule::builder -> ScheduleBuilder with Default::default()
-crates/workclock/src/schedule.rs: replace match guard week_end.is_some() && self.dates_repeat(start) with false in Schedule::business_days
+crates/workclock/src/schedule.rs: replace match guard week_end.is_some() && self.dates_repeat(start, budget) with false in Schedule::business_days_within
 crates/workclock/src/schedule.rs: replace < with <= in Schedule::advance
 crates/workclock/src/schedule.rs: replace += with *= in Schedule::advance
 crates/workclock/src/schedule.rs: replace > with < in Schedule::advance

@@ -49,6 +49,7 @@ mod combined;
 mod engine;
 mod error;
 mod holiday;
+mod metered;
 #[cfg(kani)]
 mod proofs;
 mod recurring;
@@ -73,6 +74,13 @@ pub use special::SpecialDay;
 pub use status::Status;
 pub use weekdays::Weekdays;
 pub use workday::{Break, WorkDay};
+
+/// Not public API: only the C ABI crate in this repository uses it, and any
+/// release may change or remove it.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::metered::{Budget, Metered};
+}
 
 #[cfg(test)]
 const _: () = {

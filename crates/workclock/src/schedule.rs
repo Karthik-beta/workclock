@@ -10,6 +10,7 @@ use jiff::{SignedDuration, Timestamp, ToSpan};
 
 use crate::engine::{each_date, resolve, subtract, union, Block};
 use crate::holiday::HolidayDates;
+use crate::metered::Budget;
 use crate::search::{Periods, Search, Source, CHUNK};
 use crate::special::SpecialShifts;
 use crate::workday::Shifts;
@@ -573,18 +574,23 @@ impl Schedule {
     /// ```
     #[must_use]
     pub fn business_days(&self, a: Date, b: Date) -> i64 {
+        self.business_days_within(a, b, None)
+    }
+
+    /// `business_days`, which means nothing if it spends the budget.
+    pub(crate) fn business_days_within(&self, a: Date, b: Date, budget: Option<&Budget>) -> i64 {
         if b < a {
-            return -self.business_days(b, a);
+            return -self.business_days_within(b, a, budget);
         }
         let mut total = 0;
         let mut previous: Option<i64> = None;
         let mut start = a;
-        while start < b {
+        while start < b && !budget.is_some_and(Budget::is_spent) {
             let week_end = start.checked_add(7.days()).ok().filter(|end| *end <= b);
             let end = week_end.unwrap_or(b);
             let count = match previous {
-                Some(count) if week_end.is_some() && self.dates_repeat(start) => count,
-                _ => self.count_business_days(start, end),
+                Some(count) if week_end.is_some() && self.dates_repeat(start, budget) => count,
+                _ => self.count_business_days(start, end, budget),
             };
             total += count;
             previous = week_end.map(|_| count);
@@ -626,21 +632,32 @@ impl Schedule {
     /// # Ok::<(), workclock::Error>(())
     /// ```
     pub fn add_business_days(&self, date: Date, n: i64, roll: Roll) -> Result<Date, Error> {
+        self.add_business_days_within(date, n, roll, None)
+    }
+
+    /// `add_business_days`, which means nothing if it spends the budget.
+    pub(crate) fn add_business_days_within(
+        &self,
+        date: Date,
+        n: i64,
+        roll: Roll,
+        budget: Option<&Budget>,
+    ) -> Result<Date, Error> {
         if n != 0 {
-            return self.advance(date, n);
+            return self.advance(date, n, budget);
         }
         let following = || {
-            if self.is_business_day(date) {
+            if self.is_business_day_within(date, budget) {
                 Ok(date)
             } else {
-                self.advance(date, 1)
+                self.advance(date, 1, budget)
             }
         };
         let preceding = || {
-            if self.is_business_day(date) {
+            if self.is_business_day_within(date, budget) {
                 Ok(date)
             } else {
-                self.advance(date, -1)
+                self.advance(date, -1, budget)
             }
         };
         // A modified roll tries the other side when the first fails or leaves
@@ -696,14 +713,40 @@ impl Schedule {
         t: impl Into<Timestamp>,
         cutoff: Option<Time>,
     ) -> Result<Date, Error> {
-        let local = self.zone.to_datetime(t.into());
+        self.business_date_of_within(t.into(), cutoff, None)
+    }
+
+    /// `business_date_of`, which means nothing if it spends the budget.
+    pub(crate) fn business_date_of_within(
+        &self,
+        t: Timestamp,
+        cutoff: Option<Time>,
+        budget: Option<&Budget>,
+    ) -> Result<Date, Error> {
+        let local = self.zone.to_datetime(t);
         let date = match cutoff {
             Some(cutoff) if local.time() >= cutoff => {
                 local.date().tomorrow().map_err(|_| Error::OutOfRange)?
             }
             _ => local.date(),
         };
-        self.add_business_days(date, 0, Roll::Following)
+        self.add_business_days_within(date, 0, Roll::Following, budget)
+    }
+
+    /// The work of reading `dates` local dates, in the units of `Budget`. The
+    /// shifts and breaks are read on each date. Holidays and special days are
+    /// looked up at once, and a document holds few of their dates.
+    pub(crate) fn work(&self, dates: u64) -> u64 {
+        let daily = (self.work.len() + self.breaks.len()) as u64;
+        let looked_up = (self.holidays.len() + self.special_days.len()) as u64;
+        daily * dates + looked_up
+    }
+
+    /// Whether `date` is a business day, or false once the budget is spent.
+    fn is_business_day_within(&self, date: Date, budget: Option<&Budget>) -> bool {
+        // Breaks are read on about five dates around the shifts of `date`.
+        let work = || self.work(1) + 4 * self.breaks.len() as u64;
+        budget.is_none_or(|budget| budget.charge(work())) && self.is_business_day(date)
     }
 
     /// Whether no special date falls near `[lo, hi)` in the zone of its rule.
@@ -715,7 +758,7 @@ impl Schedule {
 
     /// `add_business_days` for `n != 0`. Whole weeks that repeat the week
     /// before are skipped, as in `Search::forward`.
-    fn advance(&self, date: Date, n: i64) -> Result<Date, Error> {
+    fn advance(&self, date: Date, n: i64, budget: Option<&Budget>) -> Result<Date, Error> {
         let back = n < 0;
         let step = |d: Date| if back { d.yesterday() } else { d.tomorrow() };
         let week = (if back { -7 } else { 7 }).days();
@@ -729,7 +772,7 @@ impl Schedule {
         let mut current = date;
         loop {
             if let Some((count, edge)) = previous {
-                if left > count && self.dates_repeat(current) {
+                if left > count && self.dates_repeat(current, budget) {
                     if let Ok(next) = current.checked_add(week) {
                         left -= count;
                         idle = edge;
@@ -741,7 +784,7 @@ impl Schedule {
             let mut count = 0;
             for _ in 0..7 {
                 current = step(current).map_err(|_| Error::OutOfRange)?;
-                if self.is_business_day(current) {
+                if self.is_business_day_within(current, budget) {
                     left -= 1;
                     if left == 0 {
                         return Ok(current);
@@ -760,17 +803,18 @@ impl Schedule {
     }
 
     /// The number of business days in `[a, b)`, one date at a time.
-    fn count_business_days(&self, a: Date, b: Date) -> i64 {
+    fn count_business_days(&self, a: Date, b: Date, budget: Option<&Budget>) -> i64 {
         let Ok(last) = b.yesterday() else { return 0 };
-        let days = each_date(a..=last).filter(|&d| self.is_business_day(d));
+        let days = each_date(a..=last).filter(|&d| self.is_business_day_within(d, budget));
         days.fold(0, |count, _| count + 1)
     }
 
     /// Whether the dates of the weeks either side of `date` are business days
     /// alike, a week apart. Their shifts all lie within `repeats`'s window
     /// around 00:00 UTC on `date`.
-    fn dates_repeat(&self, date: Date) -> bool {
-        self.repeats(resolve(date, Time::midnight(), &TimeZone::UTC))
+    fn dates_repeat(&self, date: Date, budget: Option<&Budget>) -> bool {
+        budget.is_none_or(|budget| budget.charge(self.work(1)))
+            && self.repeats(resolve(date, Time::midnight(), &TimeZone::UTC))
     }
 
     /// The working time of the shifts whose date is `date`, sorted and merged.

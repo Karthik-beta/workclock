@@ -100,12 +100,20 @@ for no cutoff. `hours_on` through `business_date_of` require a rule schedule.
 Holiday expansion applies the same rules, year and candidate-date limits as
 a document with a single recurring holiday group.
 
-These limits do not bound execution time. A sparse schedule can require a
-long scan even when the result contains few periods. Hosts accepting
-untrusted requests should cap date ranges, durations and business-day
-counts. For period and change searches, restrict schedule complexity and
-the number of holiday and special dates, which increase the search bound.
-The ABI has no per-call work budget or cancellation mechanism.
+Each request may also do a fixed amount of work: 16,777,216 units, where a unit
+is about one workday or break rule read on one local date. A week that repeats
+the week before costs one unit per rule, and `add`, `sub` and `between` skip
+whole 400-year cycles where they can. A request that needs more returns
+`limit_exceeded`, whatever part of an answer it had found. The count depends
+only on the schedule and the request, so the same request gives the same
+answer on every machine that has the same time zone data. A limited call does
+not affect other calls on the handle.
+
+The limit is per request, and it is not a time limit. Building a schedule and
+`expand_holidays` are not counted; the document limits bound them. The ABI has
+no cancellation. Hosts that accept untrusted requests should still cap ranges,
+durations, business-day counts and the number of requests. The Rust, Python and
+JavaScript packages have no work limit.
 
 ## Errors
 
@@ -121,7 +129,7 @@ terminate the host.
 | `invalid_json` | Invalid UTF-8, malformed JSON or a document/request with the wrong shape, field names, field types or operation name. |
 | `unsupported_version` | The schedule document's `spec` is an integer other than `1`. |
 | `invalid_value` | A value failed semantic validation, for example an invalid instant, cutoff, calendar date or reversed holiday range. |
-| `limit_exceeded` | A byte, schedule, holiday or period count limit was exceeded. |
+| `limit_exceeded` | A byte, schedule, holiday or period count limit was exceeded, or the request needs more work than one call may do. |
 | `unsupported_operation` | The operation requires a rule schedule and received a combined schedule. |
 | `unknown_zone` | The host time zone database does not recognize the specified zone. |
 | `invalid_holiday_rule` | The engine rejected a recurring holiday rule or observation weekend. |

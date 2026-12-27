@@ -937,6 +937,10 @@ Library code does not panic.
   every week. The first week of jiff's range is always evaluated: a shift that
   would start on the day before the first date does not exist, so that week can
   hold different working time from the same week of later cycles.
+- **Work limit of the C ABI.** A request through the C ABI that needs more than
+  a fixed amount of work returns `limit_exceeded` instead of an answer
+  ([ADR 0027](docs/adr/0027-work-budget-per-call.md)). The Rust, Python and
+  JavaScript APIs have no such limit.
 - **Past the last holiday.** Holidays are a finite set; searching beyond the
   last date simply finds no more time off
   ([seppemans/businesstimedelta#8](https://github.com/seppemans/businesstimedelta/issues/8),
