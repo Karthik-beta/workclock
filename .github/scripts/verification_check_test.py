@@ -42,7 +42,7 @@ def main() -> None:
         assert checker.kernel_errors(f"{kernel}\n{addition}\n"), addition
 
     def items(source: str) -> tuple[set[str], int]:
-        names, errors = checker.trusted_items("x.rs", source)
+        names, errors = checker.assumed_items("x.rs", source)
         return names, len(errors)
 
     assert items("/// TRUSTED: why.\npub open spec fn f() -> bool {\n") == ({"f"}, 0)
