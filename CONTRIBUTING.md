@@ -289,6 +289,13 @@ uv run pytest
 ```
 
 `stubtest` checks that `_workclock.pyi` matches the compiled extension.
+`test_public_api.py` compares every public name, signature and overload with
+`tests/python/support/public_api.txt`. After an intended change, write that
+file again and review its diff:
+
+```sh
+uv run python tests/python/support/public_api.py
+```
 
 The release builds two wheels per platform: an `abi3` wheel for CPython 3.11
 and later, and, with the crate's `abi3t` feature and a Python 3.15

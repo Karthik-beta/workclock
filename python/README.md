@@ -135,6 +135,7 @@ instants. `is_business_day_many`, `business_days_many` and
 zone-aware datetimes and return a `Series` with the same index, with a missing
 result for a missing value. pandas is not a dependency; see
 [pandas columns](https://workclock.karthik.nz/docs/guides/batch-operations/#pandas-columns).
+Other array types, such as a pandas `Index`, are deprecated; pass `list(values)`.
 
 With lists:
 
