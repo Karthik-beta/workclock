@@ -661,10 +661,16 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          OPENED_BY: ${{ github.event.pull_request.user.login }}
         run: |
           bad=""
           for c in $(git rev-list "$BASE..$HEAD"); do
             author="$(git log -1 --format='%an <%ae>' "$c")"
+            # Dependabot signs off with another address than it commits with.
+            if [ "$OPENED_BY" = 'dependabot[bot]' ] &&
+              [ "$author" = 'dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>' ]; then
+              author='dependabot[bot] <support@github.com>'
+            fi
             if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$c" | grep -qxF "$author"; then
               bad+="$(git log -1 --format='%h %s' "$c")"$'\n'
             fi
