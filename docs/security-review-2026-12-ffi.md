@@ -138,6 +138,12 @@ path, and records the scope and status of hosted FFI checks.
   were read and remain pending release recheck.
   [Public project record][badge], [OpenSSF criteria][criteria].
 
+**Update, 2026-12-27.** The full conformance stream is now replayed through
+the C ABI and compared byte for byte with Rust, Python and JavaScript in CI
+([#359](https://github.com/Karthik-beta/workclock/pull/359)). The per-call
+work budget in finding 1 has not been added, and the public OpenSSF answers
+have not been rechecked.
+
 AI assistance was used for source review, evidence gathering and drafting.
 Maintainer review is pending.
 
