@@ -1,0 +1,12 @@
+diff --git a/crates/workclock/src/engine.rs b/crates/workclock/src/engine.rs
+--- a/crates/workclock/src/engine.rs
++++ b/crates/workclock/src/engine.rs
+@@ -122,7 +122,7 @@
+                     end: gap.start,
+                 });
+             }
+-            start = gap.end;
++            start = block.end;
+             if start >= block.end {
+                 break;
+             }

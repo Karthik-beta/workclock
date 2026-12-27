@@ -99,6 +99,12 @@ pub(crate) fn union(blocks: &mut Vec<Block>) {
 /// leaves them.
 pub(crate) fn subtract(on: &[Block], off: &[Block]) -> Vec<Block> {
     let mut out = Vec::with_capacity(on.len());
+    subtract_each(on, off, |block| out.push(block));
+    out
+}
+
+/// Passes each block of [`subtract`] to `keep`, in order.
+pub(crate) fn subtract_each(on: &[Block], off: &[Block], mut keep: impl FnMut(Block)) {
     let mut off = off.iter().peekable();
     for &block in on {
         let mut start = block.start;
@@ -111,7 +117,7 @@ pub(crate) fn subtract(on: &[Block], off: &[Block]) -> Vec<Block> {
                 break;
             }
             if gap.start > start {
-                out.push(Block {
+                keep(Block {
                     start,
                     end: gap.start,
                 });
@@ -123,13 +129,12 @@ pub(crate) fn subtract(on: &[Block], off: &[Block]) -> Vec<Block> {
             off.next();
         }
         if start < block.end {
-            out.push(Block {
+            keep(Block {
                 start,
                 end: block.end,
             });
         }
     }
-    out
 }
 
 #[cfg(test)]
