@@ -2,18 +2,17 @@
 # SPDX-License-Identifier: MIT
 name: Bindings
 
+# Packs and tests the packages built on the C ABI. ci.yml calls it.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
+    inputs:
+      jobs:
+        description: A JSON list of ci_jobs.py's jobs, naming the packages to build.
+        required: true
+        type: string
 
 permissions:
   contents: read
-
-concurrency:
-  # Not "github.workflow-ref": the called c-package.yml uses that group, which would deadlock.
-  group: bindings-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -27,6 +26,7 @@ jobs:
 
   dotnet-package:
     needs: [archives]
+    if: contains(fromJSON(inputs.jobs), 'dotnet-package')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -125,6 +125,7 @@ jobs:
 
   ruby-package:
     needs: [archives]
+    if: contains(fromJSON(inputs.jobs), 'ruby-package')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -250,6 +251,7 @@ jobs:
 
   java-package:
     needs: [archives]
+    if: contains(fromJSON(inputs.jobs), 'java-package')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

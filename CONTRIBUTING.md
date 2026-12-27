@@ -139,7 +139,8 @@ where the project is heading.
 - `docs/adr` records design decisions. `benchmarks` holds the benchmarks and
   their results.
 - `.github/workflows/ci.yml` runs on every pull request; `ci-ok` is the
-  required check. `.github/workflows/release.yml` publishes releases from
+  required check. [Which checks run](#which-checks-run) says which of its jobs
+  a change starts. `.github/workflows/release.yml` publishes releases from
   the files `.github/workflows/build.yml` builds and signs; the [Release Process](https://github.com/Karthik-beta/workclock/wiki/Release-Process)
   wiki page describes it.
 
@@ -149,6 +150,19 @@ The commands below are the ones CI runs, except that CI runs `cargo fmt` with
 `--check`. CI runs the Rust and Python tests on Linux, macOS and Windows, with
 Python 3.11 and 3.15, the Python tests on free-threaded Python 3.15 on Linux,
 and the JavaScript tests on Node.js 22, 24 and 26.
+
+### Which checks run
+
+Heavy checks, such as fuzzing, benchmarks, coverage, the platform matrix and
+packaging, run only in CI, and only for changes that can affect them. The table
+in [`.github/scripts/ci_jobs.py`](.github/scripts/ci_jobs.py) maps each path to
+groups of jobs: documentation runs the quick `lint` job and the tests that read
+it, a binding runs its own checks, and the engine, the shared fixture and any
+path the table does not list run everything. Every push to `main` runs
+everything, and `ci-ok` fails if a job the table asks for did not pass. A new
+path or job needs a row or group there, which `ci_jobs_test.py` checks.
+Kani, mutation tests, the deep properties and the release builds have their own
+workflows, which start on a schedule, for a release or on their own paths.
 
 ### Rust
 
@@ -186,7 +200,7 @@ These need `rustup toolchain install 1.85`, and
 `cargo install --locked cargo-llvm-cov` with
 `rustup component add llvm-tools-preview`.
 
-On a pull request, CI also runs
+On a pull request that changes the engine, CI also runs
 [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks)
 against the latest release on crates.io (install with
 `cargo install --locked cargo-semver-checks`). It is advisory until 1.0, so a
@@ -200,9 +214,10 @@ cargo semver-checks -p workclock
 ### Fuzzing
 
 `fuzz/` holds [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets,
-outside the workspace. CI runs each target for a minute on every pull request,
-and `.github/workflows/fuzz.yml` runs them for 15 minutes every night and
-uploads saved findings on failure. libFuzzer needs Linux or macOS and nightly Rust;
+outside the workspace. CI runs each target for a minute on pull requests that
+change the engine, the C ABI or the targets, and `.github/workflows/fuzz.yml`
+runs them for 15 minutes every night and uploads saved findings on failure.
+libFuzzer needs Linux or macOS and nightly Rust;
 install with `cargo install --locked cargo-fuzz`, then:
 
 ```sh
@@ -310,7 +325,8 @@ npm run test:a11y
 ### Instruction counts
 
 The `instructions` CI job counts the instructions the benchmark cases execute,
-under Valgrind, on both the base and the head of a pull request. It fails if
+under Valgrind, on both the base and the head of a pull request that changes the
+engine, the Python package or the benchmarks. It fails if
 `single`, `year` or a `changes`, `holiday_expansion` or `combinations` case
 executes over 3% more instructions in Rust, or `single`, `year` or
 `business_duration` in Python.
