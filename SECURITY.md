@@ -21,9 +21,9 @@ advisory is published with credit to the reporter unless you ask otherwise.
 
 1. The maintainer acknowledges the report and reproduces it, adding a failing
    test in the advisory's private fork.
-2. If it is confirmed, the fix is released to crates.io, PyPI and npm
-   together, aiming for 30 days from confirmation. The reporter sees the fix
-   before release.
+2. If it is confirmed, the fix is released to crates.io, PyPI, npm, NuGet,
+   RubyGems and Maven Central together, aiming for 30 days from confirmation.
+   The reporter sees the fix before release.
 3. The GitHub security advisory is published with a CVE, the affected and
    fixed versions, and credit to the reporter.
 4. A report that is not a vulnerability is closed with the reasons, and
@@ -48,11 +48,14 @@ advisory is published with credit to the reporter unless you ask otherwise.
 
 ## Secrets and credentials
 
-- Releases publish to PyPI, crates.io and npm with OIDC trusted publishing,
-  each job in its own GitHub environment, so the release workflow uses no
-  stored registry token.
-- The only long-lived credential is the maintainer's SSH tag-signing key,
-  kept on the maintainer's machine. It is rotated by replacing it in
+- Releases publish to PyPI, crates.io, npm, NuGet and RubyGems with OIDC
+  trusted publishing, each job in its own GitHub environment and without a
+  stored token.
+- Maven Central has no trusted publishing. Its user token and the GPG key that
+  signs its files are secrets of the `maven-central` environment, which only
+  that job reads.
+- The maintainer's SSH tag-signing key is kept on the maintainer's machine. It
+  is rotated by replacing it in
   [`.github/allowed_signers`](.github/allowed_signers) in a pull request, and
   at once if it may have been exposed.
 - A secret that a workflow ever needs is stored as a GitHub environment
@@ -66,7 +69,10 @@ workclock computes with the schedules and instants it is given. It:
 - performs no network or process access, and reads no files other than the
   system time zone database (the Python and JavaScript packages bundle a copy
   and use it when there is no system one); the only environment variable it
-  reads is `TZDIR`, through jiff, to find that database;
+  reads is `TZDIR`, through jiff, to find that database. The .NET, Ruby and
+  Java packages also load their native library: Java first copies it to a new
+  directory under `java.io.tmpdir`, and Ruby's `WORKCLOCK_LIBRARY` variable and
+  Java's `workclock.library` property name another file to load;
 - validates every rule when a schedule is built and every input at the call,
   rejecting what it cannot represent with an error instead of guessing;
 - never panics or loops without end: every search is bounded, and the Rust
@@ -90,7 +96,7 @@ ranges should limit them. Only the C ABI has a work limit of its own. See the
 Release files are built by the reusable workflow
 [`build.yml`](.github/workflows/build.yml), which also signs their build
 provenance, and published by [`release.yml`](.github/workflows/release.yml)
-with trusted publishing, so no long-lived tokens are involved.
+with trusted publishing, except on Maven Central, which needs a stored token.
 
 - **Release tags** after 0.4.0 are signed with the maintainer's SSH key in
   [`.github/allowed_signers`](.github/allowed_signers), and the release
@@ -108,8 +114,8 @@ with trusted publishing, so no long-lived tokens are involved.
 - **SBOMs** from 0.5: each release attaches a CycloneDX 1.5 SBOM of the Rust
   crates built into each package, `workclock-<version>-rust.cdx.json`,
   `-python.cdx.json` and `-npm.cdx.json`, and from 0.6 `-c.cdx.json` for the
-  C library. The provenance attestation covers them like the other release
-  files.
+  C library, which the .NET, Ruby and Java packages also carry. The provenance
+  attestation covers them like the other release files.
 - **Releases 0.1.3 to 0.4.0** came before attestations. Each has a
   `SHA256SUMS` file, signed with the same key as `SHA256SUMS.sig`. Check
   the signature, then the files:
@@ -121,6 +127,14 @@ with trusted publishing, so no long-lived tokens are involved.
   ```
 - **PyPI** files carry attestations that name this repository and workflow,
   shown on each file's page on PyPI.
+- **NuGet.org** adds its own signature to the package, which changes the file.
+  The `.nupkg` attached to the GitHub release is the one the build provenance
+  covers.
 - **npm**: `npm audit signatures` checks the registry signature and the
   provenance of an installed `workclock`.
+- **RubyGems** has no attestation for these gems; compare one with the copy on
+  the GitHub release, which the build provenance covers.
+- **Maven Central** files are signed with the project's GPG key. The jars and
+  the pom attached to the GitHub release are the same files, and the build
+  provenance covers them.
 - **crates.io** has no signing; crates are published from the same workflow.

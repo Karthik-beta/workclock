@@ -40,7 +40,7 @@ database that has been tampered with.
    [contract](../spec/contract-v1.md#ownership-and-safety) specifies alignment,
    non-overlap, matching deallocation and library lifetime.
 5. **The release pipeline.** Code crosses from the repository to crates.io,
-   PyPI and npm only through `release.yml`.
+   PyPI, npm, NuGet, RubyGems and Maven Central only through `release.yml`.
 
 ## Secure design principles applied
 
@@ -55,7 +55,8 @@ database that has been tampered with.
   database (found through the `TZDIR` variable), and has no network or process
   access. Release jobs
   get only the permissions they need, and publish with short-lived trusted
-  publishing tokens instead of stored credentials.
+  publishing tokens. Maven Central does not offer them, so its token and
+  signing key are secrets that only its publishing job can read.
 - **Complete mediation.** Each value is checked where it enters the engine;
   `Schedule` is immutable once built, so a check cannot be bypassed later.
 - **Open design.** The specification ([DESIGN.md](../DESIGN.md)), source and

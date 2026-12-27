@@ -43,7 +43,9 @@ recorded in this file.
 The maintainer's GitHub account has a designated
 [successor](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-access-to-your-personal-repositories/maintaining-ownership-continuity-of-your-personal-accounts-repositories),
 who can take over the repository if the maintainer is unable to continue.
-Releases to crates.io, PyPI and npm are published from the repository's
-release workflow through trusted publishing, with no personal tokens, so
-whoever holds the repository can triage issues, merge changes and publish
-releases within a week.
+Releases to crates.io, PyPI, npm, NuGet and RubyGems are published from the
+repository's release workflow through trusted publishing, with no personal
+tokens, so whoever holds the repository can triage issues, merge changes and
+publish releases within a week. Maven Central is the exception: its token
+belongs to the maintainer's account and expires, so a successor needs access to
+the namespace there and a new token.

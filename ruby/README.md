@@ -1,7 +1,11 @@
 # workclock for Ruby
 
 A Ruby 3.3+ binding of the workclock [C ABI](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md), using
-Fiddle. Not released yet: it is not published to RubyGems.
+Fiddle. It is on RubyGems from version 0.6.0:
+
+```sh
+gem install workclock
+```
 
 Each platform gem carries the native library for `x86_64-linux-gnu`,
 `aarch64-linux-gnu` (glibc 2.35 or later), `arm64-darwin` or `x64-mingw-ucrt`
@@ -63,8 +67,8 @@ python3 tests/fixtures/conformance.py check \
 
 `gem build` takes the native library from the archives that
 `.github/workflows/c-package.yml` builds and never compiles it. From `ruby/`,
-copy the repository's `LICENSE` here and each platform's library to
-`native/<platform>/`, then build one gem per platform:
+copy the repository's `LICENSE` here and each platform's library and its two
+`LICENSE-*` files to `native/<platform>/`, then build one gem per platform:
 
 ```sh
 WORKCLOCK_PLATFORM=x86_64-linux-gnu gem build workclock.gemspec
