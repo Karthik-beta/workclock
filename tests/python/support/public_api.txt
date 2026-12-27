@@ -1,0 +1,223 @@
+# workclock
+
+class Break()
+  __init__(self, start: 'time', end: 'time', days: 'Iterable[SupportsIndex]' = range(0, 5), *, time_zone: 'str | tzinfo | None' = None) -> 'None'
+  dataclass frozen=True eq=True
+  start: time
+  end: time
+  days: frozenset[int]
+  time_zone: str | None
+
+class CombinedSchedule()
+  __init__(self) -> 'None'
+  __and__(self, other: 'Schedule | CombinedSchedule') -> 'CombinedSchedule'
+  __or__(self, other: 'Schedule | CombinedSchedule') -> 'CombinedSchedule'
+  __sub__(self, other: 'Schedule | CombinedSchedule') -> 'CombinedSchedule'
+  add(self, dt: 'datetime', delta: 'timedelta | None' = None, /, *, hours: 'float' = 0, minutes: 'float' = 0, seconds: 'float' = 0) -> 'datetime'
+  @overload add_many(self, dts: 'Sequence[datetime]', deltas: 'Sequence[timedelta] | timedelta') -> 'list[datetime]'
+  @overload add_many(self, dts: 'NDArray[np.datetime64]', deltas: 'NDArray[np.timedelta64] | np.timedelta64 | timedelta') -> 'NDArray[np.datetime64]'
+  @overload add_many(self, dts: 'Series[Any]', deltas: 'Series[Any] | timedelta | np.timedelta64 | None') -> 'Series[Any]'
+  add_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64] | Series[Any]', deltas: 'Sequence[timedelta] | NDArray[np.timedelta64] | Series[Any] | timedelta | np.timedelta64 | None') -> 'list[datetime] | NDArray[np.datetime64] | Series[Any]'
+  between(self, a: 'datetime', b: 'datetime') -> 'timedelta'
+  @overload between_many(self, starts: 'Sequence[datetime]', ends: 'Sequence[datetime]') -> 'list[timedelta]'
+  @overload between_many(self, starts: 'NDArray[np.datetime64]', ends: 'NDArray[np.datetime64] | np.datetime64 | datetime') -> 'NDArray[np.timedelta64]'
+  @overload between_many(self, starts: 'Series[Any]', ends: 'Series[Any] | datetime | None') -> 'Series[Any]'
+  between_many(self, starts: 'Sequence[datetime] | NDArray[np.datetime64] | Series[Any]', ends: 'Sequence[datetime] | NDArray[np.datetime64] | Series[Any] | np.datetime64 | datetime | None') -> 'list[timedelta] | NDArray[np.timedelta64] | Series[Any]'
+  is_working(self, dt: 'datetime') -> 'bool'
+  iter_periods(self, a: 'datetime', b: 'datetime') -> 'Iterator[tuple[datetime, datetime]]'
+  next_change(self, dt: 'datetime') -> 'datetime | None'
+  @overload next_change_many(self, dts: 'Sequence[datetime]') -> 'list[datetime | None]'
+  @overload next_change_many(self, dts: 'NDArray[np.datetime64]') -> 'NDArray[np.datetime64]'
+  next_change_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64]') -> 'list[datetime | None] | NDArray[np.datetime64]'
+  next_period(self, dt: 'datetime') -> 'tuple[datetime, datetime]'
+  periods(self, a: 'datetime', b: 'datetime') -> 'list[tuple[datetime, datetime]]'
+  previous_change(self, dt: 'datetime') -> 'datetime | None'
+  @overload previous_change_many(self, dts: 'Sequence[datetime]') -> 'list[datetime | None]'
+  @overload previous_change_many(self, dts: 'NDArray[np.datetime64]') -> 'NDArray[np.datetime64]'
+  previous_change_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64]') -> 'list[datetime | None] | NDArray[np.datetime64]'
+  previous_period(self, dt: 'datetime') -> 'tuple[datetime, datetime]'
+  status(self, dt: 'datetime') -> 'Status'
+  @overload status_many(self, dts: 'Sequence[datetime]') -> 'list[Status]'
+  @overload status_many(self, dts: 'NDArray[np.datetime64]') -> 'tuple[NDArray[np.bool_], NDArray[np.datetime64]]'
+  status_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64]') -> 'list[Status] | tuple[NDArray[np.bool_], NDArray[np.datetime64]]'
+  sub(self, dt: 'datetime', delta: 'timedelta | None' = None, /, *, hours: 'float' = 0, minutes: 'float' = 0, seconds: 'float' = 0) -> 'datetime'
+  @overload sub_many(self, dts: 'Sequence[datetime]', deltas: 'Sequence[timedelta] | timedelta') -> 'list[datetime]'
+  @overload sub_many(self, dts: 'NDArray[np.datetime64]', deltas: 'NDArray[np.timedelta64] | np.timedelta64 | timedelta') -> 'NDArray[np.datetime64]'
+  @overload sub_many(self, dts: 'Series[Any]', deltas: 'Series[Any] | timedelta | np.timedelta64 | None') -> 'Series[Any]'
+  sub_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64] | Series[Any]', deltas: 'Sequence[timedelta] | NDArray[np.timedelta64] | Series[Any] | timedelta | np.timedelta64 | None') -> 'list[datetime] | NDArray[np.datetime64] | Series[Any]'
+
+class HolidayRules()
+  __init__(self, holidays: 'Iterable[RecurringHoliday]', *, observed: 'Observed' = 'none', weekend: 'Iterable[SupportsIndex]' = (5, 6)) -> 'None'
+  dataclass frozen=True eq=True
+  holidays: tuple[RecurringHoliday, ...]
+  observed: Observed
+  weekend: frozenset[int]
+  expand(self, years: 'SupportsIndex | Iterable[SupportsIndex]', *, time_zone: 'str | tzinfo | None' = None) -> 'Holidays'
+
+class Holidays()
+  __init__(self, dates: 'Iterable[date]', *, time_zone: 'str | tzinfo | None' = None) -> 'None'
+  dataclass frozen=True eq=True
+  dates: frozenset[date]
+  time_zone: str | None
+
+class NoWorkingTimeError(WorkclockError, ValueError, Exception, BaseException)
+
+Observed = 'none' | 'nearest' | 'next' | 'previous'
+
+class OutOfRangeError(WorkclockError, OverflowError, ArithmeticError, Exception, BaseException)
+
+class RecurringHoliday()
+  __init__(self) -> 'None'
+  dataclass frozen=True eq=True
+  classmethod easter(cls, offset: 'SupportsIndex' = 0, *, first_year: 'SupportsIndex | None' = None, last_year: 'SupportsIndex | None' = None) -> 'RecurringHoliday'
+  classmethod fixed(cls, month: 'SupportsIndex', day: 'SupportsIndex', *, first_year: 'SupportsIndex | None' = None, last_year: 'SupportsIndex | None' = None) -> 'RecurringHoliday'
+  classmethod last_weekday(cls, month: 'SupportsIndex', weekday: 'SupportsIndex', *, first_year: 'SupportsIndex | None' = None, last_year: 'SupportsIndex | None' = None) -> 'RecurringHoliday'
+  classmethod nth_weekday(cls, month: 'SupportsIndex', n: 'SupportsIndex', weekday: 'SupportsIndex', *, first_year: 'SupportsIndex | None' = None, last_year: 'SupportsIndex | None' = None) -> 'RecurringHoliday'
+  classmethod orthodox_easter(cls, offset: 'SupportsIndex' = 0, *, first_year: 'SupportsIndex | None' = None, last_year: 'SupportsIndex | None' = None) -> 'RecurringHoliday'
+  classmethod weekday_after(cls, month: 'SupportsIndex', day: 'SupportsIndex', weekday: 'SupportsIndex', *, first_year: 'SupportsIndex | None' = None, last_year: 'SupportsIndex | None' = None) -> 'RecurringHoliday'
+  classmethod weekday_before(cls, month: 'SupportsIndex', day: 'SupportsIndex', weekday: 'SupportsIndex', *, first_year: 'SupportsIndex | None' = None, last_year: 'SupportsIndex | None' = None) -> 'RecurringHoliday'
+
+Roll = 'following' | 'preceding' | 'modified_following' | 'modified_preceding'
+
+Rule = WorkDay | Break | Holidays | SpecialDay
+
+class Schedule()
+  __init__(self, rules: 'Iterable[Rule]', *, time_zone: 'str | tzinfo | None' = None) -> 'None'
+  __and__(self, other: 'Schedule | CombinedSchedule') -> 'CombinedSchedule'
+  __or__(self, other: 'Schedule | CombinedSchedule') -> 'CombinedSchedule'
+  __sub__(self, other: 'Schedule | CombinedSchedule') -> 'CombinedSchedule'
+  add(self, dt: 'datetime', delta: 'timedelta | None' = None, /, *, hours: 'float' = 0, minutes: 'float' = 0, seconds: 'float' = 0) -> 'datetime'
+  add_business_days(self, d: 'date', n: 'int', *, roll: 'Roll' = 'following') -> 'date'
+  @overload add_business_days_many(self, dates: 'Sequence[date]', n: 'Sequence[int] | int', *, roll: 'Roll' = Ellipsis) -> 'list[date]'
+  @overload add_business_days_many(self, dates: 'NDArray[np.datetime64]', n: 'NDArray[np.integer[Any]] | Sequence[int] | int', *, roll: 'Roll' = Ellipsis) -> 'NDArray[np.datetime64]'
+  add_business_days_many(self, dates: 'Sequence[date] | NDArray[np.datetime64]', n: 'NDArray[np.integer[Any]] | Sequence[int] | int', *, roll: 'Roll' = 'following') -> 'list[date] | NDArray[np.datetime64]'
+  @overload add_many(self, dts: 'Sequence[datetime]', deltas: 'Sequence[timedelta] | timedelta') -> 'list[datetime]'
+  @overload add_many(self, dts: 'NDArray[np.datetime64]', deltas: 'NDArray[np.timedelta64] | np.timedelta64 | timedelta') -> 'NDArray[np.datetime64]'
+  @overload add_many(self, dts: 'Series[Any]', deltas: 'Series[Any] | timedelta | np.timedelta64 | None') -> 'Series[Any]'
+  add_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64] | Series[Any]', deltas: 'Sequence[timedelta] | NDArray[np.timedelta64] | Series[Any] | timedelta | np.timedelta64 | None') -> 'list[datetime] | NDArray[np.datetime64] | Series[Any]'
+  between(self, a: 'datetime', b: 'datetime') -> 'timedelta'
+  @overload between_many(self, starts: 'Sequence[datetime]', ends: 'Sequence[datetime]') -> 'list[timedelta]'
+  @overload between_many(self, starts: 'NDArray[np.datetime64]', ends: 'NDArray[np.datetime64] | np.datetime64 | datetime') -> 'NDArray[np.timedelta64]'
+  @overload between_many(self, starts: 'Series[Any]', ends: 'Series[Any] | datetime | None') -> 'Series[Any]'
+  between_many(self, starts: 'Sequence[datetime] | NDArray[np.datetime64] | Series[Any]', ends: 'Sequence[datetime] | NDArray[np.datetime64] | Series[Any] | np.datetime64 | datetime | None') -> 'list[timedelta] | NDArray[np.timedelta64] | Series[Any]'
+  business_date_of(self, dt: 'datetime', *, cutoff: 'time | None' = None) -> 'date'
+  business_days(self, a: 'date', b: 'date') -> 'int'
+  @overload business_days_many(self, starts: 'Sequence[date]', ends: 'Sequence[date]') -> 'list[int]'
+  @overload business_days_many(self, starts: 'NDArray[np.datetime64]', ends: 'NDArray[np.datetime64] | date') -> 'NDArray[np.int64]'
+  business_days_many(self, starts: 'Sequence[date] | NDArray[np.datetime64]', ends: 'Sequence[date] | NDArray[np.datetime64] | date') -> 'list[int] | NDArray[np.int64]'
+  hours_on(self, d: 'date') -> 'list[tuple[datetime, datetime]]'
+  is_business_day(self, d: 'date') -> 'bool'
+  @overload is_business_day_many(self, dates: 'Sequence[date]') -> 'list[bool]'
+  @overload is_business_day_many(self, dates: 'NDArray[np.datetime64]') -> 'NDArray[np.bool_]'
+  is_business_day_many(self, dates: 'Sequence[date] | NDArray[np.datetime64]') -> 'list[bool] | NDArray[np.bool_]'
+  is_working(self, dt: 'datetime') -> 'bool'
+  iter_periods(self, a: 'datetime', b: 'datetime') -> 'Iterator[tuple[datetime, datetime]]'
+  next_change(self, dt: 'datetime') -> 'datetime | None'
+  @overload next_change_many(self, dts: 'Sequence[datetime]') -> 'list[datetime | None]'
+  @overload next_change_many(self, dts: 'NDArray[np.datetime64]') -> 'NDArray[np.datetime64]'
+  next_change_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64]') -> 'list[datetime | None] | NDArray[np.datetime64]'
+  next_period(self, dt: 'datetime') -> 'tuple[datetime, datetime]'
+  periods(self, a: 'datetime', b: 'datetime') -> 'list[tuple[datetime, datetime]]'
+  previous_change(self, dt: 'datetime') -> 'datetime | None'
+  @overload previous_change_many(self, dts: 'Sequence[datetime]') -> 'list[datetime | None]'
+  @overload previous_change_many(self, dts: 'NDArray[np.datetime64]') -> 'NDArray[np.datetime64]'
+  previous_change_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64]') -> 'list[datetime | None] | NDArray[np.datetime64]'
+  previous_period(self, dt: 'datetime') -> 'tuple[datetime, datetime]'
+  property rules: tuple[Rule, ...]
+  status(self, dt: 'datetime') -> 'Status'
+  @overload status_many(self, dts: 'Sequence[datetime]') -> 'list[Status]'
+  @overload status_many(self, dts: 'NDArray[np.datetime64]') -> 'tuple[NDArray[np.bool_], NDArray[np.datetime64]]'
+  status_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64]') -> 'list[Status] | tuple[NDArray[np.bool_], NDArray[np.datetime64]]'
+  sub(self, dt: 'datetime', delta: 'timedelta | None' = None, /, *, hours: 'float' = 0, minutes: 'float' = 0, seconds: 'float' = 0) -> 'datetime'
+  @overload sub_many(self, dts: 'Sequence[datetime]', deltas: 'Sequence[timedelta] | timedelta') -> 'list[datetime]'
+  @overload sub_many(self, dts: 'NDArray[np.datetime64]', deltas: 'NDArray[np.timedelta64] | np.timedelta64 | timedelta') -> 'NDArray[np.datetime64]'
+  @overload sub_many(self, dts: 'Series[Any]', deltas: 'Series[Any] | timedelta | np.timedelta64 | None') -> 'Series[Any]'
+  sub_many(self, dts: 'Sequence[datetime] | NDArray[np.datetime64] | Series[Any]', deltas: 'Sequence[timedelta] | NDArray[np.timedelta64] | Series[Any] | timedelta | np.timedelta64 | None') -> 'list[datetime] | NDArray[np.datetime64] | Series[Any]'
+  property time_zone: str | None
+
+class SpecialDay()
+  __init__(self, start: 'time', end: 'time', dates: 'Iterable[date]', *, time_zone: 'str | tzinfo | None' = None) -> 'None'
+  dataclass frozen=True eq=True
+  start: time
+  end: time
+  dates: frozenset[date]
+  time_zone: str | None
+
+class Status()
+  __init__(self, is_open: 'bool', closes_at: 'datetime | None' = None, opens_at: 'datetime | None' = None) -> None
+  dataclass frozen=True eq=True
+  is_open: bool
+  closes_at: datetime | None
+  opens_at: datetime | None
+
+class UnknownZoneError(WorkclockError, ValueError, Exception, BaseException)
+
+class WorkDay()
+  __init__(self, start: 'time', end: 'time', days: 'Iterable[SupportsIndex]' = range(0, 5), *, time_zone: 'str | tzinfo | None' = None) -> 'None'
+  dataclass frozen=True eq=True
+  start: time
+  end: time
+  days: frozenset[int]
+  time_zone: str | None
+
+class WorkclockError(Exception, BaseException)
+
+__version__: str
+
+# workclock.compat
+
+class BusinessTimeDelta()
+  __init__(self, rule: 'Rule', hours: 'float' = 0, seconds: 'float' = 0, timedelta: '_dt.timedelta | None' = None) -> 'None'
+  @overload __add__(self, other: 'BusinessTimeDelta') -> 'BusinessTimeDelta'
+  @overload __add__(self, other: '_dt.datetime') -> '_dt.datetime'
+  __add__(self, other: 'object') -> 'BusinessTimeDelta | _dt.datetime'
+  __eq__(self, other: 'object') -> 'bool'
+  @overload __radd__(self, other: 'BusinessTimeDelta') -> 'BusinessTimeDelta'
+  @overload __radd__(self, other: '_dt.datetime') -> '_dt.datetime'
+  __radd__(self, other: 'object') -> 'BusinessTimeDelta | _dt.datetime'
+  @overload __rsub__(self, other: 'BusinessTimeDelta') -> 'BusinessTimeDelta'
+  @overload __rsub__(self, other: '_dt.datetime') -> '_dt.datetime'
+  __rsub__(self, other: 'object') -> 'BusinessTimeDelta | _dt.datetime'
+  @overload __sub__(self, other: 'BusinessTimeDelta') -> 'BusinessTimeDelta'
+  @overload __sub__(self, other: '_dt.datetime') -> '_dt.datetime'
+  __sub__(self, other: 'object') -> 'BusinessTimeDelta | _dt.datetime'
+  property hours: int
+  property seconds: int
+
+class HolidayRule(Rule)
+  __init__(self, holidays: 'Iterable[_dt.date]', tz: 'Zone' = datetime.timezone.utc, time_off: 'bool' = True) -> 'None'
+  difference(self, dt1: '_dt.datetime', dt2: '_dt.datetime') -> 'BusinessTimeDelta'
+  next(self, dt: '_dt.datetime') -> 'Period'
+  previous(self, dt: '_dt.datetime') -> 'Period'
+
+class LunchTimeRule(WorkDayRule, Rule)
+  __init__(self, start_time: '_dt.time' = datetime.time(12, 0), end_time: '_dt.time' = datetime.time(13, 0), working_days: 'Collection[int] | None' = None, tz: 'Zone' = datetime.timezone.utc) -> 'None'
+  difference(self, dt1: '_dt.datetime', dt2: '_dt.datetime') -> 'BusinessTimeDelta'
+  next(self, dt: '_dt.datetime') -> 'Period'
+  previous(self, dt: '_dt.datetime') -> 'Period'
+
+class Rule()
+  __init__(self, tz: 'Zone' = datetime.timezone.utc, time_off: 'bool' = False) -> 'None'
+  difference(self, dt1: '_dt.datetime', dt2: '_dt.datetime') -> 'BusinessTimeDelta'
+  next(self, dt: '_dt.datetime') -> 'Period'
+  previous(self, dt: '_dt.datetime') -> 'Period'
+
+class Rules(Rule)
+  __init__(self, rules: 'Iterable[Rule]', tz: 'Zone' = datetime.timezone.utc, time_off: 'bool' = False) -> 'None'
+  difference(self, dt1: '_dt.datetime', dt2: '_dt.datetime') -> 'BusinessTimeDelta'
+  next(self, dt: '_dt.datetime') -> 'Period'
+  previous(self, dt: '_dt.datetime') -> 'Period'
+
+class WorkDayRule(Rule)
+  __init__(self, start_time: '_dt.time' = datetime.time(9, 0), end_time: '_dt.time' = datetime.time(18, 0), working_days: 'Collection[int] | None' = None, tz: 'Zone' = datetime.timezone.utc, time_off: 'bool' = False) -> 'None'
+  difference(self, dt1: '_dt.datetime', dt2: '_dt.datetime') -> 'BusinessTimeDelta'
+  next(self, dt: '_dt.datetime') -> 'Period'
+  previous(self, dt: '_dt.datetime') -> 'Period'
+
+localize_unlocalized_dt(dt: '_dt.datetime') -> '_dt.datetime'
+
+# workclock.compat.business_duration
+
+@overload businessDuration(startdate: '_Scalar', enddate: '_Scalar', starttime: 'time | None' = None, endtime: 'time | None' = None, weekendlist: 'Collection[int] | None' = (5, 6), holidaylist: 'Iterable[date] | None' = None, unit: 'str' = 'min') -> 'float'
+@overload businessDuration(startdate: 'Series[Any]', enddate: 'Series[Any]', starttime: 'time | None' = None, endtime: 'time | None' = None, weekendlist: 'Collection[int] | None' = (5, 6), holidaylist: 'Iterable[date] | None' = None, unit: 'str' = 'min') -> 'Series[float]'
+businessDuration(startdate: '_Scalar | Series[Any]', enddate: '_Scalar | Series[Any]', starttime: 'time | None' = None, endtime: 'time | None' = None, weekendlist: 'Collection[int] | None' = (5, 6), holidaylist: 'Iterable[date] | None' = None, unit: 'str' = 'min') -> 'float | Series[float]'

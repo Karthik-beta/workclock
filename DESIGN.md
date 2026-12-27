@@ -868,7 +868,10 @@ are therefore exact at each binding's precision; nothing is rounded.
 Inputs finer than a binding's precision are rejected rather than truncated:
 
 - Python: NumPy `datetime64` and `timedelta64` values with digits below a
-  microsecond raise `ValueError`.
+  microsecond raise `ValueError`. So do pandas `Timestamp`s and `Timedelta`s in
+  or beside an array or a `Series`; anywhere else they lose those digits with a
+  `DeprecationWarning` in 0.7 and raise from 1.0
+  ([ADR 0030](docs/adr/0030-python-api-for-1-0.md)).
 - JavaScript: rule times and ISO 8601 strings with digits below a millisecond
   raise `RangeError`, and so do instants in a `Float64Array` that are not
   whole milliseconds. Durations must be whole milliseconds within
@@ -886,6 +889,18 @@ businesstimedelta does. NumPy `datetime64` values carry no zone, so the Python
 batch methods read them as UTC and return `datetime64` results in UTC.
 When the first argument of a batch method is a NumPy array, the two arguments
 broadcast together under NumPy's rules; lists must have the same length.
+
+**Arrays in Python.** The type of the first argument decides the type of the
+result: a NumPy array gives NumPy arrays, a zone-aware pandas `Series` gives a
+`Series` in the three methods below, and a sequence gives a list. Any other
+array type, such as a pandas `Index` or a Polars `Series`, is read as a
+sequence with a `DeprecationWarning` in 0.7 and raises `TypeError` from 1.0.
+Beside or inside an array, an instant is a `datetime64` value or an aware
+`datetime`, and an amount is a `timedelta` or a `timedelta64` in weeks or a
+smaller unit, because months, years and bare numbers have no fixed length.
+Strings, naive `datetime`s and `date`s there are read as UTC with a
+`DeprecationWarning` in 0.7 and raise from 1.0. `NaT` and masked values raise
+`ValueError`.
 
 **pandas.** `between_many`, `add_many` and `sub_many` also take a `Series` with a
 zone-aware dtype, converted to UTC and passed down the NumPy path. The result
