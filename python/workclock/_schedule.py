@@ -152,6 +152,12 @@ def _date_tuples(dates: frozenset[date]) -> list[_DateTuple]:
     return [(d.year, d.month, d.day) for d in sorted(dates)]
 
 
+def _whole_micros(delta: timedelta) -> int:
+    # `delta // _MICROSECOND` would use the operator of a subclass, and
+    # pendulum's fails on a plain timedelta.
+    return timedelta.__floordiv__(delta, _MICROSECOND)
+
+
 def _micros(value: datetime) -> int:
     if not isinstance(value, datetime):
         raise TypeError(f"expected a datetime, got {value!r}")
@@ -159,7 +165,7 @@ def _micros(value: datetime) -> int:
         raise ValueError(
             f"{value!r} is naive; workclock needs timezone-aware datetimes"
         )
-    micros = (value - _EPOCH) // _MICROSECOND
+    micros = _whole_micros(value - _EPOCH)
     if not _FIRST_INSTANT <= micros <= _LAST_INSTANT:
         raise OutOfRangeError(
             f"{value.isoformat()} is outside the supported range {_INSTANT_RANGE}"
@@ -212,7 +218,7 @@ def _cutoff(value: time) -> _TimeTuple:
 
 
 def _delta_micros(value: timedelta) -> int:
-    micros = value // _MICROSECOND
+    micros = _whole_micros(value)
     if not _MIN_AMOUNT <= micros <= _MAX_AMOUNT:
         raise OutOfRangeError(
             f"amount {value!r} is outside the supported range {_AMOUNT_RANGE}"
