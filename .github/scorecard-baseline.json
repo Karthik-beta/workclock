@@ -12,9 +12,9 @@
   "Maintained": 0,
   "Packaging": 10,
   "Pinned-Dependencies": 10,
-  "SAST": 9,
+  "SAST": 10,
   "Security-Policy": 10,
-  "Signed-Releases": 8,
+  "Signed-Releases": 9,
   "Token-Permissions": 10,
   "Vulnerabilities": 10
 }
