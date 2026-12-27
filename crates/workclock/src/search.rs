@@ -16,6 +16,12 @@ pub(crate) const CHUNK: SignedDuration = SignedDuration::from_hours(7 * 24);
 /// The Gregorian calendar repeats after 400 years, a whole number of weeks.
 pub(crate) const CYCLE: SignedDuration = SignedDuration::from_hours(146_097 * 24);
 
+/// Where cycles start to repeat. A shift from the day before the first
+/// representable date is missing, so the first days hold different work.
+fn first_cyclic() -> Timestamp {
+    Timestamp::MIN + CHUNK
+}
+
 /// How often a duration of `part` fits into `whole`.
 fn times(whole: SignedDuration, part: SignedDuration) -> i32 {
     i32::try_from(whole.as_nanos() / part.as_nanos()).unwrap_or(i32::MAX)
@@ -73,12 +79,15 @@ pub(crate) trait Search {
     /// `previous_period` return.
     fn search_limit(&self) -> SignedDuration;
 
-    /// The span outside which working time repeats every `CYCLE`: before its
-    /// start, and from its end on.
+    /// The span outside which working time repeats every `CYCLE`: from
+    /// `first_cyclic` to its start, and from its end on.
     fn irregular(&self) -> Range<Timestamp>;
 
     /// How far working time repeats every `CYCLE` from `at` on.
     fn cyclic_after(&self, at: Timestamp) -> SignedDuration {
+        if at < first_cyclic() {
+            return SignedDuration::ZERO;
+        }
         let irregular = self.irregular();
         let end = if at < irregular.end {
             irregular.start.max(at)
@@ -94,7 +103,7 @@ pub(crate) trait Search {
         let start = if at > irregular.start {
             irregular.end.min(at)
         } else {
-            Timestamp::MIN
+            first_cyclic().min(at)
         };
         at.duration_since(start)
     }
