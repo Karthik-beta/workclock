@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Karthik P -->
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The published metadata. package.sh builds the jars with the JDK; this is not a Maven build. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.karthik-beta</groupId>
+  <artifactId>workclock</artifactId>
+  <version>0.5.0-rc.2</version>
+  <name>workclock</name>
+  <description>Business-time arithmetic: working hours, breaks, holidays and time zones, on the workclock engine.</description>
+  <url>https://github.com/Karthik-beta/workclock</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/license/mit</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <name>Karthik P</name>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/Karthik-beta/workclock.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/Karthik-beta/workclock.git</developerConnection>
+    <url>https://github.com/Karthik-beta/workclock</url>
+  </scm>
+</project>
