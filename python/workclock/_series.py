@@ -13,7 +13,7 @@ import sys
 from typing import TYPE_CHECKING, Any, TypeGuard
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable, Sequence
 
     import numpy as np
     from numpy.typing import NDArray
@@ -69,7 +69,7 @@ def columns(
     first: Series[Any],
     second: object,
     read: Callable[[object], NDArray[Any]],
-    scalar: Callable[[object], object],
+    scalar: Callable[[Iterable[object]], Sequence[object]],
 ) -> tuple[NDArray[np.datetime64], NDArray[Any], NDArray[np.bool_]]:
     """Return both inputs as arrays, and the rows where either is missing.
 
@@ -92,7 +92,7 @@ def columns(
             else np.datetime64("NaT", "us")
         )
     else:
-        b = np.asarray(scalar(second))
+        b = np.asarray(scalar([second])[0])
     b = np.broadcast_to(b, a.shape).copy()
     missing = np.isnat(a) | np.isnat(b)
     a[missing] = 0

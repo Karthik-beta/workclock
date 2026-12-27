@@ -47,7 +47,7 @@ def _year(year: SupportsIndex) -> int:
     return number
 
 
-@dataclass(frozen=True, repr=False)
+@dataclass(frozen=True, init=False, repr=False, match_args=False)
 class RecurringHoliday:
     """A holiday that comes back every year.
 
@@ -70,6 +70,13 @@ class RecurringHoliday:
     _first_year: int | None
     _last_year: int | None
 
+    def __init__(self) -> None:
+        """Raise `TypeError`: the class methods check what they are given."""
+        raise TypeError(
+            "create a RecurringHoliday with a class method, such as "
+            "RecurringHoliday.fixed(12, 25)"
+        )
+
     @classmethod
     def _new(
         cls,
@@ -81,12 +88,14 @@ class RecurringHoliday:
         ints = tuple(map(operator.index, numbers))
         if any(number not in _INT16 for number in ints):
             raise ValueError(f"numbers out of range for {kind}: {ints}")
-        holiday = cls(
-            kind,
-            ints,
-            None if first_year is None else _year(first_year),
-            None if last_year is None else _year(last_year),
+        first, last = (
+            None if year is None else _year(year) for year in (first_year, last_year)
         )
+        holiday = cls.__new__(cls)
+        object.__setattr__(holiday, "_kind", kind)
+        object.__setattr__(holiday, "_numbers", ints)
+        object.__setattr__(holiday, "_first_year", first)
+        object.__setattr__(holiday, "_last_year", last)
         # Expanding no years only checks the numbers.
         _workclock.expand_holidays([holiday._spec()], "none", [], [])
         return holiday

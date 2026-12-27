@@ -153,6 +153,14 @@ def test_rules_are_comparable_values() -> None:
     assert pickle.loads(pickle.dumps(rules())) == rules()
 
 
+def test_holidays_come_from_class_methods_only() -> None:
+    with pytest.raises(TypeError, match=r"class method, such as RecurringHoliday\."):
+        RecurringHoliday()
+    christmas = RecurringHoliday.fixed(12, 25, first_year=2000)
+    for copied in (pickle.loads(pickle.dumps(christmas)), copy.deepcopy(christmas)):
+        assert copied == christmas
+
+
 def test_repr_shows_how_to_make_a_holiday() -> None:
     for text in [
         "RecurringHoliday.fixed(12, 25)",

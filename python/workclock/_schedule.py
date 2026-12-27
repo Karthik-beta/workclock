@@ -52,6 +52,10 @@ _INSTANT_RANGE = "-009999-01-02T01:59:59Z to 9999-12-30T22:00:00Z"
 _MIN_AMOUNT = -(2**63)
 _MAX_AMOUNT = 2**63 - 1
 _AMOUNT_RANGE = f"{_MIN_AMOUNT} to {_MAX_AMOUNT} microseconds"
+_FINER = (
+    "{!r} has digits below a microsecond, which are dropped; this is deprecated "
+    "and will raise ValueError in workclock 1.0, so round it first"
+)
 _ERRORS: dict[str, type[WorkclockError]] = {
     "no_working_time": NoWorkingTimeError,
     "out_of_range": OutOfRangeError,
@@ -168,6 +172,8 @@ def _micros(value: datetime) -> int:
         # The operator of a subclass may differ: pendulum's fails on a plain
         # timedelta. This call is slower, so other datetimes avoid it.
         micros = timedelta.__floordiv__(delta, _MICROSECOND)
+        if getattr(value, "nanosecond", 0):
+            _arrays.warn_deprecated(_FINER.format(value))
     if not _FIRST_INSTANT <= micros <= _LAST_INSTANT:
         raise OutOfRangeError(
             f"{value.isoformat()} is outside the supported range {_INSTANT_RANGE}"
@@ -220,6 +226,8 @@ def _cutoff(value: time) -> _TimeTuple:
 
 
 def _delta_micros(value: timedelta) -> int:
+    if type(value) is not timedelta and getattr(value, "nanoseconds", False):
+        _arrays.warn_deprecated(_FINER.format(value))
     # Not `//`, for the reason in `_micros`.
     micros = timedelta.__floordiv__(value, _MICROSECOND)
     if not _MIN_AMOUNT <= micros <= _MAX_AMOUNT:
@@ -230,26 +238,71 @@ def _delta_micros(value: timedelta) -> int:
 
 
 def _instant(value: object) -> np.datetime64:
-    """Return a single end for a Series as a UTC ``datetime64``."""
+    """Return an aware datetime as a UTC ``datetime64``."""
     import numpy as np
 
+    if isinstance(value, datetime) and getattr(value, "nanosecond", False):
+        raise ValueError(f"{value!r} has digits below a microsecond")
     micros = _micros(value)  # type: ignore[arg-type]
-    if getattr(value, "nanosecond", 0):
-        raise ValueError(f"item 0: {value!r} has digits below a microsecond")
     return np.datetime64(micros, "us")
 
 
 def _duration(value: object) -> np.timedelta64:
-    """Return a single amount for a Series as a ``timedelta64``."""
+    """Return a timedelta as a ``timedelta64``."""
     import numpy as np
 
     if isinstance(value, np.timedelta64):
         return value
     if not isinstance(value, timedelta):
-        raise TypeError(f"expected a timedelta or a timedelta Series, got {value!r}")
+        raise TypeError(f"expected a timedelta, got {value!r}")
     if getattr(value, "nanoseconds", 0):
-        raise ValueError(f"item 0: {value!r} has digits below a microsecond")
+        raise ValueError(f"{value!r} has digits below a microsecond")
     return np.timedelta64(_delta_micros(value), "us")
+
+
+def _array_item(value: object, unit: Literal["datetime64", "timedelta64"]) -> object:
+    """Return an object from an array, or passed with one, as a ``unit`` value."""
+    import numpy as np
+
+    scalar: Any = getattr(np, unit)
+    if value is None or value != value:
+        return scalar("NaT", "us")
+    if isinstance(value, np.generic):
+        try:
+            return scalar(_arrays.to_micros(value, unit, (), list)[0], "us")
+        except (TypeError, ValueError, OutOfRangeError) as error:
+            # The caller names the item of the whole array.
+            raise type(error)(_ITEM.sub("", str(error), count=1)) from None
+    if unit == "timedelta64":
+        return _duration(value)
+    if isinstance(value, str | date) and getattr(value, "tzinfo", None) is None:
+        _arrays.warn_deprecated(
+            f"reading {value!r} as UTC with a NumPy array is deprecated and will "
+            "raise an error in workclock 1.0; pass datetime64 values or aware "
+            "datetimes"
+        )
+        if isinstance(value, str):
+            return _array_item(np.datetime64(value), unit)
+        if not isinstance(value, datetime):
+            value = datetime.combine(value, time())
+        value = value.replace(tzinfo=UTC)
+    return _instant(value)
+
+
+def _instants(values: Iterable[object]) -> list[np.datetime64]:
+    return _each(_instant, values)
+
+
+def _durations(values: Iterable[object]) -> list[np.timedelta64]:
+    return _each(_duration, values)
+
+
+def _array_micros(
+    values: object, unit: Literal["datetime64", "timedelta64"], shape: tuple[int, ...]
+) -> list[int]:
+    return _arrays.to_micros(
+        values, unit, shape, lambda items: _each(lambda v: _array_item(v, unit), items)
+    )
 
 
 def _each(convert: Callable[..., _T], *columns: Iterable[Any]) -> list[_T]:
@@ -760,7 +813,9 @@ class _WorkingTime:
     ) -> list[timedelta]: ...
     @overload
     def between_many(
-        self, starts: NDArray[np.datetime64], ends: NDArray[np.datetime64]
+        self,
+        starts: NDArray[np.datetime64],
+        ends: NDArray[np.datetime64] | np.datetime64 | datetime,
     ) -> NDArray[np.timedelta64]: ...
     @overload
     def between_many(
@@ -772,6 +827,7 @@ class _WorkingTime:
         ends: Sequence[datetime]
         | NDArray[np.datetime64]
         | Series[Any]
+        | np.datetime64
         | datetime
         | None,
     ) -> list[timedelta] | NDArray[np.timedelta64] | Series[Any]:
@@ -779,17 +835,22 @@ class _WorkingTime:
 
         Takes two sequences of aware datetimes of the same length and returns
         a list. If ``starts`` is a NumPy array, both arguments are read as
-        ``datetime64`` values in UTC and broadcast together under NumPy's
-        rules, so ``ends`` may be a single value, and the result is a
-        ``timedelta64[us]`` array of the broadcast shape.
+        ``datetime64`` values in UTC or aware datetimes and broadcast together
+        under NumPy's rules, so ``ends`` may be a single value, and the result
+        is a ``timedelta64[us]`` array of the broadcast shape.
 
         Raises the errors of `between`, with ``item {i}:`` before the message,
         where ``{i}`` is the position of the failing item in the flattened
         broadcast input. Also raises `ValueError` if the sequences differ in
         length, if the arrays' shapes do not broadcast together, or if an
-        array holds NaT or a value with digits below a microsecond, which
-        would otherwise be rounded, and `TypeError` if an array holds plain
-        numbers, which carry no unit.
+        array holds NaT, a masked value or a value with digits below a
+        microsecond, which would otherwise be rounded, and `TypeError` if an
+        array holds plain numbers, which carry no unit, or values of another
+        kind.
+
+        Deprecated, and an error from 1.0: strings, naive datetimes and dates
+        in or beside an array, which are read as UTC, and any other array
+        type, such as a pandas Index, which is read as a sequence.
 
         If ``starts`` is a pandas Series of zone-aware datetimes, ``ends`` is
         such a Series with an equal index, or one aware datetime, and the
@@ -799,16 +860,17 @@ class _WorkingTime:
         microsecond, and `TypeError` for any other input.
         """
         if _series.is_datetime_series(starts):
-            x, y, missing = _series.columns(starts, ends, _series.instants, _instant)
+            x, y, missing = _series.columns(starts, ends, _series.instants, _instants)
             return _series.result(self.between_many(x, y), starts, missing)
         if _arrays.is_array(starts):
             shape = _arrays.broadcast_shape(starts, ends)
             with _engine_errors():
                 micros = self._schedule.between_many(
-                    _arrays.to_micros(starts, "datetime64", shape),
-                    _arrays.to_micros(ends, "datetime64", shape),
+                    _array_micros(starts, "datetime64", shape),
+                    _array_micros(ends, "datetime64", shape),
                 )
             return _arrays.from_micros(micros, "timedelta64", shape)
+        _arrays.warn_array_like(starts)
         a, b = _each(_micros, starts), _each(_micros, ends)  # type: ignore[arg-type]
         with _engine_errors():
             micros = self._schedule.between_many(a, b)
@@ -822,7 +884,7 @@ class _WorkingTime:
     def add_many(
         self,
         dts: NDArray[np.datetime64],
-        deltas: NDArray[np.timedelta64] | timedelta,
+        deltas: NDArray[np.timedelta64] | np.timedelta64 | timedelta,
     ) -> NDArray[np.datetime64]: ...
     @overload
     def add_many(
@@ -845,9 +907,9 @@ class _WorkingTime:
         ``deltas`` is a sequence of timedeltas, one per datetime, or a single
         timedelta for all, and the results keep the ``tzinfo`` of each
         datetime. If ``dts`` is a NumPy array, it is read as ``datetime64``
-        values in UTC, ``deltas`` is read as ``timedelta64``, the two are
-        broadcast together under NumPy's rules, and the result is a
-        ``datetime64[us]`` array of the broadcast shape.
+        values in UTC, ``deltas`` is read as ``timedelta64`` in weeks or a
+        smaller unit, the two are broadcast together under NumPy's rules, and
+        the result is a ``datetime64[us]`` array of the broadcast shape.
 
         If ``dts`` is a pandas Series of zone-aware datetimes, ``deltas`` is a
         timedelta Series with an equal index, or one amount, and the result is
@@ -867,7 +929,7 @@ class _WorkingTime:
     def sub_many(
         self,
         dts: NDArray[np.datetime64],
-        deltas: NDArray[np.timedelta64] | timedelta,
+        deltas: NDArray[np.timedelta64] | np.timedelta64 | timedelta,
     ) -> NDArray[np.datetime64]: ...
     @overload
     def sub_many(
@@ -903,17 +965,18 @@ class _WorkingTime:
         | None,
     ) -> list[datetime] | NDArray[np.datetime64] | Series[Any]:
         if _series.is_datetime_series(dts):
-            a, d, missing = _series.columns(dts, deltas, _series.durations, _duration)
+            a, d, missing = _series.columns(dts, deltas, _series.durations, _durations)
             shifted = cast("NDArray[Any]", self._shift_many(shift, a, d))
             return _series.result(shifted, dts, missing)
         if _arrays.is_array(dts):
             shape = _arrays.broadcast_shape(dts, deltas)
             with _batch_errors(lambda i: _arrays.item(dts, shape, i)):
                 micros = shift(
-                    _arrays.to_micros(dts, "datetime64", shape),
-                    _arrays.to_micros(deltas, "timedelta64", shape),
+                    _array_micros(dts, "datetime64", shape),
+                    _array_micros(deltas, "timedelta64", shape),
                 )
             return _arrays.from_micros(micros, "datetime64", shape)
+        _arrays.warn_array_like(dts)
         dts = list(dts)
         if isinstance(deltas, timedelta):
             deltas = [deltas] * len(dts)
@@ -948,13 +1011,14 @@ class _WorkingTime:
         """
         if _arrays.is_array(dts):
             shape = _arrays.shape(dts)
-            micros = _arrays.to_micros(dts, "datetime64", shape)
+            micros = _array_micros(dts, "datetime64", shape)
             with _engine_errors():
                 results = self._schedule.status_many(micros)
             return (
                 _arrays.from_list([is_open for is_open, _ in results], "bool", shape),
                 _arrays.from_changes([change for _, change in results], shape),
             )
+        _arrays.warn_array_like(dts)
         dts = list(dts)
         micros = _each(_micros, dts)
         with _engine_errors():
@@ -1016,10 +1080,11 @@ class _WorkingTime:
     ) -> list[datetime | None] | NDArray[np.datetime64]:
         if _arrays.is_array(dts):
             shape = _arrays.shape(dts)
-            micros = _arrays.to_micros(dts, "datetime64", shape)
+            micros = _array_micros(dts, "datetime64", shape)
             with _engine_errors():
                 changes = find(micros)
             return _arrays.from_changes(changes, shape)
+        _arrays.warn_array_like(dts)
         dts = list(dts)
         micros = _each(_micros, dts)
         with _engine_errors():
@@ -1037,7 +1102,8 @@ class Schedule(_WorkingTime):
     `CombinedSchedule`.
     ``time_zone`` is the default for rules that do not set their own, and is
     UTC if omitted. A schedule pickles and deep-copies as its rules and zone,
-    and is built again from them.
+    and is built again from them. Schedules compare by identity; to compare
+    what they were built from, compare `rules` and `time_zone`.
 
     Raises `TypeError` for a rule that is not a `WorkDay`, `Break`,
     `Holidays` or `SpecialDay`, or a ``time_zone`` with no IANA name,
@@ -1049,7 +1115,9 @@ class Schedule(_WorkingTime):
     for one outside the supported range, -009999-01-02T01:59:59Z to
     9999-12-30T22:00:00Z. Every method that takes dates raises `TypeError`
     for a value that is not a ``datetime.date``, including a ``datetime``,
-    whose date depends on a time zone.
+    whose date depends on a time zone. A pandas ``Timestamp`` or ``Timedelta``
+    with digits below a microsecond loses them with a ``DeprecationWarning``;
+    from 1.0 it raises `ValueError`.
 
     A business day is a date with a shift of its own that keeps working time
     after breaks and holidays: a `WorkDay` shift that starts on that date in
@@ -1261,6 +1329,7 @@ class Schedule(_WorkingTime):
                     _arrays.to_days(dates, shape)
                 )
             return _arrays.from_list(result, "bool", shape)
+        _arrays.warn_array_like(dates)
         return self._schedule.is_business_day_many(_each(_days, dates))
 
     @overload
@@ -1295,6 +1364,7 @@ class Schedule(_WorkingTime):
                     _arrays.to_days(starts, shape), _arrays.to_days(ends, shape)
                 )
             return _arrays.from_list(counts, "int64", shape)
+        _arrays.warn_array_like(starts)
         if isinstance(ends, date):
             raise TypeError(
                 "ends must be a sequence of dates when starts is not a NumPy "
@@ -1344,6 +1414,7 @@ class Schedule(_WorkingTime):
             with _batch_errors(lambda i: _arrays.item(dates, shape, i), "business day"):
                 result = self._schedule.add_business_days_many(days, counts, roll)
             return _arrays.from_list(result, "datetime64[D]", shape)
+        _arrays.warn_array_like(dates)
         dates = list(dates)
         counts = _each(_count, n) if isinstance(n, Iterable) else [n] * len(dates)
         days = _each(_days, dates)
