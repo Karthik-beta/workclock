@@ -15,7 +15,7 @@ Gem::Specification.new do |spec|
   raise "Missing native library: #{library}" unless File.file?(File.join(__dir__, library))
 
   spec.name = "workclock"
-  spec.version = "0.5.0.rc.2"
+  spec.version = "0.5.0"
   spec.platform = platform
   spec.authors = ["Karthik P"]
   spec.summary = "Business-time arithmetic through the workclock C ABI"
