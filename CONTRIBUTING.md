@@ -165,19 +165,19 @@ cargo deny check
 cargo machete
 ```
 
-CI also checks the minimum supported Rust version and line coverage of the
-core crate, which must stay at 90% or above:
+CI also checks the minimum supported Rust version and coverage of the core
+crate, which must stay at or above 90% of lines and 98% of regions:
 
 ```sh
 cargo +1.85 check -p workclock --locked --all-features
-cargo llvm-cov -p workclock --locked --all-features --fail-under-lines 90
+cargo llvm-cov -p workclock --locked --all-features --fail-under-lines 90 --fail-under-regions 98
 ```
 
 [ADR 0016](docs/adr/0016-coverage-scope-and-floors.md) adds floors for the
 core crate's region coverage and the Python package's branch coverage: each is
 the figure measured on the 0.5.0 release commit, rounded down to a whole
-percent. Both floors are 98%. CI reports both figures but does not yet fail
-below them. On `6e628aa`, tagged v0.5.0, the
+percent. Both floors are 98%, and CI fails below them. On `6e628aa`, tagged
+v0.5.0, the
 [CI run](https://github.com/Karthik-beta/workclock/actions/runs/52064552771)
 measured 98.79% of regions and 98.79% of lines in the core crate, and 249 of
 252 branches (98.8%) in the Python package.
@@ -311,7 +311,9 @@ npm run test:a11y
 
 The `instructions` CI job counts the instructions the benchmark cases execute,
 under Valgrind, on both the base and the head of a pull request. It fails if
-`single` or `year` executes over 3% more instructions in Rust or in Python.
+`single`, `year` or a `changes`, `holiday_expansion` or `combinations` case
+executes over 3% more instructions in Rust, or `single`, `year` or
+`business_duration` in Python.
 The counts are on the job's summary page. To count locally on Linux or WSL, see
 [Instruction counts](benchmarks/README.md#instruction-counts) in
 `benchmarks/README.md`.

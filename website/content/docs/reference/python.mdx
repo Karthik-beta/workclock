@@ -1078,9 +1078,9 @@ support.business_date_of(late, cutoff=time(15))  # 2026-12-29
 
 ```python
 Schedule.between_many(
-    starts: Sequence[datetime] | NDArray[np.datetime64],
-    ends: Sequence[datetime] | NDArray[np.datetime64],
-) -> list[timedelta] | NDArray[np.timedelta64]
+    starts: Sequence[datetime] | NDArray[np.datetime64] | Series,
+    ends: Sequence[datetime] | NDArray[np.datetime64] | Series | datetime | None,
+) -> list[timedelta] | NDArray[np.timedelta64] | Series
 ```
 
 Runs `Schedule.between` for each pair of `starts` and `ends` in one call.
@@ -1090,6 +1090,8 @@ Runs `Schedule.between` for each pair of `starts` and `ends` in one call.
 | `starts` | `Sequence[datetime]` or `NDArray[np.datetime64]` | The aware starts, or a NumPy array of `datetime64` values. |
 | `ends` | `Sequence[datetime]` or `NDArray[np.datetime64]` | The aware ends, as many as `starts`. If `starts` is a NumPy array, any value that broadcasts with it, such as one `datetime64`. |
 
+`starts` can also be a pandas `Series` of zone-aware datetimes, new in 0.6. `ends` is then such a `Series` with an equal index, or one aware `datetime` for every row, and the result is a `timedelta64[us]` `Series` with the index of `starts`. A missing value gives a missing result.
+
 Returns a `list[timedelta]` for sequences. If `starts` is a NumPy array, both arguments are read as `datetime64` values in UTC and broadcast together under NumPy's rules, and the result is a `timedelta64[us]` array of the broadcast shape.
 
 | Raises | When |
@@ -1097,6 +1099,8 @@ Returns a `list[timedelta]` for sequences. If `starts` is a NumPy array, both ar
 | The errors of `Schedule.between` | An item fails. The message starts with `item {i}: `, where `i` is the item's zero-based index in the flattened broadcast input. |
 | `ValueError` | The sequences differ in length, the arrays' shapes do not broadcast together, or an array holds NaT or a value with digits below a microsecond. |
 | `TypeError` | An array holds plain numbers, which carry no unit. |
+
+With a `Series`, `ValueError` is raised if the indexes differ, a `Series` is naive or a value has digits below a microsecond, and `TypeError` if the second argument is anything else than described above.
 
 In Python:
 
@@ -1127,9 +1131,9 @@ support.between_many(opened, [now, now])  # [2:30:00, 2:00:00]
 
 ```python
 Schedule.add_many(
-    dts: Sequence[datetime] | NDArray[np.datetime64],
-    deltas: Sequence[timedelta] | NDArray[np.timedelta64] | timedelta,
-) -> list[datetime] | NDArray[np.datetime64]
+    dts: Sequence[datetime] | NDArray[np.datetime64] | Series,
+    deltas: Sequence[timedelta] | NDArray[np.timedelta64] | Series | timedelta | np.timedelta64 | None,
+) -> list[datetime] | NDArray[np.datetime64] | Series
 ```
 
 Runs `Schedule.add` for each datetime and amount in one call.
@@ -1138,6 +1142,8 @@ Runs `Schedule.add` for each datetime and amount in one call.
 |---|---|---|
 | `dts` | `Sequence[datetime]` or `NDArray[np.datetime64]` | The aware datetimes to count from, or a NumPy array of `datetime64` values. |
 | `deltas` | `Sequence[timedelta]`, `NDArray[np.timedelta64]` or `timedelta` | One amount per datetime, or one `timedelta` for all. |
+
+`dts` can also be a pandas `Series` of zone-aware datetimes, new in 0.6. `deltas` is then a timedelta `Series` with an equal index, or one amount for every row, and the result is a `datetime64[us]` `Series` in the zone of `dts`, with its index. A missing value gives a missing result. The errors are those of `Schedule.between_many` with a `Series`.
 
 Returns a `list[datetime]` for sequences, each result in the `tzinfo` of its datetime. If `dts` is a NumPy array, it is read as `datetime64` values in UTC, `deltas` as `timedelta64` values, the two broadcast together under NumPy's rules, and the result is a `datetime64[us]` array of the broadcast shape.
 

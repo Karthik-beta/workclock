@@ -1,0 +1,149 @@
+---
+title: date-fns and Luxon
+description: Use workclock with date-fns Dates and Luxon DateTimes, keep the time zone of your results, and handle DST and invalid dates.
+---
+
+workclock needs no adapter for [date-fns](https://date-fns.org/) or [Luxon](https://moment.github.io/luxon/). A date-fns date is a `Date`, which workclock takes as it is. A Luxon `DateTime` converts with `toJSDate()` on the way in and `DateTime.fromJSDate()` on the way out.
+
+Two zones are involved, and they can differ:
+
+- The schedule's `timeZone` decides when the business is open.
+- The zone of your `TZDate` or `DateTime` decides only how you write and read a time.
+
+Every instant result is a plain `Date`, so put your zone back on it if you show it. To replace the business-day functions of date-fns, see [Migrating from date-fns](/docs/guides/migrating-from-date-fns/).
+
+## date-fns
+
+This office works 09:00 to 17:00 in New York and is closed on 25 December. [`TZDate`](https://github.com/date-fns/tz) from `@date-fns/tz`, made for date-fns 4, is a `Date` with a time zone, so it goes straight in. Wrap a result in a new `TZDate` to format it in that zone.
+
+```js
+import { Schedule } from "workclock";
+import { TZDate } from "@date-fns/tz";
+import { format, hoursToMilliseconds } from "date-fns";
+
+const zone = "America/New_York";
+const office = new Schedule({
+  timeZone: zone,
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-12-25"] },
+  ],
+});
+
+const opened = new TZDate(2026, 11, 24, 15, 0, zone); // months count from 0
+const due = office.add(opened, hoursToMilliseconds(4));
+format(new TZDate(due, zone), "yyyy-MM-dd HH:mm xxx"); // "2026-12-28 11:00 -05:00"
+office.between(opened, due); // 14400000
+office.isWorking(opened); // true
+```
+
+A plain `Date` works the same way. `new Date(2026, 11, 24, 15)` and `parseISO("2026-12-24T15:00")` mean 15:00 in the system's time zone, not in the schedule's, and `format` shows a plain `Date` in the system's zone too. Write an offset or use `TZDate` when the zone matters.
+
+## Luxon
+
+Convert with `toJSDate()`, and give `fromJSDate()` the zone you want back:
+
+```js
+import { Schedule } from "workclock";
+import { DateTime, Duration } from "luxon";
+
+const office = new Schedule({
+  timeZone: "America/New_York",
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-12-25"] },
+  ],
+});
+
+const opened = DateTime.fromISO("2026-12-24T15:00", { zone: "America/New_York" });
+const sla = Duration.fromObject({ hours: 4 }).toMillis();
+const due = DateTime.fromJSDate(office.add(opened.toJSDate(), sla), { zone: opened.zone });
+due.toISO(); // "2026-12-28T11:00:00.000-05:00"
+office.between(opened.toJSDate(), due.toJSDate()); // 14400000
+office.isWorking(opened.toJSDate()); // true
+```
+
+`fromJSDate` uses the default locale. If `opened` has its own, pass `locale: opened.locale` as well. A `DateTime` itself is not an instant workclock accepts: passing one throws `TypeError`. Keep durations in hours or smaller units, because `toMillis()` counts a day as 24 hours of working time.
+
+## Calendar dates
+
+The [business-day methods](/docs/concepts/business-days/) take and return `"YYYY-MM-DD"` strings, not instants. Take the date in the zone you mean, then read the result back in that zone.
+
+```js
+import { Schedule } from "workclock";
+import { TZDate, tz } from "@date-fns/tz";
+import { format, parseISO } from "date-fns";
+import { DateTime } from "luxon";
+
+const zone = "America/New_York";
+const office = new Schedule({
+  timeZone: zone,
+  rules: [
+    { type: "workday", start: "09:00", end: "17:00" },
+    { type: "holidays", dates: ["2026-12-25"] },
+  ],
+});
+
+// 02:00 UTC on 25 December is still 24 December in New York.
+const instant = "2026-12-25T02:00:00Z";
+
+// date-fns
+const day = format(new TZDate(instant, zone), "yyyy-MM-dd"); // "2026-12-24"
+const next = office.addBusinessDays(day, 1); // "2026-12-28"
+parseISO(next, { in: tz(zone) }).toISOString(); // "2026-12-28T00:00:00.000-05:00"
+
+// Luxon
+const date = DateTime.fromISO(instant).setZone(zone).toISODate(); // "2026-12-24"
+DateTime.fromISO(office.addBusinessDays(date, 1), { zone }).toISO(); // "2026-12-28T00:00:00.000-05:00"
+```
+
+## Daylight saving time
+
+Durations are elapsed time, and rule times are wall-clock times in the schedule's zone ([Time zones and DST](/docs/concepts/time-zones-and-dst/)). Clocks in New York go forward on Sunday 8 March 2026. Two working hours from 16:00 on the Friday before end at 10:00 on Monday, now at offset -04:00:
+
+```js
+import { Schedule } from "workclock";
+import { DateTime } from "luxon";
+import { TZDate } from "@date-fns/tz";
+import { format } from "date-fns";
+
+const zone = "America/New_York";
+const office = new Schedule({
+  timeZone: zone,
+  rules: [{ type: "workday", start: "09:00", end: "17:00" }],
+});
+
+const due = office.add("2026-03-06T16:00:00-05:00", 2 * 3_600_000);
+DateTime.fromJSDate(due, { zone }).toISO(); // "2026-03-09T10:00:00.000-04:00"
+format(new TZDate(due, zone), "yyyy-MM-dd HH:mm xxx"); // "2026-03-09 10:00 -04:00"
+```
+
+A night shift on the night the clocks change is an hour shorter:
+
+```js
+import { Schedule } from "workclock";
+import { DateTime } from "luxon";
+
+const zone = "America/New_York";
+const nights = new Schedule({
+  timeZone: zone,
+  rules: [{ type: "workday", start: "22:00", end: "06:00", days: ["sat"] }],
+});
+
+const start = DateTime.fromISO("2026-03-07T22:00", { zone });
+const end = DateTime.fromISO("2026-03-08T06:00", { zone });
+nights.between(start.toJSDate(), end.toJSDate()) / 3_600_000; // 7
+```
+
+## Invalid dates
+
+date-fns and Luxon usually mark a bad value as invalid instead of throwing. workclock throws, so check input from users with date-fns `isValid(date)` or Luxon `dt.isValid`.
+
+| Value passed to workclock | Error |
+|---|---|
+| An invalid `Date`, such as `parseISO("nope")` or `new TZDate(2026, 0, 5, "No/Zone")` | `RangeError` |
+| `toJSDate()` of an invalid `DateTime` | `RangeError` |
+| `toISO()` or `toISODate()` of an invalid `DateTime`, which is `null` | `TypeError` |
+| A `DateTime` itself, or a number such as `toMillis()` | `TypeError` |
+
+date-fns `format` throws `RangeError` on an invalid date before workclock sees it.

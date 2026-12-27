@@ -58,6 +58,18 @@ def rules(module: Any, holiday_dates: Any = HOLIDAYS) -> Between:  # noqa: ANN40
     return difference
 
 
+# business-duration has no lunch break, and reads naive datetimes as they are.
+BUSINESS_DURATION = (
+    datetime(2026, 3, 10, 10, 15),
+    datetime(2026, 3, 10, 15, 45),
+    time(9),
+    time(17),
+    [5, 6],
+    HOLIDAYS,
+    "hour",
+)
+
+
 def pairs(n: int) -> tuple[list[datetime], list[datetime]]:
     starts = [BASE + timedelta(minutes=i * 7919 % 525_600) for i in range(n)]
     ends = [s + timedelta(minutes=i * 104_729 % 10_080) for i, s in enumerate(starts)]

@@ -123,13 +123,20 @@ office.business_date_of(
 office.hours_on(date(2026, 12, 24))  # [(09:00, 17:00) on 24 December, UTC]
 ```
 
-### Batches and NumPy
+### Batches, NumPy and pandas
 
 `between_many`, `add_many` and `sub_many` take lists of datetimes, or NumPy
 `datetime64` and `timedelta64` arrays, and process them in one call.
 `status_many`, `next_change_many` and `previous_change_many` take the same
 instants. `is_business_day_many`, `business_days_many` and
-`add_business_days_many` do the same for lists of dates or `datetime64[D]` arrays:
+`add_business_days_many` do the same for lists of dates or `datetime64[D]` arrays.
+
+`between_many`, `add_many` and `sub_many` also take a pandas `Series` of
+zone-aware datetimes and return a `Series` with the same index, with a missing
+result for a missing value. pandas is not a dependency; see
+[pandas columns](https://workclock.karthik.nz/docs/guides/batch-operations/#pandas-columns).
+
+With lists:
 
 ```python
 from datetime import datetime, time, timedelta, timezone
@@ -199,23 +206,23 @@ tests.
 ### Fast
 
 Medians from a
-[GitHub Actions run](https://github.com/Karthik-beta/workclock/actions/runs/40285792116)
-on a GitHub-hosted Ubuntu runner (AMD EPYC 7763, 4 cores), against
+[GitHub Actions run](https://github.com/Karthik-beta/workclock/actions/runs/52085968766)
+on a GitHub-hosted Ubuntu runner (Intel Xeon 8370C, 4 cores), against
 businesstimedelta 1.0.1 and against a loop written by hand for this one
 schedule with `datetime` and `zoneinfo`:
 
 | Case | businesstimedelta 1.0.1 | Standard library | workclock | vs businesstimedelta | vs standard library |
 |---|---|---|---|---|---|
-| One call, a 5½-hour span | 169 µs | 4.01 µs | 3.96 µs | 43× | 1× |
-| One call, a year with bank holidays | 53 ms | 719 µs | 85.4 µs | 620× | 8.4× |
-| 1,000,000 pairs | 9.9 min | 9.95 s | 2.13 s (`between_many` on NumPy arrays) | 280× | 4.7× |
+| One call, a 5½-hour span | 166 µs | 3.91 µs | 3.94 µs | 42× | 0.99× |
+| One call, a year with bank holidays | 52.3 ms | 715 µs | 86.8 µs | 600× | 8.2× |
+| 1,000,000 pairs | 9.9 min | 10.4 s | 2.14 s (`between_many` on NumPy arrays) | 280× | 4.9× |
 
 For one short span the hand-written loop keeps up: most of workclock's call
 goes on converting datetimes into and out of Rust. workclock pulls ahead as
 spans get longer or calls are batched. The loop also handles only this one
 schedule, without overnight shifts or per-rule time zones.
 
-The same single call takes 7.24 µs through `workclock.compat`. Runner CPUs
+The same single call takes 6.84 µs through `workclock.compat`. Runner CPUs
 vary, so the times move from run to run; the speed-ups, measured within one
 run, carry over better.
 [benchmarks/RESULTS.md](https://github.com/Karthik-beta/workclock/blob/main/benchmarks/RESULTS.md)

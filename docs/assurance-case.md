@@ -79,9 +79,10 @@ database that has been tampered with.
   examples, property tests against a brute-force oracle, fuzzing, `cargo deny`,
   clippy (pedantic), CodeQL and a 90% line coverage floor.
 - C ABI CI is configured to generate the header and exercise the static and
-  shared libraries with a C client on Linux. The Miri job covers Rust calls
+  shared libraries with a C client on Linux, and to replay the fixed
+  conformance cases through them from C. The Miri job covers Rust calls
   across the ABI boundary, including shared handles. AddressSanitizer is
-  configured for the static Rust library and C client together. The two
+  configured for the static Rust library and both C programs together. The two
   fuzz targets exercise the schedule parser and request decoder. See the
   [JSON and C ABI review](security-review-2026-12-ffi.md#follow-up) for
   check status at the reviewed revisions, fuzz integration, and the open

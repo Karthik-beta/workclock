@@ -131,8 +131,10 @@ terminate the host.
 
 ## Conformance replay
 
-CI loads the Linux shared library and calls the C ABI for every fixed and
-generated case in the [shared conformance stream](../tests/fixtures/conformance.md).
+A [C program](../crates/workclock-ffi/tests/replay.c) replays every fixed case
+of the [shared conformance stream](../tests/fixtures/conformance.md) against
+both library forms in CI. The nightly conformance run loads the Linux shared
+library from Python and calls the C ABI for every fixed and generated case.
 The checker compares the canonical C ABI transcript byte for byte alongside
 the Rust, Python and JavaScript transcripts. The C client separately exercises
 the generated header, ownership rules and selected operation results against

@@ -33,6 +33,10 @@ For Moment applications, install the optional `moment` peer and use
 [migration guide](https://workclock.karthik.nz/docs/guides/migrating-from-moment-business-days/)
 lists the supported methods and behaviour changes.
 
+date-fns and Luxon need no adapter. Pass a date-fns `Date` or `TZDate` as it is,
+and a Luxon `DateTime` as `dt.toJSDate()`; see the
+[date-fns and Luxon guide](https://workclock.karthik.nz/docs/guides/date-fns-and-luxon/).
+
 ## Quickstart
 
 A London support desk works 09:00–17:00 with a lunch break, and is closed on
@@ -136,9 +140,9 @@ rule without `start` or a string without an offset, throws a built-in
   ambiguous or skipped times resolve the way JavaScript Temporal does.
 - **Bounded.** Every search is bounded: a schedule with no working time
   throws `NoWorkingTimeError` instead of hanging.
-- **Fast.** One call over a 5½-hour span takes 1.77 µs, 5.1× faster than the
+- **Fast.** One call over a 5½-hour span takes 2.2 µs, 4.6× faster than the
   same loop written with `Temporal`, in a
-  [GitHub Actions run](https://github.com/Karthik-beta/workclock/actions/runs/40285792116).
+  [GitHub Actions run](https://github.com/Karthik-beta/workclock/actions/runs/52085968766).
   [Benchmarks](https://workclock.karthik.nz/docs/benchmarks/) has every case.
 - **One engine.** The same Rust core ships as the
   [`workclock`](https://crates.io/crates/workclock) crate and the

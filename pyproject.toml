@@ -131,6 +131,8 @@ also_copy = [
     "tests/fixtures/",
     "spec/",
     "README.md",
+    "MIGRATING.md",
+    "website/content/docs/guides/",
     # For python/README.md; mutmut copies a lone file only into an existing
     # directory.
     "python/",

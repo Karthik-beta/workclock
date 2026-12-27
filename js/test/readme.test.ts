@@ -32,3 +32,29 @@ test("the repository README's JavaScript example runs", () => {
 test("the npm README's example runs", () => {
   run(new URL("../README.md", import.meta.url));
 });
+
+// Runs each ```js block of a guide. A trailing comment that is a JSON value is
+// the expected result of its statement.
+test("the date-fns and Luxon guide's examples run", () => {
+  const guide = new URL("../../website/content/docs/guides/date-fns-and-luxon.mdx", import.meta.url);
+  const blocks = [...readFileSync(guide, "utf8").replace(/\r\n/g, "\n").matchAll(/^```js\n([\s\S]*?)^```$/gm)];
+  expect(blocks).toHaveLength(5);
+  for (const [, code] of blocks) {
+    let checks = 0;
+    const lines = code!.split("\n").map((line) => {
+      const match = /^(?:const (\w+) = )?(.*); \/\/ ("[^"]*"|\d+|true|false)$/.exec(line);
+      if (!match) return line;
+      const [, name, value, expected] = match;
+      checks += 1;
+      return name
+        ? `const ${name} = ${value}; assert.equal(${name}, ${expected});`
+        : `assert.equal(${value}, ${expected});`;
+    });
+    expect(checks).toBeGreaterThan(0);
+    execFileSync(
+      process.execPath,
+      ["--input-type=module", "--eval", `import assert from "node:assert/strict";\n${lines.join("\n")}`],
+      { cwd: new URL("..", import.meta.url), encoding: "utf8" },
+    );
+  }
+});
