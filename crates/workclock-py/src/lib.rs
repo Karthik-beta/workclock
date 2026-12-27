@@ -486,9 +486,8 @@ fn each<I: Send, T: Send>(
 }
 
 fn zone(name: &str) -> PyResult<TimeZone> {
-    engine(TimeZone::get(name).map_err(|_| Error::UnknownZone {
-        name: name.to_owned(),
-    }))
+    TimeZone::get(name)
+        .map_err(|_| EngineError::new_err(("unknown_zone", format!("unknown time zone `{name}`"))))
 }
 
 /// The local date of an instant in a zone, as `(year, month, day)`.
@@ -541,9 +540,14 @@ fn recurring((kind, numbers, first, last): RecurringTuple) -> PyResult<Recurring
         ("orthodox_easter", &[offset]) => RecurringHoliday::orthodox_easter(offset),
         _ => return Err(PyValueError::new_err("unknown recurring holiday")),
     };
-    let holiday = holiday.map_err(value_error)?;
-    let holiday = first.map_or(holiday, |year| holiday.first_year(year));
-    Ok(last.map_or(holiday, |year| holiday.last_year(year)))
+    let mut holiday = holiday.map_err(value_error)?;
+    if let Some(year) = first {
+        holiday = holiday.first_year(year);
+    }
+    if let Some(year) = last {
+        holiday = holiday.last_year(year);
+    }
+    Ok(holiday)
 }
 
 /// The dates of recurring holidays in some years.

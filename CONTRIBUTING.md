@@ -257,6 +257,15 @@ needs:
 cargo semver-checks -p workclock
 ```
 
+`crates/workclock/public-api.txt` lists the public API of the crate. CI fails if
+it does not match the source, so that every change to the API is seen in
+review ([ADR 0028](docs/adr/0028-rust-api-for-1-0.md)). After an intended
+change, update it with Python 3.11 or later and commit it:
+
+```sh
+python3 .github/scripts/public_api.py write
+```
+
 ### Fuzzing
 
 `fuzz/` holds [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets,
