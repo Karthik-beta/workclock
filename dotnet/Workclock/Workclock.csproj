@@ -7,9 +7,34 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <IsPackable>false</IsPackable>
+    <Version>0.5.0-rc.2</Version>
+    <Authors>Karthik P</Authors>
+    <Description>Business-time arithmetic: working hours, breaks, holidays and time zones, on the workclock engine.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/Karthik-beta/workclock</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Workclock.Tests" />
   </ItemGroup>
+  <!-- NativeDirectory holds the unpacked archives of c-package.yml; only packing needs it. -->
+  <PropertyGroup>
+    <ArchivePrefix>$(NativeDirectory)/workclock-c-$(Version)-</ArchivePrefix>
+  </PropertyGroup>
+  <ItemGroup>
+    <NativeAsset Include="$(ArchivePrefix)x86_64-unknown-linux-gnu/lib/libworkclock_ffi.so"
+                 PackagePath="runtimes/linux-x64/native/" />
+    <NativeAsset Include="$(ArchivePrefix)aarch64-unknown-linux-gnu/lib/libworkclock_ffi.so"
+                 PackagePath="runtimes/linux-arm64/native/" />
+    <NativeAsset Include="$(ArchivePrefix)aarch64-apple-darwin/lib/libworkclock_ffi.dylib"
+                 PackagePath="runtimes/osx-arm64/native/" />
+    <NativeAsset Include="$(ArchivePrefix)x86_64-pc-windows-msvc/bin/workclock_ffi.dll"
+                 PackagePath="runtimes/win-x64/native/" />
+    <None Include="@(NativeAsset)" Pack="true" />
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <Target Name="RequireNativeLibraries" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('%(NativeAsset.Identity)')" Text="Missing native library: %(NativeAsset.Identity)" />
+  </Target>
 </Project>
