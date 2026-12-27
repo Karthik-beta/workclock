@@ -29,8 +29,8 @@ database that has been tampered with.
    `crates/workclock-ffi` cap input bytes before decoding. Safe Rust
    checks the wire shape and values and applies aggregate schedule limits
    before construction and expansion. The engine resolves zone names
-   through the host time zone database. Hosts accepting untrusted queries
-   are responsible for workload limits.
+   through the host time zone database. Each request has a fixed work budget.
+   Hosts limit how many untrusted requests they accept.
 4. **The C ABI.** The caller supplies valid, initialized memory and owns
    the lifetime of each handle and result buffer. Raw-pointer access and
    ownership transfers are confined to `crates/workclock-ffi/src/abi.rs`.
@@ -66,7 +66,7 @@ database that has been tampered with.
 | Weakness | Countermeasure |
 |---|---|
 | Memory safety (CWE-119, CWE-416) | The engine is safe Rust (`#![forbid(unsafe_code)]`). The PyO3 and wasm-bindgen glue uses `unsafe` inside those libraries. The C ABI checks nulls and byte limits, borrows input for a call and pairs Rust allocations with their corresponding free functions. Pointer validity and live ownership remain caller obligations. |
-| Uncontrolled resource consumption, infinite loops (CWE-400, CWE-835) | Engine walks stay within the supported date range and searches use schedule-dependent bounds. Python and JavaScript collect every period when asked for a list ([engine and binding review](security-review-2026-12.md)). The C ABI caps JSON inputs, schedule growth and the `periods` result count. Query work can still grow with range, amount and search cost, so hosts limit untrusted workloads ([JSON and C ABI review](security-review-2026-12-ffi.md#findings)). |
+| Uncontrolled resource consumption, infinite loops (CWE-400, CWE-835) | Engine walks stay within the supported date range and searches use schedule-dependent bounds. Python and JavaScript collect every period when asked for a list ([engine and binding review](security-review-2026-12.md)). The C ABI caps JSON inputs, schedule growth and the `periods` result count. It also stops a request that passes a fixed amount of work ([ADR 0027](adr/0027-work-budget-per-call.md)). The Rust, Python and JavaScript APIs have no such limit, so there the work grows with range, amount and search cost, and hosts limit untrusted workloads ([JSON and C ABI review](security-review-2026-12-ffi.md#findings)). |
 | Integer overflow (CWE-190) | Durations and instants use jiff's checked arithmetic, and results outside the supported range return `OutOfRange`. |
 | Panics as denial of service | The 0.4.1 review found no input-driven panic in its scope. Fuzz targets exercise generated rule sets (up to six zones, holidays and special days, within ±60 days) against the time and business-day functions nightly and on pull requests that change the engine. In Python and JavaScript, fuzz tests pass arbitrary arguments to public entry points and accept documented exceptions. The C constructor and request evaluation catch unwinding panics and return null. Aborting panics and allocation failure can terminate the host. |
 | Improper input validation (CWE-20) | JSON decoders validate object shape, fields and value types. Construction checks the schedule version, aggregate tree, rule and date budgets, and the number of recurring holiday candidates before expansion. Typed rules, zones, dates, instants and durations are validated against what the engine can represent. |
