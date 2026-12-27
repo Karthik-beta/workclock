@@ -11,7 +11,7 @@ repository = "https://github.com/Karthik-beta/workclock"
 homepage = "https://workclock.karthik.nz/"
 
 [workspace.lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(verus_only)'] }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
