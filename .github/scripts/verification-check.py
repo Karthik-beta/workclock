@@ -67,7 +67,7 @@ def kernel_errors(source: str) -> list[str]:
     ]
 
 
-def trusted_items(path: str, source: str) -> tuple[set[str], list[str]]:
+def assumed_items(path: str, source: str) -> tuple[set[str], list[str]]:
     """Return the items ``source`` marks TRUSTED, and what is wrongly marked."""
     names: set[str] = set()
     errors: list[str] = []
@@ -104,21 +104,21 @@ def check(root: Path) -> list[str]:
     """Return every problem in the repository at ``root``."""
     kernel = (root / KERNEL).read_text(encoding="utf-8")
     errors = kernel_errors(kernel)
-    trusted: set[str] = set()
+    assumed: set[str] = set()
     for path in [root / KERNEL, *sorted((root / "verification/src").rglob("*.rs"))]:
-        names, wrong = trusted_items(
+        names, wrong = assumed_items(
             path.relative_to(root).as_posix(), path.read_text(encoding="utf-8")
         )
-        trusted |= names
+        assumed |= names
         errors += wrong
     listed = listed_items((root / DOCUMENT).read_text(encoding="utf-8"))
     errors += [
         f"{DOCUMENT}: {name} is trusted in the code but not listed under {HEADING!r}"
-        for name in sorted(trusted - listed)
+        for name in sorted(assumed - listed)
     ]
     errors += [
         f"{DOCUMENT}: {name} is listed but no code item of that name is TRUSTED"
-        for name in sorted(listed - trusted)
+        for name in sorted(listed - assumed)
     ]
     return errors
 
