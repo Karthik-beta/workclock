@@ -1106,7 +1106,8 @@ week with no DST transition, holiday or special day near it is the same as
 the week before, so a long span adds the previous week's total instead of
 rebuilding it. The cost of a span therefore depends on how many of its weeks
 hold holidays, special days or DST changes, not on its length. businesstimedelta walks the span
-one period at a time in Python.
+one period at a time in Python. A search for a period or a change starts with
+the day next to its instant and widens to a week only when it has to.
 
 **Against the standard library.** The hand-written loop builds two intervals
 for every local date, so its cost grows with the number of days in a span. For

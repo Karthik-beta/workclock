@@ -13,6 +13,11 @@ use crate::{CombinedSchedule, Error, Schedule, Status};
 /// How much time is evaluated at once when walking along a schedule.
 pub(crate) const CHUNK: SignedDuration = SignedDuration::from_hours(7 * 24);
 
+/// How much time a search for a period evaluates first. Most periods start and
+/// end within a day. Each window is twice as long as the one before, up to
+/// `CHUNK`.
+const FIRST_WINDOW: SignedDuration = SignedDuration::from_hours(24);
+
 /// The Gregorian calendar repeats after 400 years, a whole number of weeks.
 pub(crate) const CYCLE: SignedDuration = SignedDuration::from_hours(146_097 * 24);
 
@@ -161,15 +166,16 @@ pub(crate) trait Search {
     fn next_period(&self, t: Timestamp) -> Result<Range<Timestamp>, Error> {
         let mut found: Option<Block> = None;
         let mut lo = t;
+        let mut window = FIRST_WINDOW;
         while lo < Timestamp::MAX {
-            let hi = lo.checked_add(CHUNK).unwrap_or(Timestamp::MAX);
+            let hi = lo.checked_add(window).unwrap_or(Timestamp::MAX);
             for block in self.working_time(lo, hi) {
                 match &mut found {
                     None if block.start.duration_since(t) > self.search_limit() => {
                         return Err(Error::NoWorkingTime);
                     }
                     None => found = Some(block),
-                    // Chunks split periods at their edges; join the pieces.
+                    // Windows split periods at their edges; join the pieces.
                     Some(period) if block.start == period.end => period.end = block.end,
                     Some(period) => return Ok(self.cap_after_start(*period)),
                 }
@@ -184,7 +190,10 @@ pub(crate) trait Search {
                 None if hi.duration_since(t) > self.search_limit() => {
                     return Err(Error::NoWorkingTime);
                 }
-                _ => lo = hi,
+                _ => {
+                    lo = hi;
+                    window = CHUNK.min(window * 2);
+                }
             }
         }
         found
@@ -196,8 +205,9 @@ pub(crate) trait Search {
     fn previous_period(&self, t: Timestamp) -> Result<Range<Timestamp>, Error> {
         let mut found: Option<Block> = None;
         let mut hi = t;
+        let mut window = FIRST_WINDOW;
         while hi > Timestamp::MIN {
-            let lo = hi.checked_sub(CHUNK).unwrap_or(Timestamp::MIN);
+            let lo = hi.checked_sub(window).unwrap_or(Timestamp::MIN);
             for block in self.working_time(lo, hi).into_iter().rev() {
                 match &mut found {
                     None if t.duration_since(block.end) > self.search_limit() => {
@@ -218,7 +228,10 @@ pub(crate) trait Search {
                 None if t.duration_since(lo) > self.search_limit() => {
                     return Err(Error::NoWorkingTime);
                 }
-                _ => hi = lo,
+                _ => {
+                    hi = lo;
+                    window = CHUNK.min(window * 2);
+                }
             }
         }
         found
@@ -236,23 +249,28 @@ pub(crate) trait Search {
 
     /// Whether `t` is working time, and the next change.
     fn status(&self, t: Timestamp) -> Status {
-        let change = self.next_change(t);
-        if self.is_working(t) {
-            Status::Open { closes_at: change }
-        } else {
-            Status::Closed { opens_at: change }
+        let Ok(period) = self.next_period(t) else {
+            return Status::Closed { opens_at: None };
+        };
+        if period.start > t {
+            return Status::Closed {
+                opens_at: Some(period.start),
+            };
+        }
+        // A period cut at the search bound goes on at its end.
+        let length = period.end.duration_since(period.start);
+        let ends = period.end < Timestamp::MAX
+            && (length != self.search_limit() || !self.is_working(period.end));
+        Status::Open {
+            closes_at: ends.then_some(period.end),
         }
     }
 
     /// The first change after `t`.
     fn next_change(&self, t: Timestamp) -> Option<Timestamp> {
-        let period = self.next_period(t).ok()?;
-        if period.start > t {
-            return Some(period.start);
+        match self.status(t) {
+            Status::Open { closes_at: change } | Status::Closed { opens_at: change } => change,
         }
-        // A period cut at the search bound goes on at its end.
-        let ends = period.end < Timestamp::MAX && !self.is_working(period.end);
-        ends.then_some(period.end)
     }
 
     /// The last change at or before `t`.
@@ -267,8 +285,10 @@ pub(crate) trait Search {
             return (t > Timestamp::MIN).then_some(t);
         };
         // A period cut at the search bound goes on before its start.
+        let length = period.end.duration_since(period.start);
         let just_before = period.start.checked_sub(SignedDuration::from_nanos(1));
-        let starts = just_before.is_ok_and(|before| !self.is_working(before));
+        let starts = just_before
+            .is_ok_and(|before| length != self.search_limit() || !self.is_working(before));
         starts.then_some(period.start)
     }
 
@@ -537,23 +557,23 @@ impl std::iter::FusedIterator for Periods<'_> {}
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
 
     use super::{
         Block, Cycle, Error, Range, Schedule, Search, SignedDuration, Status, Timestamp, CHUNK,
-        CYCLE,
+        CYCLE, FIRST_WINDOW,
     };
 
     #[test]
     fn period_search_stops_when_the_period_ends_or_reaches_its_limit() {
         struct WorkingPeriod {
-            chunk: Range<Timestamp>,
+            window: Range<Timestamp>,
             block: Block,
         }
 
         impl Search for WorkingPeriod {
             fn working_time(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block> {
-                assert_eq!(lo..hi, self.chunk, "period search read another chunk");
+                assert_eq!(lo..hi, self.window, "period search read another window");
                 vec![self.block]
             }
 
@@ -562,7 +582,7 @@ mod tests {
             }
 
             fn search_limit(&self) -> SignedDuration {
-                CHUNK
+                FIRST_WINDOW
             }
 
             fn irregular(&self) -> Range<Timestamp> {
@@ -571,11 +591,11 @@ mod tests {
         }
 
         let start: Timestamp = "2026-01-05T00:00:00Z".parse().unwrap();
-        let end = start + CHUNK;
+        let end = start + FIRST_WINDOW;
         let hour = SignedDuration::from_hours(1);
         for period in [start..end, (start + hour)..(end - hour)] {
             let search = WorkingPeriod {
-                chunk: start..end,
+                window: start..end,
                 block: Block {
                     start: period.start,
                     end: period.end,
@@ -584,6 +604,49 @@ mod tests {
             assert_eq!(search.next_period(start), Ok(period.clone()));
             assert_eq!(search.previous_period(end), Ok(period));
         }
+    }
+
+    #[test]
+    fn period_searches_widen_their_window_up_to_a_chunk() {
+        struct NoWork(RefCell<Vec<Range<Timestamp>>>);
+
+        impl Search for NoWork {
+            fn working_time(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block> {
+                self.0.borrow_mut().push(lo..hi);
+                Vec::new()
+            }
+
+            fn repeats(&self, _at: Timestamp) -> bool {
+                false
+            }
+
+            fn search_limit(&self) -> SignedDuration {
+                CHUNK * 2
+            }
+
+            fn irregular(&self) -> Range<Timestamp> {
+                Timestamp::MIN..Timestamp::MAX
+            }
+        }
+
+        let t = at("2026-01-05T00:00:00Z");
+        let day = SignedDuration::from_hours(24);
+        let edges = [0, 1, 3, 7, 14, 21];
+        let search = NoWork(RefCell::default());
+
+        assert_eq!(search.next_period(t), Err(Error::NoWorkingTime));
+        let after: Vec<_> = edges
+            .windows(2)
+            .map(|days| t + day * days[0]..t + day * days[1])
+            .collect();
+        assert_eq!(search.0.take(), after);
+
+        assert_eq!(search.previous_period(t), Err(Error::NoWorkingTime));
+        let before: Vec<_> = edges
+            .windows(2)
+            .map(|days| t - day * days[1]..t - day * days[0])
+            .collect();
+        assert_eq!(search.0.take(), before);
     }
 
     /// Weeks from 0001-01-01 whose working time depends on their place in the
