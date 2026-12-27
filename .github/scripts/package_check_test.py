@@ -69,7 +69,7 @@ def nupkg(version: str = VERSION) -> dict[str, bytes]:
         "[Content_Types].xml": b"built",
         "_rels/.rels": b"built",
         "package/services/metadata/core-properties/0f.psmdcp": b"built",
-        "lib/net8.0/Workclock.dll": b"built",
+        "lib/net10.0/Workclock.dll": b"built",
     }
 
 
