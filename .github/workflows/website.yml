@@ -11,6 +11,7 @@ on:
       # Included in docs pages.
       - "CHANGELOG.md"
       - "MIGRATING.md"
+      - "docs/support-policy.md"
       - "benchmarks/README.md"
       - "benchmarks/RESULTS.md"
       - "tests/fixtures/**"

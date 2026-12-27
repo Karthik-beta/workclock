@@ -81,6 +81,8 @@ TABLE: list[tuple[str, str]] = [
     (".github/scripts/scorecard-ratchet.py .github/scripts/study_test.py", ""),
     (".github/scripts/mutants-gate.py .github/scripts/kani-control.sh", ""),
     (".github/scripts/install-check.sh", ""),
+    (".github/scripts/contract_check*.py .github/scripts/support_check*.py", ""),
+    ("spec/baseline-v1.json", ""),
     (".cargo/mutants.toml verification/*", ""),
     # The engine. Every binding is built from its sources and fixtures.
     ("crates/workclock/tests/support/*", EVERYTHING),
