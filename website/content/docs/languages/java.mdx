@@ -1,0 +1,94 @@
+---
+title: Java and Kotlin
+description: Use workclock from Java or Kotlin on JDK 25, through the Foreign Function and Memory API.
+---
+
+<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
+
+workclock for Java is a binding of the [C ABI](/docs/languages/c/) with no runtime dependency. The same Rust engine does the arithmetic. Kotlin uses the same classes; there is no separate Kotlin package, and Kotlin is not tested in CI.
+
+## Requirements
+
+JDK 25 or later, on a 64-bit platform. The planned jar carries the native library for Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
+
+## Install
+
+Build the native library and compile the classes from source:
+
+```sh
+git clone https://github.com/Karthik-beta/workclock
+cargo build --manifest-path workclock/Cargo.toml -p workclock-ffi --locked --release
+javac -d workclock/java/out $(find workclock/java/src/main -name '*.java')
+```
+
+## First example
+
+A support desk in London works 09:00–17:00 on weekdays with a lunch hour, and is closed on 25 and 28 December 2026. A ticket is opened at 16:30 on 24 December and has an 8-hour SLA. London time is UTC in December.
+
+```java title="Sla.java"
+import io.github.karthikbeta.workclock.Schedule;
+import java.time.Duration;
+import java.time.Instant;
+
+public class Sla {
+    public static void main(String[] args) {
+        try (var support = Schedule.fromJson("""
+                {"spec":1,"schedule":{"type":"rules","zone":"Europe/London",
+                  "workdays":[{"start":"09:00","end":"17:00","days":["mon","tue","wed","thu","fri"]}],
+                  "breaks":[{"start":"12:00","end":"13:00","days":["mon","tue","wed","thu","fri"]}],
+                  "holidays":[{"dates":["2026-12-25","2026-12-28"]}]}}
+                """)) {
+            var opened = Instant.parse("2026-12-24T16:30:00Z");
+            var used = support.between(opened, Instant.parse("2026-12-29T11:00:00Z"));
+            var due = support.add(opened, Duration.ofHours(8));
+            System.out.println("due " + due + ", used " + used);
+        }
+    }
+}
+```
+
+On Linux:
+
+```sh
+javac -cp workclock/java/out Sla.java
+java --enable-native-access=ALL-UNNAMED \
+  -Dworkclock.library="$PWD/workclock/target/release/libworkclock_ffi.so" \
+  -cp workclock/java/out:. Sla
+```
+
+It prints:
+
+```text
+due 2026-12-30T09:30:00Z, used PT2H30M
+```
+
+It is due at 09:30 on 30 December, and by 11:00 on 29 December it has used 2 hours 30 minutes. The library is `libworkclock_ffi.so` on Linux, `libworkclock_ffi.dylib` on macOS and `workclock_ffi.dll` on Windows, in `workclock/target/release/`.
+
+In Kotlin, with the same imports and `document` holding the JSON above, `use` closes the schedule:
+
+```kotlin
+Schedule.fromJson(document).use { support ->
+    val opened = Instant.parse("2026-12-24T16:30:00Z")
+    val due = support.add(opened, Duration.ofHours(8)) // 2026-12-30T09:30:00Z
+}
+```
+
+A schedule is a [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md) document, so [combined schedules](/docs/concepts/combined-schedules/) work too. Durations are exact to the nanosecond. A `Schedule` can be shared between threads. A call after `close` throws `IllegalStateException`.
+
+## Holidays and time zones
+
+`holidays` lists closed dates, and `holiday_rules` in the document describes [recurring holidays](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md#recurring-holiday-groups). `HolidayRules.expand(groupJson)` returns the dates of one group. For `{"years":[2026,2026],"holidays":[{"type":"fixed","month":12,"day":25}]}` it returns 25 December 2026. `years` is an inclusive `[first, last]` range, so `[2026,2030]` means all five years.
+
+Working hours are wall-clock times in the schedule's IANA `zone`, and a rule can name its own ([Time zones and DST](/docs/concepts/time-zones-and-dst/)). The native library uses the system time zone database on Linux and macOS, and a bundled copy on Windows. A Linux image without `tzdata` rejects every named zone as unknown.
+
+## Errors
+
+Errors are unchecked subclasses of `WorkclockException`, such as `WorkclockException.UnknownZone` and `WorkclockException.NoWorkingTime`, and `code()` is the ABI code. There is one error for each [C ABI error code](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md#errors). [Errors](/docs/concepts/errors/) explains when a schedule has no working time, a result is out of range or a zone is unknown.
+
+## Loading the native library
+
+Run with `--enable-native-access=ALL-UNNAMED`. `-Dworkclock.library=<file>` names the library; `java.library.path` is not searched. Without it, the jar extracts its packaged library to a new directory under `java.io.tmpdir`, which must allow loading it. On Windows that copy stays after exit.
+
+## Source
+
+[`java/`](https://github.com/Karthik-beta/workclock/tree/main/java)

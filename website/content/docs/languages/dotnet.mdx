@@ -1,0 +1,66 @@
+---
+title: ".NET"
+description: Use workclock from C# on .NET 10, through the native C library.
+---
+
+<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
+
+workclock for .NET is a C# binding of the [C ABI](/docs/languages/c/). The same Rust engine does the arithmetic, so it gives the same answers as the other languages.
+
+## Requirements
+
+.NET 10 or later. The planned package carries the native library for Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
+
+## Install
+
+Build the native library, then reference the project:
+
+```sh
+git clone https://github.com/Karthik-beta/workclock
+cargo build --manifest-path workclock/Cargo.toml -p workclock-ffi --locked --release
+dotnet new console -n Sla
+dotnet add Sla reference workclock/dotnet/Workclock/Workclock.csproj
+```
+
+The library is `libworkclock_ffi.so` on Linux, `libworkclock_ffi.dylib` on macOS and `workclock_ffi.dll` on Windows, in `workclock/target/release/`. Copy it next to your built application, such as `Sla/bin/Debug/<framework>/`, where .NET can load it.
+
+## First example
+
+A support desk in London works 09:00–17:00 on weekdays with a lunch hour, and is closed on 25 and 28 December 2026. A ticket is opened at 16:30 on 24 December and has an 8-hour SLA. London time is UTC in December.
+
+```csharp title="Sla/Program.cs"
+using Workclock;
+
+using var support = Schedule.FromJson("""
+    {"spec":1,"schedule":{"type":"rules","zone":"Europe/London",
+      "workdays":[{"start":"09:00","end":"17:00","days":["mon","tue","wed","thu","fri"]}],
+      "breaks":[{"start":"12:00","end":"13:00","days":["mon","tue","wed","thu","fri"]}],
+      "holidays":[{"dates":["2026-12-25","2026-12-28"]}]}}
+    """);
+
+var opened = new DateTimeOffset(2026, 12, 24, 16, 30, 0, TimeSpan.Zero);
+var now = new DateTimeOffset(2026, 12, 29, 11, 0, 0, TimeSpan.Zero);
+
+TimeSpan used = support.Between(opened, now);                 // 02:30:00
+DateTimeOffset due = support.Add(opened, TimeSpan.FromHours(8)); // 2026-12-30 09:30 UTC
+```
+
+It is due at 09:30 on 30 December, and by 11:00 on 29 December it has used 2 hours 30 minutes.
+
+A schedule is a [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md) document, so [combined schedules](/docs/concepts/combined-schedules/) work too. Returned instants are in UTC. Durations are exact to the 100 ns of a `TimeSpan`. A `DateTime` of kind `Utc` or `Local` works in place of a `DateTimeOffset`; one of kind `Unspecified` names no instant and throws `ArgumentException`. A `Schedule` can be shared between threads.
+
+## Holidays and time zones
+
+`holidays` lists closed dates, and `holiday_rules` in the document describes [recurring holidays](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md#recurring-holiday-groups). `HolidayRules.Expand` returns the dates of one group: `HolidayRules.Expand("""{"years":[2026,2026],"holidays":[{"type":"fixed","month":12,"day":25}]}""")` gives 25 December 2026. `years` is an inclusive `[first, last]` range, so `[2026,2030]` means all five years.
+
+Working hours are wall-clock times in the schedule's IANA `zone`, and a rule can name its own ([Time zones and DST](/docs/concepts/time-zones-and-dst/)). The native library uses the system time zone database on Linux and macOS, and a bundled copy on Windows. A Linux image without `tzdata` rejects every named zone as unknown.
+
+## Errors
+
+Errors are subclasses of `WorkclockException`, such as `UnknownZoneException` and `NoWorkingTimeException`, and `Code` is the ABI code. There is one error for each [C ABI error code](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md#errors). [Errors](/docs/concepts/errors/) explains when a schedule has no working time, a result is out of range or a zone is unknown.
+
+A result that `DateTimeOffset` or `TimeSpan` cannot hold exactly, such as one finer than 100 ns, throws `OutOfRangeException` and is not rounded.
+
+## Source
+
+[`dotnet/`](https://github.com/Karthik-beta/workclock/tree/main/dotnet)
