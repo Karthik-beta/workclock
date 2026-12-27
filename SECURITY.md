@@ -106,8 +106,9 @@ with trusted publishing, so no long-lived tokens are involved.
   check that, as the release workflow does before it publishes.
 - **SBOMs** from 0.5: each release attaches a CycloneDX 1.5 SBOM of the Rust
   crates built into each package, `workclock-<version>-rust.cdx.json`,
-  `-python.cdx.json` and `-npm.cdx.json`. The provenance attestation covers
-  them like the other release files.
+  `-python.cdx.json` and `-npm.cdx.json`, and from 0.6 `-c.cdx.json` for the
+  C library. The provenance attestation covers them like the other release
+  files.
 - **Releases 0.1.3 to 0.4.0** came before attestations. Each has a
   `SHA256SUMS` file, signed with the same key as `SHA256SUMS.sig`. Check
   the signature, then the files:

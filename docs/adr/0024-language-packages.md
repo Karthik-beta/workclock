@@ -39,6 +39,8 @@ and other musl systems, Intel Macs and Windows on Arm are not covered in
 
 ```text
 LICENSE
+LICENSE-THIRD-PARTY.txt        notices of the Rust crates linked in
+LICENSE-RUST-STD.html          notices of the Rust standard library
 include/workclock.h
 lib/pkgconfig/workclock.pc
 lib/libworkclock_ffi.a         Linux and macOS, static
@@ -48,6 +50,8 @@ lib/workclock_ffi.lib          Windows, import library for the DLL
 bin/workclock_ffi.dll          Windows, shared
 ```
 
+- `.github/scripts/licenses.py` collects the crates' license files for each
+  target and fails if a crate has none.
 - The header comes from the existing cbindgen configuration.
 - `workclock.pc` finds its prefix from its own location, so the archive works
   wherever it is unpacked. Its `Libs.private` line is the list of system
@@ -126,12 +130,9 @@ GitHub environment that only the publishing job can read.
 
 ### Order of work
 
-Release wiring is not part of this change: `build.yml` and `release.yml` stay
-as they are until 0.5.0 has shipped. A later pull request makes
-`c-package.yml` reusable, calls it from `build.yml`, adds the archives to the
-provenance and the release, and adds an SBOM and the licence notices of the
-Rust dependencies linked into the library. The other packages follow, one
-pull request each.
+The C and C++ archives come first: `build.yml` calls `c-package.yml`, and the
+release attaches the archives and an SBOM of the C library. This lands after
+0.5.0 has shipped. The other packages follow, one pull request each.
 
 ## Consequences
 
