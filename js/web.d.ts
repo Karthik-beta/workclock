@@ -1,9 +1,40 @@
 // SPDX-FileCopyrightText: 2026 Karthik P
 // SPDX-License-Identifier: MIT
 
-// The generated declarations of `init` and `initSync` also have deprecated
-// forms and return the module's raw exports, which change with every build.
-export * from "./bundler.js";
+/// <reference lib="esnext.disposable" />
+
+// Named, to leave out the generated declarations of `init` and `initSync`. They
+// also have deprecated forms and return the module's raw exports, which change
+// with every build.
+export {
+  CombinedSchedule,
+  HolidayRules,
+  PeriodIterator,
+  Schedule,
+  version,
+} from "./pkg/web/workclock.js";
+export type {
+  Duration,
+  HolidayRulesOptions,
+  HolidaysRule,
+  HoursRule,
+  Instant,
+  Observed,
+  Period,
+  PlainDate,
+  RecurringHoliday,
+  Roll,
+  Rule,
+  ScheduleOptions,
+  SpecialDayRule,
+  Status,
+  TemporalDurationLike,
+  TemporalInstantLike,
+  TemporalPlainDateLike,
+  TimeBatchMethods,
+  Weekday,
+} from "./pkg/web/workclock.js";
+export * from "./errors.js";
 
 /** Where `init` loads the WebAssembly module from. */
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
