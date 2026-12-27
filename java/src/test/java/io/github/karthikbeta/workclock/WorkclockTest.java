@@ -117,6 +117,14 @@ public final class WorkclockTest {
             raises(WorkclockException.OutOfRange.class,
                 () -> office.add(Instant.parse("9999-12-30T16:00:00Z"), Duration.ofHours(2)), "engine range");
             raises(WorkclockException.OutOfRange.class, () -> office.isWorking(Instant.MAX), "input range");
+            var last = Instant.parse("9999-12-30T22:00:00.999999999Z");
+            check(!office.isWorking(last), "last instant");
+            raises(WorkclockException.OutOfRange.class,
+                () -> office.isWorking(last.plusNanos(1)), "after the last instant");
+            var first = Instant.parse("-009999-01-02T01:59:59Z");
+            check(!office.isWorking(first), "first instant");
+            raises(WorkclockException.OutOfRange.class,
+                () -> office.isWorking(first.minusNanos(1)), "before the first instant");
             raises(WorkclockException.OutOfRange.class, () -> office.isBusinessDay(LocalDate.MIN), "date range");
             raises(WorkclockException.InvalidHolidayRule.class,
                 () -> HolidayRules.expand(
@@ -135,11 +143,22 @@ public final class WorkclockTest {
 
     private static void precision() {
         try (var office = Schedule.fromJson(OFFICE)) {
-            raises(IllegalArgumentException.class,
-                () -> office.add(MONDAY, Duration.ofMillis(1500)), "fraction of a second");
-            raises(IllegalArgumentException.class,
-                () -> office.sub(MONDAY, Duration.ofMillis(-1500)), "negative fraction of a second");
-            check(office.between(MONDAY, MONDAY.plusMillis(1500)).equals(Duration.ofSeconds(1)), "between truncates");
+            for (var nanoseconds : new long[] {1, 600_000_000, 1_000_000_000, 1_500_000_001}) {
+                var part = Duration.ofNanos(nanoseconds);
+                var later = MONDAY.plus(part);
+                check(office.between(MONDAY, later).equals(part), "between " + part);
+                check(office.between(later, MONDAY).equals(part.negated()), "between -" + part);
+                check(office.add(MONDAY, part).equals(later), "add " + part);
+                check(office.add(later, part.negated()).equals(MONDAY), "add -" + part);
+                check(office.sub(later, part).equals(MONDAY), "sub " + part);
+                check(office.sub(MONDAY, part.negated()).equals(later), "sub -" + part);
+            }
+            var evening = Instant.parse("2026-01-05T16:59:59.4Z");
+            var night = Instant.parse("2026-01-05T20:00:00Z");
+            var morning = Instant.parse("2026-01-06T09:00:00.6Z");
+            var parts = office.between(evening, night).plus(office.between(night, morning));
+            check(parts.equals(Duration.ofMillis(1200)), "two 0.6 s parts");
+            check(office.add(evening, parts).equals(morning), "fraction across a night");
             check(office.add(MONDAY.plusNanos(1), Duration.ZERO).equals(MONDAY.plusNanos(1)), "nanosecond round trip");
             check(office.status(MONDAY).equals(new Status(true, Instant.parse("2026-01-05T17:00:00Z"), null)),
                 "status");
@@ -233,9 +252,9 @@ public final class WorkclockTest {
         try (var schedule = Schedule.fromJson(Json.write(document))) {
             return switch (op) {
                 case "build" -> Map.of("built", true);
-                case "between" -> Map.of("seconds", schedule.between(time(input, "a"), time(input, "b")).getSeconds());
-                case "add" -> one("instant", stamp(schedule.add(time(input, "t"), seconds(input))));
-                case "sub" -> one("instant", stamp(schedule.sub(time(input, "t"), seconds(input))));
+                case "between" -> worked(schedule.between(time(input, "a"), time(input, "b")));
+                case "add" -> one("instant", stamp(schedule.add(time(input, "t"), duration(input))));
+                case "sub" -> one("instant", stamp(schedule.sub(time(input, "t"), duration(input))));
                 case "is_working" -> Map.of("working", schedule.isWorking(time(input, "t")));
                 case "status" -> {
                     var status = schedule.status(time(input, "t"));
@@ -283,8 +302,19 @@ public final class WorkclockTest {
         return LocalDate.parse((String) input.get(name));
     }
 
-    private static Duration seconds(Map<?, ?> input) {
-        return Duration.ofSeconds((Long) input.get("seconds"));
+    private static Duration duration(Map<?, ?> input) {
+        var nanoseconds = (Long) input.get("nanoseconds");
+        return Duration.ofSeconds((Long) input.get("seconds"), nanoseconds == null ? 0 : nanoseconds);
+    }
+
+    private static Map<String, Object> worked(Duration value) {
+        var sign = value.isNegative() ? -1L : 1L;
+        var size = value.abs();
+        var map = one("seconds", sign * size.getSeconds());
+        if (size.getNano() != 0) {
+            map.put("nanoseconds", sign * size.getNano());
+        }
+        return map;
     }
 
     private static String stamp(Instant value) {

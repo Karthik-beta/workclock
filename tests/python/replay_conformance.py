@@ -14,7 +14,6 @@ from support.typed import build
 from workclock import CombinedSchedule, Schedule
 
 RESULT_KEYS = {
-    "between": "seconds",
     "add": "instant",
     "sub": "instant",
     "next_period": "period",
@@ -55,11 +54,19 @@ def serialize(value: object) -> object:
         )
     if isinstance(value, date):
         return value.isoformat()
-    if isinstance(value, timedelta):
-        return value // timedelta(seconds=1)
     if isinstance(value, (tuple, list)):
         return [serialize(item) for item in value]
     return value
+
+
+def worked(value: timedelta) -> dict[str, object]:
+    """Seconds and nanoseconds, neither with the opposite sign of ``value``."""
+    sign = -1 if value < timedelta(0) else 1
+    seconds, rest = divmod(abs(value), timedelta(seconds=1))
+    result: dict[str, object] = {"seconds": sign * seconds}
+    if rest:
+        result["nanoseconds"] = sign * rest.microseconds * 1000
+    return result
 
 
 def replay(record: dict[str, Any]) -> dict[str, object]:
@@ -87,6 +94,9 @@ def replay(record: dict[str, Any]) -> dict[str, object]:
         assert isinstance(actual, tuple), actual
         is_open, change = actual
         return {"status": {"is_open": is_open, "change": serialize(change)}}
+    if op == "between":
+        assert isinstance(actual, timedelta), actual
+        return worked(actual)
     return {RESULT_KEYS[op]: serialize(actual)}
 
 

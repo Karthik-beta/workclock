@@ -40,17 +40,17 @@ public final class Schedule implements AutoCloseable {
         return new Schedule(Native.newSchedule(json));
     }
 
-    /** Working time from {@code a} to {@code b}, truncated toward zero to whole seconds. */
+    /** Working time from {@code a} to {@code b}, negative if {@code b} is before {@code a}. */
     public Duration between(Instant a, Instant b) {
-        return Duration.ofSeconds((Long) call("between", pair(Wire.instant(a), Wire.instant(b)), "seconds"));
+        return Wire.duration(call("between", pair(Wire.instant(a), Wire.instant(b))));
     }
 
-    /** Adds working time. {@code duration} must be a whole number of seconds. */
+    /** Adds working time. */
     public Instant add(Instant t, Duration duration) {
         return shift("add", t, duration);
     }
 
-    /** Subtracts working time. {@code duration} must be a whole number of seconds. */
+    /** Subtracts working time. */
     public Instant sub(Instant t, Duration duration) {
         return shift("sub", t, duration);
     }
@@ -79,7 +79,7 @@ public final class Schedule implements AutoCloseable {
         return Wire.change(call("next_change", at(t), "change"));
     }
 
-    /** The previous change before {@code t}, or null if there is none. */
+    /** The last change at or before {@code t}, or null if there is none. */
     public Instant previousChange(Instant t) {
         return Wire.change(call("previous_change", at(t), "change"));
     }
@@ -148,22 +148,31 @@ public final class Schedule implements AutoCloseable {
     }
 
     private Instant shift(String op, Instant t, Duration duration) {
-        if (duration.getNano() != 0) {
-            throw new IllegalArgumentException("duration must be a whole number of seconds");
+        var seconds = duration.getSeconds();
+        long nanoseconds = duration.getNano();
+        // Duration counts its nanoseconds up from the second below; the ABI wants equal signs.
+        if (seconds < 0 && nanoseconds > 0) {
+            seconds++;
+            nanoseconds -= 1_000_000_000;
         }
         var input = at(t);
-        input.put("seconds", duration.getSeconds());
+        input.put("seconds", seconds);
+        input.put("nanoseconds", nanoseconds);
         return Wire.instant(call(op, input, "instant"));
     }
 
     private Object call(String op, Map<String, Object> input, String result) {
+        return call(op, input).get(result);
+    }
+
+    private Map<?, ?> call(String op, Map<String, Object> input) {
         var request = Json.write(Map.of("op", op, "input", input));
         lock.readLock().lock();
         try {
             if (closed) {
                 throw new IllegalStateException("the schedule is closed");
             }
-            return Native.request(handle, request).get(result);
+            return Native.request(handle, request);
         } finally {
             lock.readLock().unlock();
             // Keeps the cleaner from freeing the handle while the native call runs.

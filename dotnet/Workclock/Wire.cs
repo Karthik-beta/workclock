@@ -2,13 +2,23 @@
 // SPDX-License-Identifier: MIT
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Workclock;
 
 internal static class Wire
 {
-    private static readonly DateTime LastInstant = new(9999, 12, 30, 22, 0, 0, DateTimeKind.Utc);
+    // The engine's range includes the fraction of its last second.
+    private static readonly DateTime LastInstant =
+        new DateTime(9999, 12, 30, 22, 0, 0, DateTimeKind.Utc).AddTicks(TimeSpan.TicksPerSecond - 1);
+
+    public static DateTimeOffset Known(DateTime value, [CallerArgumentExpression(nameof(value))] string? name = null) =>
+        value.Kind != DateTimeKind.Unspecified
+            ? new DateTimeOffset(value)
+            : throw new ArgumentException(
+                "a DateTime of unspecified kind names no instant; pass a DateTimeOffset or a DateTime of kind Utc or Local",
+                name);
 
     public static string Instant(DateTimeOffset value) =>
         value.UtcDateTime <= LastInstant
@@ -27,6 +37,15 @@ internal static class Wire
             out var result)
             ? result
             : throw new OutOfRangeException($"{value.GetString()} cannot be represented as a DateTimeOffset");
+
+    public static TimeSpan Duration(JsonElement value)
+    {
+        var seconds = value.GetProperty("seconds").GetInt64();
+        var nanoseconds = value.TryGetProperty("nanoseconds", out var part) ? part.GetInt64() : 0;
+        return nanoseconds % TimeSpan.NanosecondsPerTick == 0
+            ? new TimeSpan(checked((seconds * TimeSpan.TicksPerSecond) + (nanoseconds / TimeSpan.NanosecondsPerTick)))
+            : throw new OutOfRangeException($"{seconds} s and {nanoseconds} ns cannot be represented as a TimeSpan");
+    }
 
     public static DateTimeOffset? Change(JsonElement value) =>
         value.ValueKind == JsonValueKind.Null ? null : Instant(value);

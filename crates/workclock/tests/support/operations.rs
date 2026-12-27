@@ -3,25 +3,26 @@
 
 //! Execute fixture operations through the Rust API.
 
-use jiff::SignedDuration;
 use workclock::Status;
 
 use super::engine::{build, roll};
-use super::fixture::{date, instant, time, Op, Outcome};
+use super::fixture::{date, duration, instant, time, Op, Outcome};
 use super::spec::ScheduleSpec;
 
 pub fn run(spec: &ScheduleSpec, op: &Op) -> Result<Outcome, workclock::Error> {
     let schedule = build(spec)?;
     Ok(match op {
-        Op::Between { a, b } => {
-            Outcome::Seconds(schedule.between(instant(a), instant(b)).as_secs())
-        }
-        Op::Add { t, seconds } => {
-            Outcome::Instant(schedule.add(instant(t), SignedDuration::from_secs(*seconds))?)
-        }
-        Op::Sub { t, seconds } => {
-            Outcome::Instant(schedule.sub(instant(t), SignedDuration::from_secs(*seconds))?)
-        }
+        Op::Between { a, b } => Outcome::Worked(schedule.between(instant(a), instant(b))),
+        Op::Add {
+            t,
+            seconds,
+            nanoseconds,
+        } => Outcome::Instant(schedule.add(instant(t), duration(*seconds, *nanoseconds))?),
+        Op::Sub {
+            t,
+            seconds,
+            nanoseconds,
+        } => Outcome::Instant(schedule.sub(instant(t), duration(*seconds, *nanoseconds))?),
         Op::NextPeriod { t } => Outcome::Period(schedule.next_period(instant(t))?),
         Op::PreviousPeriod { t } => Outcome::Period(schedule.previous_period(instant(t))?),
         Op::IsWorking { t } => Outcome::Working(schedule.is_working(instant(t))),

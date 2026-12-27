@@ -6,7 +6,8 @@
 It decides for every minute separately whether that minute is working time,
 and never builds or merges intervals. That makes it slow but easy to check
 against the spec by reading. Most operations assume whole minutes.
-`between` uses whole seconds for sub-minute inputs. Change searches
+`between` uses whole seconds or milliseconds for finer inputs, and `add` and
+`sub` use milliseconds for amounts that are not whole minutes. Change searches
 allow sub-minute queries on minute-aligned rules.
 """
 
@@ -23,6 +24,7 @@ Block = tuple[datetime, datetime]
 
 ZERO = timedelta(0)
 MINUTE = timedelta(minutes=1)
+MILLISECOND = timedelta(milliseconds=1)
 DAY = timedelta(days=1)
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 # The engine's range ends at jiff's last instant. Python's starts much later
@@ -98,7 +100,11 @@ class Oracle:
         b = b.astimezone(UTC)
         shifts = chain(self.workdays, self.breaks, self.special_days)
         tick = MINUTE
-        if m.second or b.second or any(r.start.second or r.end.second for r in shifts):
+        if m.microsecond or b.microsecond:
+            tick = MILLISECOND
+        elif (
+            m.second or b.second or any(r.start.second or r.end.second for r in shifts)
+        ):
             tick = timedelta(seconds=1)
         total = ZERO
         while m < b:
@@ -110,16 +116,17 @@ class Oracle:
     def add(self, t: datetime, d: timedelta) -> datetime:
         if d < ZERO:
             return self.sub(t, -d)
+        tick = walk_tick(d)
         left = d
         idle = ZERO
         x = t.astimezone(UTC)
         while left > ZERO:
-            next_ = step(x, MINUTE)
+            next_ = step(x, tick)
             if self.is_working(x):
-                left -= MINUTE
+                left -= tick
                 idle = ZERO
             else:
-                idle += MINUTE
+                idle += tick
                 if idle > self.search_limit:
                     raise OracleError("no_working_time")
             x = next_
@@ -128,16 +135,17 @@ class Oracle:
     def sub(self, t: datetime, d: timedelta) -> datetime:
         if d < ZERO:
             return self.add(t, -d)
+        tick = walk_tick(d)
         left = d
         idle = ZERO
         x = t.astimezone(UTC)
         while left > ZERO:
-            prev = step(x, -MINUTE)
+            prev = step(x, -tick)
             if self.is_working(prev):
-                left -= MINUTE
+                left -= tick
                 idle = ZERO
             else:
-                idle += MINUTE
+                idle += tick
                 if idle > self.search_limit:
                     raise OracleError("no_working_time")
             x = prev
@@ -436,6 +444,11 @@ def dates_around(today: date, before: int, after: int) -> list[date]:
     return [
         date.fromordinal(k) for k in range(n - before, n + after + 1) if 1 <= k <= last
     ]
+
+
+def walk_tick(d: timedelta) -> timedelta:
+    """How finely `add` and `sub` walk to work off ``d`` exactly."""
+    return MILLISECOND if d % MINUTE else MINUTE
 
 
 def step(x: datetime, by: timedelta) -> datetime:

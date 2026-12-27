@@ -18,9 +18,12 @@ schema and Rust tests build them through the parser.
   entry has `dates`, inclusive `ranges` of dates, or both, and an optional
   `zone`. A special day has `start`, `end`, `dates` and an optional `zone`.
 - Each case has an `id` matching DESIGN.md, a `schedule` name and an `op`:
-  - `between` with instants `a` and `b`; `expect.seconds` is the signed result.
-  - `add` or `sub` with an instant `t` and a signed `seconds`; `expect.instant`
-    is the result.
+  - `between` with instants `a` and `b`; `expect.seconds` is the signed result,
+    with `expect.nanoseconds` for a fraction of a second.
+  - `add` or `sub` with an instant `t`, a signed `seconds` and an optional
+    `nanoseconds`; `expect.instant` is the result. Both durations follow the
+    [C ABI's rules](../../spec/contract-v1.md#durations), and fixture values are
+    whole milliseconds, which every binding can represent.
   - `next_period` or `previous_period` with an instant `t`; `expect.period` is
     the result as `[start, end]`.
   - `is_working` with an instant `t`; `expect.working` is the boolean result.

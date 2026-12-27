@@ -32,12 +32,14 @@ try (var schedule = Schedule.fromJson("""
 
 Schedules are built from [schedule format v1](../spec/schedule-v1.md)
 documents, including combined schedules. `HolidayRules.expand` takes one
-recurring holiday group. Errors are unchecked subclasses of
+recurring holiday group, whose `years` is an inclusive `[first, last]` pair and
+not a list of years. Errors are unchecked subclasses of
 `WorkclockException`, one for each ABI error code. A `Schedule` can be shared
 between threads.
 
-`between` truncates toward zero to whole seconds. `add` and `sub` accept whole
-seconds only and throw `IllegalArgumentException` otherwise.
+Instants and `Duration`s keep their nanoseconds. An instant outside
+`-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00.999999999Z` throws
+`WorkclockException.OutOfRange`.
 
 ## Test
 

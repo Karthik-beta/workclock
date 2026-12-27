@@ -79,6 +79,18 @@ def error_mapping
     end
     raises(Workclock::Error::OutOfRange, "engine range") { office.add(Time.utc(9999, 12, 30, 16), 7200) }
     raises(Workclock::Error::OutOfRange, "input range") { office.working?(Time.utc(10_000, 1, 1)) }
+    nanosecond = Rational(1, 1_000_000_000)
+    first = Time.utc(-9999, 1, 2, 1, 59, 59)
+    last = Time.utc(9999, 12, 30, 22, 0, 1 - nanosecond)
+    check(!office.working?(first), "first instant")
+    check(!office.working?(last), "last instant")
+    raises(Workclock::Error::OutOfRange, "before the first instant") { office.working?(first - nanosecond) }
+    raises(Workclock::Error::OutOfRange, "after the last instant") { office.working?(last + nanosecond) }
+    raises(Workclock::Error::OutOfRange, "year -10000") { office.working?(Time.utc(-10_000, 1, 1)) }
+    raises(Workclock::Error::OutOfRange, "date in year -10000") do
+      office.business_day?(Date.new(-10_000, 1, 1, Date::GREGORIAN))
+    end
+    raises(Workclock::Error::OutOfRange, "64-bit seconds") { office.add(MONDAY, 2**63) }
   end
   raises(Workclock::Error::InvalidHolidayRule, "month 13") do
     Workclock::HolidayRules.expand('{"years":[2026,2026],"holidays":[{"type":"fixed","month":13,"day":1}]}')
@@ -94,11 +106,28 @@ end
 
 def precision
   with_schedule do |office|
-    raises(ArgumentError, "fraction of a second") { office.add(MONDAY, 1.5) }
-    check(office.between(MONDAY, MONDAY + Rational(3, 2)) == 1, "between truncates")
+    raises(ArgumentError, "Float duration") { office.add(MONDAY, 1.5) }
+    raises(ArgumentError, "sub-nanosecond duration") { office.add(MONDAY, Rational(1, 3)) }
+    check(office.between(MONDAY, MONDAY + 1).is_a?(Rational), "whole seconds are a Rational")
+    [1, Rational(1, 1_000_000_000), Rational(3, 5), Rational(1_500_000_001, 1_000_000_000)].each do |part|
+      later = MONDAY + part
+      check(office.between(MONDAY, later) == part, "between #{part}")
+      check(office.between(later, MONDAY) == -part, "between -#{part}")
+      check(office.add(MONDAY, part) == later, "add #{part}")
+      check(office.add(later, -part) == MONDAY, "add -#{part}")
+      check(office.sub(later, part) == MONDAY, "sub #{part}")
+      check(office.sub(MONDAY, -part) == later, "sub -#{part}")
+    end
+    evening = Time.utc(2026, 1, 5, 16, 59, Rational(594, 10))
+    night = Time.utc(2026, 1, 5, 20)
+    morning = Time.utc(2026, 1, 6, 9, 0, Rational(6, 10))
+    parts = office.between(evening, night) + office.between(night, morning)
+    check(parts == Rational(6, 5), "two 0.6 s parts")
+    check(office.add(evening, parts) == morning, "fraction across a night")
+
     nanosecond = MONDAY + Rational(1, 1_000_000_000)
     check(office.add(nanosecond, 0) == nanosecond, "nanosecond round trip")
-    raises(Workclock::Error::OutOfRange, "sub-nanosecond input") do
+    raises(ArgumentError, "sub-nanosecond input") do
       office.working?(MONDAY + Rational(1, 10_000_000_000))
     end
 
@@ -165,6 +194,13 @@ end
 
 def stamp(time) = time&.strftime("%Y-%m-%dT%H:%M:%S.%LZ")
 
+def worked(seconds)
+  nanoseconds = (seconds * 1_000_000_000).to_i
+  fraction = nanoseconds.remainder(1_000_000_000)
+  whole = { seconds: (nanoseconds - fraction) / 1_000_000_000 }
+  fraction.zero? ? whole : { nanoseconds: fraction, **whole }
+end
+
 def day(text) = Date.iso8601(text, Date::GREGORIAN)
 
 # Object members are written in the lexicographic order the transcript requires.
@@ -174,14 +210,18 @@ def run_case(record)
   return { dates: Workclock::HolidayRules.expand(JSON.generate(input, max_nesting: false)).map(&:iso8601) } if record["schedule"].nil?
 
   t = -> { Time.iso8601(input["t"]) }
+  duration = lambda do
+    fraction = input["nanoseconds"]
+    fraction ? input["seconds"] + Rational(fraction, 1_000_000_000) : input["seconds"]
+  end
   range = -> { [Time.iso8601(input["a"]), Time.iso8601(input["b"])] }
   span = ->(period) { period.map { |time| stamp(time) } }
   with_schedule(JSON.generate(record["schedule"], max_nesting: false)) do |schedule|
     case op
     when "build" then { built: true }
-    when "between" then { seconds: schedule.between(*range.call) }
-    when "add" then { instant: stamp(schedule.add(t.call, input["seconds"])) }
-    when "sub" then { instant: stamp(schedule.sub(t.call, input["seconds"])) }
+    when "between" then worked(schedule.between(*range.call))
+    when "add" then { instant: stamp(schedule.add(t.call, duration.call)) }
+    when "sub" then { instant: stamp(schedule.sub(t.call, duration.call)) }
     when "is_working" then { working: schedule.working?(t.call) }
     when "status"
       status = schedule.status(t.call)

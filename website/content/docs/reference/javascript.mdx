@@ -194,7 +194,7 @@ Returns a rule with the dates that, once observed, fall in `years`, in order. A 
 
 | Parameter | Type | Description |
 |---|---|---|
-| `years` | `number` or `readonly number[]` | One year or several. |
+| `years` | `number` or `readonly number[]` | One year or several. It holds every year to include: `[2026, 2030]` means only those two, unlike the `[first, last]` pair in a schedule document. |
 
 Returns a [`HolidaysRule`](#holidaysrule) in the schedule's time zone. For another zone, spread it: `{ ...rules.expand(2026), timeZone: "Asia/Kolkata" }`.
 

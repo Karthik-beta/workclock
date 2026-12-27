@@ -10,22 +10,24 @@ mod support {
     pub mod spec;
 }
 
-use jiff::SignedDuration;
-
-use support::fixture::{self, date, instant, time, Op, Outcome};
+use support::fixture::{self, date, duration, instant, time, Op, Outcome};
 use support::oracle::{Oracle, OracleError};
 use support::spec::ScheduleSpec;
 
 fn run(spec: &ScheduleSpec, op: &Op) -> Result<Outcome, OracleError> {
     let oracle = Oracle::build(spec)?;
     Ok(match op {
-        Op::Between { a, b } => Outcome::Seconds(oracle.between(instant(a), instant(b)).as_secs()),
-        Op::Add { t, seconds } => {
-            Outcome::Instant(oracle.add(instant(t), SignedDuration::from_secs(*seconds))?)
-        }
-        Op::Sub { t, seconds } => {
-            Outcome::Instant(oracle.sub(instant(t), SignedDuration::from_secs(*seconds))?)
-        }
+        Op::Between { a, b } => Outcome::Worked(oracle.between(instant(a), instant(b))),
+        Op::Add {
+            t,
+            seconds,
+            nanoseconds,
+        } => Outcome::Instant(oracle.add(instant(t), duration(*seconds, *nanoseconds))?),
+        Op::Sub {
+            t,
+            seconds,
+            nanoseconds,
+        } => Outcome::Instant(oracle.sub(instant(t), duration(*seconds, *nanoseconds))?),
         Op::NextPeriod { t } => Outcome::Period(oracle.next_period(instant(t))?),
         Op::PreviousPeriod { t } => Outcome::Period(oracle.previous_period(instant(t))?),
         Op::IsWorking { t } => Outcome::Working(oracle.is_working(instant(t))),
