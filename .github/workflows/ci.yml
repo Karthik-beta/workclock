@@ -109,7 +109,7 @@ jobs:
         with:
           toolchain: stable
       - run: cargo install --locked cbindgen@0.29.4
-      - name: Build both library forms and run the C client against them
+      - name: Build both library forms and run the C clients against them
         run: |
           cargo build -p workclock-ffi --locked
           cbindgen --config crates/workclock-ffi/cbindgen.toml --crate workclock-ffi --output target/workclock.h
@@ -119,6 +119,17 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/tests/client.c \
             target/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-static
           target/ffi-c-static
+
+          python3 tests/fixtures/conformance.py flatten target/conformance
+          stream=target/conformance/workclock-conformance.jsonl
+          cc -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/tests/replay.c \
+            -L target/debug -lworkclock_ffi -o target/ffi-c-replay-shared
+          LD_LIBRARY_PATH="$PWD/target/debug" target/ffi-c-replay-shared "$stream" target/conformance/c-shared.jsonl
+          cc -std=c11 -Wall -Wextra -Werror -I target crates/workclock-ffi/tests/replay.c \
+            target/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-replay-static
+          target/ffi-c-replay-static "$stream" target/conformance/c-static.jsonl
+          python3 tests/fixtures/conformance.py check "$stream" \
+            target/conformance/c-shared.jsonl target/conformance/c-static.jsonl
 
   ffi-miri:
     runs-on: ubuntu-latest
@@ -146,7 +157,7 @@ jobs:
           toolchain: nightly-2026-11-01
           components: rust-src
       - run: cargo install --locked cbindgen@0.29.4
-      - name: Run the instrumented C client and Rust library
+      - name: Run the instrumented C clients and Rust library
         env:
           RUSTFLAGS: -Zsanitizer=address -Zexternal-clangrt
           ASAN_OPTIONS: detect_leaks=1
@@ -158,6 +169,13 @@ jobs:
             -I target crates/workclock-ffi/tests/client.c \
             target/x86_64-unknown-linux-gnu/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-asan
           target/ffi-c-asan
+          python3 tests/fixtures/conformance.py flatten target/conformance
+          stream=target/conformance/workclock-conformance.jsonl
+          clang -std=c11 -Wall -Wextra -Werror -fsanitize=address -fno-omit-frame-pointer \
+            -I target crates/workclock-ffi/tests/replay.c \
+            target/x86_64-unknown-linux-gnu/debug/libworkclock_ffi.a -ldl -lpthread -lm -o target/ffi-c-replay-asan
+          target/ffi-c-replay-asan "$stream" target/conformance/c-asan.jsonl
+          python3 tests/fixtures/conformance.py check "$stream" target/conformance/c-asan.jsonl
 
   # Counts instructions under Valgrind (benchmarks/README.md). On a pull
   # request, base and head run in this one job with one toolchain, and more

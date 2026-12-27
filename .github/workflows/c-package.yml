@@ -110,6 +110,8 @@ jobs:
           rm -r dist/*/
           cargo clean
           find unpacked -type f
+      - name: Export the conformance stream
+        run: uv run --no-project --python 3.13 python tests/fixtures/conformance.py flatten conformance
       - name: Compile and run the C client (Unix)
         if: runner.os != 'Windows'
         run: |
@@ -118,6 +120,10 @@ jobs:
           read -ra shared <<< "$(pkg-config --cflags --libs workclock)"
           "${client[@]}" "${shared[@]}" "-Wl,-rpath,$PWD/unpacked/lib" -o client-shared
           ./client-shared
+          replay=(cc -std=c11 -Wall -Wextra -Werror crates/workclock-ffi/tests/replay.c)
+          stream=conformance/workclock-conformance.jsonl
+          "${replay[@]}" "${shared[@]}" "-Wl,-rpath,$PWD/unpacked/lib" -o replay-shared
+          ./replay-shared "$stream" conformance/c-shared.jsonl
 
           read -ra cflags <<< "$(pkg-config --cflags workclock)"
           echo '#include <workclock.h>' | c++ -std=c++11 -Wall -Wextra -Werror "${cflags[@]}" -fsyntax-only -x c++ -
@@ -127,6 +133,8 @@ jobs:
           read -ra static <<< "$(pkg-config --static --cflags --libs workclock)"
           "${client[@]}" "${static[@]}" -o client-static
           ./client-static
+          "${replay[@]}" "${static[@]}" -o replay-static
+          ./replay-static "$stream" conformance/c-static.jsonl
           mv "$SHARED" unpacked/lib/
       - name: Compile and run the C client (Windows)
         if: runner.os == 'Windows'
@@ -140,14 +148,20 @@ jobs:
           .\client-shared.exe || exit /b 1
           %CLIENT% /Fe:client-static.exe /link /LIBPATH:unpacked\lib workclock_ffi_static.lib %NATIVE% || exit /b 1
           .\client-static.exe || exit /b 1
-      - name: Replay the conformance stream through the shared library
+          set "REPLAY=cl /nologo /std:c11 /W4 /WX /MD /Iunpacked\include crates\workclock-ffi\tests\replay.c"
+          set "STREAM=conformance\workclock-conformance.jsonl"
+          %REPLAY% /Fe:replay-shared.exe /link /LIBPATH:unpacked\lib workclock_ffi.lib || exit /b 1
+          .\replay-shared.exe %STREAM% conformance\c-shared.jsonl || exit /b 1
+          %REPLAY% /Fe:replay-static.exe /link /LIBPATH:unpacked\lib workclock_ffi_static.lib %NATIVE% || exit /b 1
+          .\replay-static.exe %STREAM% conformance\c-static.jsonl || exit /b 1
+      - name: Check the C replays and replay through ctypes
         run: |
           library="$(find unpacked -name "$SHARED")"
           python=(uv run --no-project --python 3.13 python)
-          "${python[@]}" tests/fixtures/conformance.py flatten conformance
           stream=conformance/workclock-conformance.jsonl
           "${python[@]}" tests/fixtures/replay_c_abi.py "$library" "$stream" conformance/c-abi.jsonl
-          "${python[@]}" tests/fixtures/conformance.py check "$stream" conformance/c-abi.jsonl
+          "${python[@]}" tests/fixtures/conformance.py check "$stream" \
+            conformance/c-abi.jsonl conformance/c-shared.jsonl conformance/c-static.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: c-${{ matrix.target }}
