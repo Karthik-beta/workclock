@@ -323,7 +323,7 @@ mod tests {
 
         let metered = budget.schedule(&schedule);
         let monday = at("2026-01-05T00:00:00Z");
-        assert!(metered.working_time(monday, monday + CHUNK).is_empty());
+        assert_eq!(metered.working_time(monday, monday + CHUNK), Vec::new());
         assert!(!metered.repeats(monday));
         assert_eq!(metered.irregular(), Timestamp::MIN..Timestamp::MIN);
         // Both ends of the range, so that a wrong skip would overflow.

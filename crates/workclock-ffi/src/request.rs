@@ -140,6 +140,7 @@ impl From<workclock::Error> for Failure {
 }
 
 /// The safe request decoder and dispatcher exercised by the JSON fuzzer.
+#[must_use]
 pub fn execute_request(schedule: Option<&ParsedSchedule>, bytes: &[u8]) -> Value {
     execute_within(schedule, bytes, MAX_WORK)
 }

@@ -767,22 +767,22 @@ mod tests {
         let hour = SignedDuration::from_hours(1);
         let searches: [(&str, &dyn Fn()); 6] = [
             ("add", &|| {
-                assert_eq!(idle.add(t, hour), Err(Error::NoWorkingTime))
+                assert_eq!(idle.add(t, hour), Err(Error::NoWorkingTime));
             }),
             ("sub", &|| {
-                assert_eq!(idle.sub(t, hour), Err(Error::NoWorkingTime))
+                assert_eq!(idle.sub(t, hour), Err(Error::NoWorkingTime));
             }),
             ("next_period", &|| {
-                assert_eq!(idle.next_period(t), Err(Error::NoWorkingTime))
+                assert_eq!(idle.next_period(t), Err(Error::NoWorkingTime));
             }),
             ("previous_period", &|| {
-                assert_eq!(idle.previous_period(t), Err(Error::NoWorkingTime))
+                assert_eq!(idle.previous_period(t), Err(Error::NoWorkingTime));
             }),
             ("status", &|| {
-                assert_eq!(idle.status(t), Status::Closed { opens_at: None })
+                assert_eq!(idle.status(t), Status::Closed { opens_at: None });
             }),
             ("previous_change", &|| {
-                assert_eq!(idle.previous_change(t), None)
+                assert_eq!(idle.previous_change(t), None);
             }),
         ];
         for (name, search) in searches {
