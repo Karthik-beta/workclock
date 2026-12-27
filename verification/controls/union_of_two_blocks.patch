@@ -1,13 +1,11 @@
-diff --git a/crates/workclock/src/engine.rs b/crates/workclock/src/engine.rs
-index 816df22..48384d4 100644
---- a/crates/workclock/src/engine.rs
-+++ b/crates/workclock/src/engine.rs
-@@ -89,7 +89,7 @@ pub(crate) fn union(blocks: &mut Vec<Block>) {
-     blocks.dedup_by(|block, last| {
-         let joins = block.start <= last.end;
-         if joins {
--            last.end = last.end.max(block.end);
-+            last.end = block.end;
-         }
-         joins
-     });
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -160,7 +160,7 @@
+             }
+             let joined = Span {
+                 start: last.start,
+-                end: last.end.max(block.end),
++                end: block.end,
+             };
+             proof! {
+                 lemma_join(blocks@, kept as int, i as int, joined);

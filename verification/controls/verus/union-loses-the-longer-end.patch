@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -160,7 +160,7 @@
+             }
+             let joined = Span {
+                 start: last.start,
+-                end: last.end.max(block.end),
++                end: block.end,
+             };
+             proof! {
+                 lemma_join(blocks@, kept as int, i as int, joined);

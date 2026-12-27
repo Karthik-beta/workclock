@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -454,7 +454,7 @@
+     }
+     let time = T::minus(entered.left, left);
+     // A longer gap than on the way in could pass the search limit.
+-    if time <= T::zero() || gap > entered.gap {
++    if time <= T::zero() {
+         return None;
+     }
+     let reach = T::shorter(T::minus(entered.cyclic, length), room);
