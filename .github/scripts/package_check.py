@@ -234,7 +234,7 @@ def check_nupkg(files: dict[str, bytes], version: str) -> list[str]:
         "Workclock.nuspec",
         "[Content_Types].xml",
         "_rels/.rels",
-        "lib/net8.0/Workclock.dll",
+        "lib/net10.0/Workclock.dll",
     }
     generated |= {f"runtimes/{p}/native/{n}" for p, n in NATIVE.items()}
     generated |= {f"licenses/{p}/{n}" for p in NATIVE for n in NOTICES}
