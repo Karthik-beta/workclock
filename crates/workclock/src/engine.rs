@@ -9,6 +9,8 @@ use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
+use crate::kernel::{self, Span};
+
 /// A half-open interval of instants, `[start, end)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Block {
@@ -98,38 +100,23 @@ pub(crate) fn union(blocks: &mut Vec<Block>) {
 /// Removes `off` from `on`. Both must be sorted and merged, as [`union`]
 /// leaves them.
 pub(crate) fn subtract(on: &[Block], off: &[Block]) -> Vec<Block> {
-    let mut out = Vec::with_capacity(on.len());
-    let mut off = off.iter().peekable();
-    for &block in on {
-        let mut start = block.start;
-        while let Some(gap) = off.peek() {
-            if gap.end <= start {
-                off.next();
-                continue;
-            }
-            if gap.start >= block.end {
-                break;
-            }
-            if gap.start > start {
-                out.push(Block {
-                    start,
-                    end: gap.start,
-                });
-            }
-            start = gap.end;
-            if start >= block.end {
-                break;
-            }
-            off.next();
-        }
-        if start < block.end {
-            out.push(Block {
-                start,
-                end: block.end,
-            });
-        }
-    }
-    out
+    let spans = |blocks: &[Block]| -> Vec<Span> {
+        blocks
+            .iter()
+            .map(|block| Span {
+                start: block.start.as_nanosecond(),
+                end: block.end.as_nanosecond(),
+            })
+            .collect()
+    };
+    let instant = |nanos| Timestamp::from_nanosecond(nanos).expect("an end of a given block");
+    kernel::subtract(&spans(on), &spans(off))
+        .into_iter()
+        .map(|span| Block {
+            start: instant(span.start),
+            end: instant(span.end),
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -16,3 +16,4 @@ lcov.info
 /fuzz/evolved/
 /fuzz/artifacts
 /fuzz/coverage
+/verification/target

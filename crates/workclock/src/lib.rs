@@ -47,6 +47,7 @@ mod combined;
 mod engine;
 mod error;
 mod holiday;
+mod kernel;
 mod recurring;
 mod roll;
 mod rule;
