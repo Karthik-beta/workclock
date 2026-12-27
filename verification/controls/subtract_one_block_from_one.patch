@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -111,7 +111,7 @@ pub fn subtract<T: Copy + PartialOrd>(on: &[Span<T>], off: &[Span<T>]) -> Vec<Sp
+                     assert(holds(off@[next as int], t));
+                 }
+             }
+-            start = gap.end;
++            start = gap.start;
+             if start >= block.end {
+                 break;
+             }

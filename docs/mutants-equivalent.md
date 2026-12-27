@@ -162,6 +162,7 @@ crates/workclock/src/search.rs: replace += with -= in Search::backward
 crates/workclock/src/search.rs: replace < with <= in Search::backward
 crates/workclock/src/search.rs: replace > with >= in Search::backward
 crates/workclock/src/search.rs: replace < with <= in Search::cyclic_after
+crates/workclock/src/search.rs: replace < with <= in Search::cyclic_after
 crates/workclock/src/search.rs: replace > with >= in Search::cyclic_before
 crates/workclock/src/workday.rs: replace Shifts::steady -> bool with false
 crates/workclock/src/workday.rs: replace > with == in Shifts::steady

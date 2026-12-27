@@ -48,6 +48,8 @@ mod engine;
 mod error;
 mod holiday;
 mod kernel;
+#[cfg(kani)]
+mod proofs;
 mod recurring;
 mod roll;
 mod rule;
