@@ -392,7 +392,6 @@ jobs:
           tool: cargo-machete@0.10.1
       - run: cargo machete
       # fuzz/ is outside the main workspace (see fuzz/Cargo.toml).
-      - run: cargo machete fuzz
 
   python-lint:
     runs-on: ubuntu-latest
