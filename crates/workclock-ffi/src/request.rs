@@ -14,9 +14,9 @@ use crate::{ParseError, ParsedSchedule};
 
 pub(super) const MAX_REQUEST_BYTES: usize = 65_536;
 const MAX_PERIODS: usize = 8_192;
-/// The work of one request (docs/adr/0027), in rules read on local dates. One
-/// rule on every date that jiff can represent fits.
-const MAX_WORK: u64 = 1 << 24;
+/// The work of one request (docs/adr/0027), in rules read on local dates. The
+/// most rules a document can have fit on every date of 89 years.
+const MAX_WORK: u64 = 1 << 22;
 
 #[derive(Deserialize)]
 #[serde(

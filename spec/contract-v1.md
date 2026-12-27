@@ -124,7 +124,7 @@ In `expand_holidays`, as in a document, `years` is an inclusive `[first, last]`
 pair and not a list of years. Holiday expansion applies the same rules, year
 and candidate-date limits as a document with a single recurring holiday group.
 
-Each request may also do a fixed amount of work: 16,777,216 units, where a unit
+Each request may also do a fixed amount of work: 4,194,304 units, where a unit
 is about one workday or break rule read on one local date. A week that repeats
 the week before costs one unit per rule, and `add`, `sub` and `between` skip
 whole 400-year cycles where they can. A request that needs more returns
