@@ -38,6 +38,11 @@ pub open spec fn compares_as<T: PartialOrd>(pos: spec_fn(T) -> int) -> bool {
 /// that `pos` and `size` give, in one unit.
 ///
 /// This speaks only of calls that return, so it does not rule out a panic.
+///
+/// Prophetic, like everything defined from it: Verus requires that of a
+/// specification that mentions `call_ensures`, and it only limits where the
+/// specification may be used.
+#[verifier::prophetic]
 pub open spec fn measures_as<T: Instant>(
     pos: spec_fn(T) -> int,
     size: spec_fn(T::Length) -> int,
@@ -52,17 +57,20 @@ pub open spec fn measures_as<T: Instant>(
 
 /// Integers for the instants and the lengths of time of `T`, if there are any
 /// that agree with its arithmetic.
+#[verifier::prophetic]
 pub open spec fn model<T: Instant>() -> (spec_fn(T) -> int, spec_fn(T::Length) -> int) {
     choose|pos: spec_fn(T) -> int, size: spec_fn(T::Length) -> int| #[trigger]
         measures_as::<T>(pos, size)
 }
 
 /// The integer that stands for the instant `t`.
+#[verifier::prophetic]
 pub open spec fn at<T: Instant>(t: T) -> int {
     (model::<T>().0)(t)
 }
 
 /// The integer that stands for a length of time.
+#[verifier::prophetic]
 pub open spec fn size<T: Instant>(length: T::Length) -> int {
     (model::<T>().1)(length)
 }
@@ -75,6 +83,7 @@ pub open spec fn size<T: Instant>(length: T::Length) -> int {
 /// as their `as_nanos()` do. The engine's property tests check both:
 /// `timestamps_compare_as_their_nanoseconds` and
 /// `lengths_of_time_add_up_as_their_nanoseconds`.
+#[verifier::prophetic]
 pub open spec fn ordered<T: Instant>() -> bool {
     &&& T::obeys_partial_cmp_spec()
     &&& forall|a: T, b: T| #[trigger] a.partial_cmp_spec(&b) == Some(compare(at(a), at(b)))
@@ -83,6 +92,7 @@ pub open spec fn ordered<T: Instant>() -> bool {
 /// Whether arithmetic on `T` is arithmetic on its integers.
 ///
 /// TRUSTED for `jiff::Timestamp`, as `ordered` is.
+#[verifier::prophetic]
 pub open spec fn measured<T: Instant>() -> bool {
     measures_as::<T>(model::<T>().0, model::<T>().1)
 }
@@ -133,16 +143,19 @@ pub proof fn lemma_integers_are_measured()
 }
 
 /// Whether `span` contains the instant at `t`.
+#[verifier::prophetic]
 pub open spec fn holds<T: Instant>(span: Span<T>, t: int) -> bool {
     at(span.start) <= t < at(span.end)
 }
 
 /// Whether any of `spans` contains the instant at `t`.
+#[verifier::prophetic]
 pub open spec fn covers<T: Instant>(spans: Seq<Span<T>>, t: int) -> bool {
     exists|k: int| 0 <= k < spans.len() && #[trigger] holds(spans[k], t)
 }
 
 /// Non-empty spans in order that do not overlap or touch.
+#[verifier::prophetic]
 pub open spec fn merged<T: Instant>(spans: Seq<Span<T>>) -> bool {
     &&& forall|k: int| 0 <= k < spans.len() ==> at((#[trigger] spans[k]).start) < at(spans[k].end)
     &&& forall|j: int, k: int| 0 <= j < k < spans.len() ==> at((#[trigger] spans[j]).end) < at((#[trigger] spans[k]).start)
@@ -224,6 +237,7 @@ pub open spec fn working_time(w: spec_fn(int) -> bool, lo: int, hi: int) -> int
 }
 
 /// Whether `spans` are the part of `w` inside `[lo, hi)`.
+#[verifier::prophetic]
 pub open spec fn is_work<T: Instant>(
     spans: Seq<Span<T>>,
     w: spec_fn(int) -> bool,
@@ -234,6 +248,7 @@ pub open spec fn is_work<T: Instant>(
 }
 
 /// The sum of the lengths of `spans`.
+#[verifier::prophetic]
 pub open spec fn lengths<T: Instant>(spans: Seq<Span<T>>) -> int
     decreases spans.len(),
 {
