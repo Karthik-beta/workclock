@@ -314,9 +314,10 @@ jobs:
   # Maven Central has no trusted publishing, so this is the only job that reads
   # stored secrets, from an environment that no other job uses. It has no
   # prereleases either: a candidate would be offered as the newest version, and
-  # stay forever, so candidates are not published there.
+  # stay forever. A candidate is uploaded, validated and dropped, which tests
+  # the token, the key and the package without publishing.
   maven-central:
-    if: github.ref_type == 'tag' && !contains(needs.version.outputs.version, '-')
+    if: github.ref_type == 'tag'
     needs: [version, testpypi-install]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -347,15 +348,21 @@ jobs:
         run: |
           api=https://central.sonatype.com/api/v1/publisher
           auth="Authorization: Bearer $(printf %s "$MAVEN_USERNAME:$MAVEN_PASSWORD" | base64 -w 0)"
+          # USER_MANAGED stops after validation, until someone publishes or drops it.
+          case "$VERSION" in *-*) type=USER_MANAGED ;; *) type=AUTOMATIC ;; esac
           id="$(curl -sS --fail-with-body -H "$auth" -F bundle=@bundle.zip \
-            "$api/upload?name=workclock-$VERSION&publishingType=AUTOMATIC")" || { echo "$id"; exit 1; }
+            "$api/upload?name=workclock-$VERSION&publishingType=$type")" || { echo "$id"; exit 1; }
           echo "deployment $id"
           for _ in {1..80}; do
             status="$(curl -sS --fail-with-body --retry 5 -H "$auth" -X POST "$api/status?id=$id")"
-            case "$(jq -r .deploymentState <<< "$status")" in
+            case "$type $(jq -r .deploymentState <<< "$status")" in
               # Validated, so it can no longer be rejected.
-              PUBLISHING | PUBLISHED) exit 0 ;;
-              FAILED) echo "::error::Maven Central rejected the bundle"; jq .errors <<< "$status"; exit 1 ;;
+              "AUTOMATIC PUBLISHING" | "AUTOMATIC PUBLISHED") exit 0 ;;
+              "USER_MANAGED VALIDATED")
+                curl -sS --fail-with-body -H "$auth" -X DELETE "$api/deployment/$id"
+                echo "deployment $id is valid; dropped it without publishing"
+                exit 0 ;;
+              *FAILED) echo "::error::Maven Central rejected the bundle"; jq .errors <<< "$status"; exit 1 ;;
             esac
             sleep 30
           done
@@ -383,14 +390,7 @@ jobs:
         run: .github/scripts/install-check.sh https://pypi.org/simple/ "$VERSION"
 
   github-release:
-    # Spelled out because a skipped job, as Maven Central is for a candidate,
-    # would otherwise skip this one too.
-    if: >-
-      !cancelled() && github.ref_type == 'tag' &&
-      needs.pypi.result == 'success' && needs.npm.result == 'success' &&
-      needs.crates-io.result == 'success' && needs.nuget.result == 'success' &&
-      needs.rubygems.result == 'success' &&
-      needs.maven-central.result == (contains(needs.version.outputs.version, '-') && 'skipped' || 'success')
+    if: github.ref_type == 'tag'
     needs: [version, pypi, npm, crates-io, nuget, rubygems, maven-central]
     runs-on: ubuntu-latest
     timeout-minutes: 20

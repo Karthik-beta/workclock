@@ -88,7 +88,7 @@ repository is stored here.
 - Every package carries the version in the workspace `Cargo.toml`, and the
   release fails if one differs, as it does for npm today. Release candidates
   use the spelling each registry accepts. Maven Central has no prereleases,
-  so candidates are not published there.
+  so a candidate is uploaded and validated there, then dropped unpublished.
 - Every package calls `workclock_abi_version()` once, before any other call,
   and raises its language's load error if the result is not 1. The error names
   both versions. A package ships its own library, so a mismatch means that a
