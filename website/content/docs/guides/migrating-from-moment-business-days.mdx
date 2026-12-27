@@ -149,6 +149,11 @@ The original `nextBusinessDay` and `prevBusinessDay` check up to six dates under
 
 moment-business-days has an open request for moment-timezone support ([issue #22](https://github.com/eduolalo/moment-business-days/issues/22)). workclock's date methods need no zone: a `YYYY-MM-DD` string is the same date everywhere. Where an instant has to become a date, `schedule.businessDateOf(t)` reads it in the schedule's `timeZone` and rolls it forward to a business day, with an optional cutoff such as `"15:00"` ([Business days: The business day of an instant](/docs/concepts/business-days/#the-business-day-of-an-instant)).
 
+## Reported counts
+
+- With a Wednesday holiday and Monday to Saturday working, the half-open week from Monday holds four business dates (`moment-business-days-13`). [moment-business-days #13](https://github.com/eduolalo/moment-business-days/issues/13)
+- `businessDays("2025-05-24", "2025-05-31")` counts five business dates on a Monday to Friday schedule, with 31 May excluded (`moment-business-days-114`). [moment-business-days #114](https://github.com/eduolalo/moment-business-days/issues/114)
+
 ## What else a schedule can say
 
 - **A working Saturday** on one date is a `"specialday"` rule with its hours, and makes that date a business day.
