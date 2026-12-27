@@ -40,6 +40,11 @@ and gives the same answer more slowly.
   repeating, no cycle is skipped.
 - `forward` and `backward` in `kernel.rs`, where a walk enters a cycle: replace
   `>` with `>=` in `cyclic > length`. It finds no whole cycle left to skip.
+- `forward` and `backward` in `kernel.rs`: replace `>` with `<` in
+  `time > S::Time::zero()`. No week is then kept to skip.
+- `subtract` in `kernel.rs`: replace `+=` with `*=` in the `next += 1` that
+  follows `start = gap.end`. The loop reads the same gap again, finds that it
+  ends at `start`, and moves on.
 - `Schedule::advance`: replace `+=` with `*=` in `count += 1`, which keeps
   the count at zero, and `>` with `<` in `count > 0`; either way no week is
   kept to skip.
@@ -57,7 +62,8 @@ and gives the same answer more slowly.
 - `Schedule::advance`: replace `<` with `<=` in `n < 0`. `advance` is only
   called with `n != 0`.
 - `Schedule::builder`: replace with `Default::default()`, which is what it
-  returns.
+  returns. The same goes for `Instant::zero` for `Timestamp`, whose
+  `SignedDuration::ZERO` is that type's default.
 
 ## Python: wider searches and dropped digits
 
@@ -135,6 +141,7 @@ in one function is listed twice.
 ```text
 crates/workclock/src/combined.rs: replace <impl Search for CombinedSchedule>::repeats -> bool with false
 crates/workclock/src/engine.rs: replace < with <= in resolve
+crates/workclock/src/engine.rs: replace <impl Instant for Timestamp>::zero -> SignedDuration with Default::default()
 crates/workclock/src/holiday.rs: replace HolidayDates::none_near -> bool with false
 crates/workclock/src/recurring.rs: replace + with - in western_easter
 crates/workclock/src/schedule.rs: replace Schedule::builder -> ScheduleBuilder with Default::default()
@@ -146,6 +153,9 @@ crates/workclock/src/schedule.rs: replace Schedule::dates_repeat -> bool with fa
 crates/workclock/src/kernel.rs: replace match guard week && source.repeats(lo) with false in between
 crates/workclock/src/kernel.rs: replace > with >= in forward
 crates/workclock/src/kernel.rs: replace > with >= in backward
+crates/workclock/src/kernel.rs: replace > with < in forward
+crates/workclock/src/kernel.rs: replace > with < in backward
+crates/workclock/src/kernel.rs: replace += with *= in subtract
 crates/workclock/src/search.rs: replace <impl kernel::Chunks for S>::is_week -> bool with false
 crates/workclock/src/search.rs: replace == with != in <impl kernel::Chunks for S>::is_week
 crates/workclock/src/search.rs: replace <impl kernel::Chunks for S>::repeats -> bool with false
