@@ -5,10 +5,26 @@
 require "rbconfig"
 require "time"
 
-library = Gem.win_platform? ? "workclock_ffi.dll" : "libworkclock_ffi.#{RbConfig::CONFIG["SOEXT"]}"
-ENV["WORKCLOCK_LIBRARY"] ||= File.expand_path("../../target/debug/#{library}", __dir__)
+if ENV["WORKCLOCK_INSTALLED"]
+  ENV.delete("WORKCLOCK_LIBRARY")
+  require "workclock"
 
-require_relative "../lib/workclock"
+  gem_path = Gem.loaded_specs["workclock"]&.full_gem_path or abort "workclock was not loaded from an installed gem"
+  root = File.join(File.realpath(gem_path), "")
+  loaded = [
+    Workclock::Schedule.instance_method(:add).source_location.first,
+    Workclock.const_get(:Native).library_path
+  ]
+  loaded.each do |path|
+    abort "#{path} is not in the installed gem #{root}" unless File.realpath(path).start_with?(root)
+    puts "Testing #{path}"
+  end
+else
+  library = Gem.win_platform? ? "workclock_ffi.dll" : "libworkclock_ffi.#{RbConfig::CONFIG["SOEXT"]}"
+  ENV["WORKCLOCK_LIBRARY"] ||= File.expand_path("../../target/debug/#{library}", __dir__)
+
+  require_relative "../lib/workclock"
+end
 
 abort "usage: test.rb <stream.jsonl> <transcript.jsonl> [...]" if ARGV.empty? || ARGV.size.odd?
 
