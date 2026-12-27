@@ -172,13 +172,13 @@ cargo llvm-cov -p workclock --locked --all-features --fail-under-lines 90
 ```
 
 [ADR 0016](docs/adr/0016-coverage-scope-and-floors.md) adds floors for the
-core crate's region coverage and the Python package's branch coverage. CI only
-reports both until the 0.5.0 release; each floor is then the figure measured on
-the release commit, rounded down to a whole percent. The Rust baseline is
-99.38% of regions and 99.40% of lines
-([coverage job](https://github.com/Karthik-beta/workclock/actions/runs/50598579725/job/156128139453),
-2026-12-20). The Python figure is on the summary page of the
-`python-test (ubuntu-latest, 3.11)` job.
+core crate's region coverage and the Python package's branch coverage: each is
+the figure measured on the 0.5.0 release commit, rounded down to a whole
+percent. Both floors are 98%. CI reports both figures but does not yet fail
+below them. On `6e628aa`, tagged v0.5.0, the
+[CI run](https://github.com/Karthik-beta/workclock/actions/runs/52064552771)
+measured 98.79% of regions and 98.79% of lines in the core crate, and 249 of
+252 branches (98.8%) in the Python package.
 
 These need `rustup toolchain install 1.85`, and
 `cargo install --locked cargo-llvm-cov` with
