@@ -48,6 +48,9 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
+          # A mutant that makes a loop grow a list forever must fail its test, not
+          # use up the runner's 16 GB and stop the job.
+          ulimit -v 8388608
           status=0
           cargo mutants --package workclock --shard "$SHARD/8" --no-shuffle || status=$?
           {
