@@ -380,6 +380,19 @@ jobs:
           tool: cargo-deny
       - run: cargo deny check
 
+  machete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-machete@0.10.1
+      - run: cargo machete
+      # fuzz/ is outside the main workspace (see fuzz/Cargo.toml).
+
   python-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -661,10 +674,16 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          OPENED_BY: ${{ github.event.pull_request.user.login }}
         run: |
           bad=""
           for c in $(git rev-list "$BASE..$HEAD"); do
             author="$(git log -1 --format='%an <%ae>' "$c")"
+            # Dependabot signs off with another address than it commits with.
+            if [ "$OPENED_BY" = 'dependabot[bot]' ] &&
+              [ "$author" = 'dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>' ]; then
+              author='dependabot[bot] <support@github.com>'
+            fi
             if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$c" | grep -qxF "$author"; then
               bad+="$(git log -1 --format='%h %s' "$c")"$'\n'
             fi
@@ -751,12 +770,13 @@ jobs:
           persist-credentials: false
       - run: python3 .github/scripts/changelog.py check
       - run: python3 .github/scripts/changelog_test.py
+      - run: python3 .github/scripts/package_check_test.py
 
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.
   ci-ok:
     if: ${{ !cancelled() }}
-    needs: [fmt, clippy, test, coverage, ffi-c, ffi-miri, ffi-asan, instructions, docs, msrv, fuzz-targets, fuzz, deny, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
+    needs: [fmt, clippy, test, coverage, ffi-c, ffi-miri, ffi-asan, instructions, docs, msrv, fuzz-targets, fuzz, deny, machete, osv-scanner, python-lint, python-test, python-free-threaded, reproducible, wasm, website, commits, workflows, changelog]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -1,0 +1,13 @@
+diff --git a/crates/workclock/src/engine.rs b/crates/workclock/src/engine.rs
+index 816df22..76b73bf 100644
+--- a/crates/workclock/src/engine.rs
++++ b/crates/workclock/src/engine.rs
+@@ -26,7 +26,7 @@ impl Block {
+     ) -> Option<Self> {
+         let block = Block {
+             start: start.max(lo),
+-            end: end.min(hi),
++            end: end.max(hi),
+         };
+         (block.start < block.end).then_some(block)
+     }

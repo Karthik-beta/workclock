@@ -924,7 +924,9 @@ Library code does not panic.
   zone database lists no single changes there. `add`, `sub` and `between`
   evaluate one cycle outside those years, and outside the span of the holidays
   and special dates, and skip the rest, so the result is the same as walking
-  every week.
+  every week. The first week of jiff's range is always evaluated: a shift that
+  would start on the day before the first date does not exist, so that week can
+  hold different working time from the same week of later cycles.
 - **Past the last holiday.** Holidays are a finite set; searching beyond the
   last date simply finds no more time off
   ([seppemans/businesstimedelta#8](https://github.com/seppemans/businesstimedelta/issues/8),

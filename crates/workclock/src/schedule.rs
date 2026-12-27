@@ -1042,7 +1042,7 @@ mod tests {
     use jiff::{SignedDuration, Timestamp, ToSpan, ZonedDateTime};
 
     use super::{lookup, Schedule, BUILD_CHECK_START, LISTED_CHANGES};
-    use crate::search::{Search, CYCLE};
+    use crate::search::{Search, CHUNK, CYCLE};
     use crate::{Break, Error, Holidays, Roll, Rule, SpecialDay, Status, Weekdays, WorkDay};
 
     fn office() -> WorkDay {
@@ -1212,6 +1212,45 @@ mod tests {
             schedule.between(&a, &b),
             SignedDuration::from_hours(52 * 40)
         );
+    }
+
+    #[test]
+    fn long_walks_reach_the_first_day_where_a_shift_from_the_day_before_is_missing() {
+        let overnight = daily("America/New_York", time(22, 0, 0, 0), time(21, 30, 0, 0));
+        let gaps = daily("UTC", Time::midnight(), Time::midnight()).minus(overnight.clone());
+        let minutes = SignedDuration::from_mins;
+
+        let (a, b) = (Timestamp::MIN, Timestamp::MIN + CYCLE * 2);
+        let halves = overnight.between(a, a + CYCLE) + overnight.between(a + CYCLE, b);
+        assert_eq!(overnight.between(a, b), halves);
+
+        // Three cycles after the first week of the walk back end inside the
+        // stretch that the missing shift would have covered.
+        let a = Timestamp::MIN + minutes(20);
+        let t = Timestamp::MIN + CYCLE * 3 + CHUNK + minutes(10);
+        let d = gaps.between(a, a + CYCLE) + gaps.between(a + CYCLE, t);
+        assert_eq!(gaps.sub(t, d).unwrap(), a);
+    }
+
+    #[test]
+    fn long_walks_reach_the_last_day_where_a_shift_outlasts_the_range() {
+        let schedule = daily("Pacific/Kiritimati", time(10, 0, 0, 0), time(9, 30, 0, 0));
+        let (a, b) = (Timestamp::MAX - CYCLE * 2, Timestamp::MAX);
+        let halves = schedule.between(a, a + CYCLE) + schedule.between(a + CYCLE, b);
+        assert_eq!(schedule.between(a, b), halves);
+        let last_shift = b - SignedDuration::from_mins(90)..b;
+        assert_eq!(
+            schedule.between(last_shift.start, b),
+            SignedDuration::from_mins(90)
+        );
+    }
+
+    fn daily(zone: &str, start: Time, end: Time) -> Schedule {
+        Schedule::builder()
+            .time_zone(zone)
+            .rule(WorkDay::new(start, end, Weekdays::ALL))
+            .build()
+            .unwrap()
     }
 
     #[test]

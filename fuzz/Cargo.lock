@@ -266,14 +266,14 @@ checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
 name = "workclock"
-version = "0.5.0-rc.2"
+version = "0.5.0"
 dependencies = [
  "jiff",
 ]
 
 [[package]]
 name = "workclock-ffi"
-version = "0.5.0-rc.2"
+version = "0.5.0"
 dependencies = [
  "jiff",
  "serde",

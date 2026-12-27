@@ -6,7 +6,7 @@
 // or a `WorkclockError`. Anything else fails, such as the `RuntimeError` a
 // panic in the WebAssembly module becomes.
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, test } from "vitest";
 
 import { Schedule, WorkclockError } from "../node.js";

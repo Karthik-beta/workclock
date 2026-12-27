@@ -7,7 +7,7 @@
 // crates/workclock/tests/relations.rs has the full set; these are the ones
 // that also exercise the conversions in the binding.
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 
 import { type Period, Schedule, type Weekday, WorkclockError } from "../node.js";
