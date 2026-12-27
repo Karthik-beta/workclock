@@ -29,6 +29,26 @@ impl Instant for Timestamp {
     fn plus(a: SignedDuration, b: SignedDuration) -> SignedDuration {
         a + b
     }
+
+    #[inline]
+    fn shorter(a: SignedDuration, b: SignedDuration) -> SignedDuration {
+        a.min(b)
+    }
+
+    #[inline]
+    fn times(whole: SignedDuration, part: SignedDuration) -> i32 {
+        i32::try_from(whole.as_nanos() / part.as_nanos()).unwrap_or(i32::MAX)
+    }
+
+    #[inline]
+    fn multiplied(length: SignedDuration, n: i32) -> SignedDuration {
+        length * n
+    }
+
+    #[inline]
+    fn later(self, length: SignedDuration) -> Option<Self> {
+        self.checked_add(length).ok()
+    }
 }
 
 /// A half-open interval of instants, `[start, end)`.
@@ -115,7 +135,7 @@ pub(crate) fn union(blocks: &mut Vec<Block>) {
 
 #[cfg(test)]
 mod tests {
-    use jiff::Timestamp;
+    use jiff::{SignedDuration, Timestamp};
     use proptest::prelude::*;
 
     use super::{subtract, union, Block, Instant};
@@ -205,6 +225,29 @@ mod tests {
                 Timestamp::plus(first, second).as_nanos(),
                 first.as_nanos() + second.as_nanos()
             );
+        }
+
+        /// The proof of `skip` trusts this (`measured` in verification/src/spec.rs).
+        #[test]
+        fn lengths_of_time_multiply_as_their_nanoseconds(
+            (a, b) in arb_instants(),
+            part in prop_oneof![1..=i64::MAX, 1..=1_000i64],
+            n in -1_000..=1_000i32,
+        ) {
+            let whole = a.max(b).length_since(a.min(b));
+            let part = SignedDuration::from_nanos(part);
+            let shorter = Timestamp::shorter(whole, part);
+            prop_assert_eq!(shorter.as_nanos(), whole.as_nanos().min(part.as_nanos()));
+            let fits = whole.as_nanos() / part.as_nanos();
+            prop_assert_eq!(
+                i128::from(Timestamp::times(whole, part)),
+                fits.min(i128::from(i32::MAX))
+            );
+            let product = Timestamp::multiplied(part, n);
+            prop_assert_eq!(product.as_nanos(), i128::from(n) * part.as_nanos());
+            let later = a.as_nanosecond() + part.as_nanos();
+            prop_assert_eq!(a.later(part), Timestamp::from_nanosecond(later).ok());
+            prop_assert_eq!(a.min(b).later(whole), Some(a.max(b)));
         }
 
         #[test]

@@ -10,9 +10,10 @@
 
 #[cfg(verus_only)]
 use crate::spec::{
-    at, chunked, covers, holds, is_time, is_work, lemma_adds, lemma_lengths, lemma_ordered,
-    lemma_push, lemma_rank, lemma_remembered, lemma_skip, lemma_take, lemma_uncovered, lengths,
-    measured, merged, ordered, rank, remembered, size, supplies, working_time,
+    at, chunked, covers, holds, is_time, is_work, lemma_adds, lemma_lengths, lemma_multiple,
+    lemma_ordered, lemma_push, lemma_rank, lemma_remembered, lemma_skip, lemma_take,
+    lemma_uncovered, lengths, measured, merged, ordered, rank, remembered, size, supplies,
+    working_time,
 };
 #[cfg(verus_only)]
 use vstd::prelude::*;
@@ -34,6 +35,18 @@ pub trait Instant: Copy + PartialOrd {
     fn length_since(self, earlier: Self) -> Self::Length;
 
     fn plus(a: Self::Length, b: Self::Length) -> Self::Length;
+
+    /// The shorter of two lengths.
+    fn shorter(a: Self::Length, b: Self::Length) -> Self::Length;
+
+    /// How often `part` fits into `whole`, which must not be negative. A lower
+    /// count is always safe.
+    fn times(whole: Self::Length, part: Self::Length) -> i32;
+
+    fn multiplied(length: Self::Length, n: i32) -> Self::Length;
+
+    /// The instant `length` after `self`, if it can be represented.
+    fn later(self, length: Self::Length) -> Option<Self>;
 }
 
 /// A half-open interval, `[start, end)`.
@@ -66,13 +79,12 @@ pub trait Chunks {
     /// false answer is always safe.
     fn repeats(&self, at: Self::Time) -> bool;
 
-    /// The working time from `lo` to a later instant, no later than `end`, and
-    /// that instant, if there are repeating cycles to skip.
-    fn skip(
-        &self,
-        lo: Self::Time,
-        end: Self::Time,
-    ) -> Option<(<Self::Time as Instant>::Length, Self::Time)>;
+    /// The time after which working time repeats, where `cyclic_after` says it
+    /// does.
+    fn cycle() -> <Self::Time as Instant>::Length;
+
+    /// How far working time repeats every `cycle` from `at` on, never negative.
+    fn cyclic_after(&self, at: Self::Time) -> <Self::Time as Instant>::Length;
 }
 
 /// Removes `off` from `on`. Both must be sorted and merged, as
@@ -228,6 +240,57 @@ pub fn total_length<T: Instant>(blocks: &[Span<T>]) -> T::Length {
     total
 }
 
+/// The working time from `lo` to a later instant, no later than `end`, and
+/// that instant, if there are repeating cycles to skip.
+///
+/// It counts one cycle and multiplies. That count skips nothing itself, as it
+/// has only one cycle before it.
+#[cfg_attr(verus_only, verus_spec(out =>
+    requires
+        measured::<S::Time>(),
+        chunked(source),
+        at(lo) < at(end),
+    ensures
+        match out {
+            Some((time, next)) => at(lo) < at(next) <= at(end) && is_time(source, lo, next, time),
+            None => true,
+        },
+    decreases rank(end) - rank(lo), 0int,
+))]
+#[inline]
+pub fn skip<S: Chunks>(
+    source: &S,
+    lo: S::Time,
+    end: S::Time,
+) -> Option<(<S::Time as Instant>::Length, S::Time)> {
+    let cycle = S::cycle();
+    let cyclic = source.cyclic_after(lo);
+    let reach = S::Time::shorter(cyclic, S::Time::length_since(end, lo));
+    let cycles = S::Time::times(reach, cycle);
+    if cycles > 1 {
+        proof! {
+            lemma_multiple(cycles as int, size::<S::Time>(cycle));
+        }
+        if let Some(first) = S::Time::later(lo, cycle) {
+            proof! {
+                lemma_rank(lo, first, end);
+                lemma_rank(first, end, end);
+            }
+            let one = between(source, lo, first);
+            let time = S::Time::multiplied(one, cycles);
+            let length = S::Time::multiplied(cycle, cycles);
+            if let Some(next) = S::Time::later(lo, length) {
+                proof! {
+                    assert(is_time(source, lo, first, one));
+                    lemma_skip(source, lo, cyclic, cycle, cycles, first, one, next, time);
+                }
+                return Some((time, next));
+            }
+        }
+    }
+    None
+}
+
 /// The working time between `a` and `b`, which must not be before `a`.
 ///
 /// Whatever set of instants the source supplies, the result is its working
@@ -240,6 +303,7 @@ pub fn total_length<T: Instant>(blocks: &[Span<T>]) -> T::Length {
     ensures
         forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w)
             ==> working_time(w, at(a), at(b)) == size::<S::Time>(out),
+    decreases rank(b) - rank(a), 1int,
 ))]
 pub fn between<S: Chunks>(source: &S, a: S::Time, b: S::Time) -> <S::Time as Instant>::Length {
     let mut total = S::Time::zero();
@@ -255,15 +319,18 @@ pub fn between<S: Chunks>(source: &S, a: S::Time, b: S::Time) -> <S::Time as Ins
             measured::<S::Time>(),
             chunked(source),
             at(a) <= at(lo) <= at(b),
+            rank(a) <= rank(lo),
             is_time(source, a, lo, total),
             remembered(source, lo, previous),
         decreases rank(b) - rank(lo),
     ))]
     while lo < b {
-        if let Some((time, next)) = source.skip(lo, b) {
+        proof! {
+            lemma_rank(lo, b, b);
+        }
+        if let Some((time, next)) = skip(source, lo, b) {
             let sum = S::Time::plus(total, time);
             proof! {
-                lemma_skip(source, lo, b, time, next);
                 lemma_adds(source, a, lo, next, total, time, sum);
                 lemma_rank(lo, next, b);
             }

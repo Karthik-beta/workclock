@@ -53,6 +53,22 @@ pub open spec fn measures_as<T: Instant>(
         call_ensures(T::length_since, (a, b), r) ==> size(r) == pos(a) - pos(b)
     &&& forall|a: T::Length, b: T::Length, r: T::Length| #[trigger]
         call_ensures(T::plus, (a, b), r) ==> size(r) == size(a) + size(b)
+    &&& forall|a: T::Length, b: T::Length, r: T::Length| #[trigger]
+        call_ensures(T::shorter, (a, b), r) ==> size(r) == if size(a) <= size(b) {
+            size(a)
+        } else {
+            size(b)
+        }
+    &&& forall|whole: T::Length, part: T::Length, n: i32| #[trigger]
+        call_ensures(T::times, (whole, part), n) ==> size(whole) >= 0 ==> size(part) > 0 ==> n > 0
+            ==> (n as int) * size(part) <= size(whole)
+    &&& forall|length: T::Length, n: i32, r: T::Length| #[trigger]
+        call_ensures(T::multiplied, (length, n), r) ==> size(r) == (n as int) * size(length)
+    &&& forall|t: T, length: T::Length, r: Option<T>| #[trigger]
+        call_ensures(T::later, (t, length), r) ==> match r {
+            Some(later) => pos(later) == pos(t) + size(length),
+            None => true,
+        }
 }
 
 /// Integers for the instants and the lengths of time of `T`, if there are any
@@ -80,9 +96,10 @@ pub open spec fn size<T: Instant>(length: T::Length) -> int {
 /// TRUSTED for `jiff::Timestamp`, the type the engine uses: Verus does not
 /// check the engine's calls, nor jiff. By `lemma_measured` it is enough that
 /// timestamps compare as their `as_nanosecond()` do, and that lengths add up
-/// as their `as_nanos()` do. The engine's property tests check both:
-/// `timestamps_compare_as_their_nanoseconds` and
-/// `lengths_of_time_add_up_as_their_nanoseconds`.
+/// and multiply as their `as_nanos()` do. The engine's property tests check
+/// this: `timestamps_compare_as_their_nanoseconds`,
+/// `lengths_of_time_add_up_as_their_nanoseconds` and
+/// `lengths_of_time_multiply_as_their_nanoseconds`.
 #[verifier::prophetic]
 pub open spec fn ordered<T: Instant>() -> bool {
     &&& T::obeys_partial_cmp_spec()
@@ -169,6 +186,46 @@ impl Instant for i128 {
             r@ == a@ + b@,
     {
         Ghost(a@ + b@)
+    }
+
+    fn shorter(a: Ghost<int>, b: Ghost<int>) -> (r: Ghost<int>)
+        ensures
+            r@ == if a@ <= b@ {
+                a@
+            } else {
+                b@
+            },
+    {
+        Ghost(
+            if a@ <= b@ {
+                a@
+            } else {
+                b@
+            },
+        )
+    }
+
+    // A ghost length cannot decide the count or the instant, so these give
+    // the answers that are always allowed.
+    fn times(whole: Ghost<int>, part: Ghost<int>) -> (n: i32)
+        ensures
+            n == 0,
+    {
+        0
+    }
+
+    fn multiplied(length: Ghost<int>, n: i32) -> (r: Ghost<int>)
+        ensures
+            r@ == (n as int) * length@,
+    {
+        Ghost((n as int) * length@)
+    }
+
+    fn later(self, length: Ghost<int>) -> (r: Option<i128>)
+        ensures
+            r is None,
+    {
+        None
     }
 }
 
@@ -394,8 +451,13 @@ pub proof fn lemma_lengths<T: Instant>(
 /// This speaks only of calls that return, as `measures_as` does.
 ///
 /// TRUSTED for `Schedule` and `CombinedSchedule`, whose code Verus does not
-/// check. For the steps, the engine's test
-/// `chunks_and_skips_move_forward_inside_the_range` samples it.
+/// check. Property tests in the engine's `assumptions.rs` sample each clause:
+///
+/// - Blocks are sorted and merged: `a_chunk_is_a_window_onto_a_wider_one`.
+/// - Chunks move forward and stay inside the range:
+///   `chunks_move_forward_inside_the_range`.
+/// - A cycle is longer than zero, and working time never repeats for less than
+///   zero: `working_time_repeats_every_cycle_where_it_is_skipped`.
 #[verifier::prophetic]
 pub open spec fn chunked<S: Chunks>(source: &S) -> bool {
     &&& forall|lo: S::Time, hi: S::Time, blocks: Vec<Span<S::Time>>| #[trigger]
@@ -403,26 +465,29 @@ pub open spec fn chunked<S: Chunks>(source: &S) -> bool {
     &&& forall|lo: S::Time, end: S::Time, hi: S::Time| #[trigger]
         call_ensures(S::chunk_end, (source, lo, end), hi) ==> at(lo) < at(end) ==> at(lo) < at(hi)
             <= at(end)
-    &&& forall|
-        lo: S::Time,
-        end: S::Time,
-        skipped: Option<(<S::Time as Instant>::Length, S::Time)>,
-    | #[trigger]
-        call_ensures(S::skip, (source, lo, end), skipped) ==> at(lo) < at(end) ==> match skipped {
-            Some((time, next)) => at(lo) < at(next) <= at(end),
-            None => true,
-        }
+    &&& forall|cycle: <S::Time as Instant>::Length| #[trigger]
+        call_ensures(S::cycle, (), cycle) ==> size::<S::Time>(cycle) > 0
+    &&& forall|lo: S::Time, cyclic: <S::Time as Instant>::Length| #[trigger]
+        call_ensures(S::cyclic_after, (source, lo), cyclic) ==> size::<S::Time>(cyclic) >= 0
+}
+
+/// Whether `w` holds the same instants a `cycle` later, inside `[lo, hi)`.
+pub open spec fn repeats_every(w: spec_fn(int) -> bool, lo: int, hi: int, cycle: int) -> bool {
+    forall|t: int, later: int|
+        lo <= t && later == t + cycle && later < hi ==> (#[trigger] w(t)) == (#[trigger] w(later))
 }
 
 /// Whether `source` answers from the one set `w` of working instants.
 ///
-/// TRUSTED for `Schedule` and `CombinedSchedule`:
+/// TRUSTED for `Schedule` and `CombinedSchedule`. Property tests in the
+/// engine's `assumptions.rs` sample each clause:
 ///
-/// - The blocks of `[lo, hi)` are the part of `w` inside it.
-/// - When `repeats` is true, the weeks either side hold as much working time.
-/// - What `skip` returns is the working time up to where it moves. Skipping
-///   cycles is therefore assumed here, not proved: the engine multiplies the
-///   working time of one cycle, and that this is right is still to be shown.
+/// - The blocks of `[lo, hi)` are the part of `w` inside it:
+///   `a_chunk_is_a_window_onto_a_wider_one`.
+/// - When `repeats` is true, the weeks either side hold as much working time:
+///   `a_true_repeats_means_equal_weeks`.
+/// - `w` repeats every `cycle` as far as `cyclic_after` says:
+///   `working_time_repeats_every_cycle_where_it_is_skipped`.
 #[verifier::prophetic]
 pub open spec fn supplies<S: Chunks>(source: &S, w: spec_fn(int) -> bool) -> bool {
     &&& forall|lo: S::Time, hi: S::Time, blocks: Vec<Span<S::Time>>| #[trigger]
@@ -439,13 +504,16 @@ pub open spec fn supplies<S: Chunks>(source: &S, w: spec_fn(int) -> bool) -> boo
             ==> working_time(w, at(lo), at(mid)) == working_time(w, at(mid), at(hi))
     &&& forall|
         lo: S::Time,
-        end: S::Time,
-        skipped: Option<(<S::Time as Instant>::Length, S::Time)>,
-    | #[trigger]
-        call_ensures(S::skip, (source, lo, end), skipped) ==> at(lo) < at(end) ==> match skipped {
-            Some((time, next)) => working_time(w, at(lo), at(next)) == size::<S::Time>(time),
-            None => true,
-        }
+        cyclic: <S::Time as Instant>::Length,
+        cycle: <S::Time as Instant>::Length,
+    |
+        (#[trigger] call_ensures(S::cyclic_after, (source, lo), cyclic)
+            && #[trigger] call_ensures(S::cycle, (), cycle)) ==> repeats_every(
+            w,
+            at(lo),
+            at(lo) + size::<S::Time>(cyclic),
+            size::<S::Time>(cycle),
+        )
 }
 
 /// Whether `time` is the working time in `[lo, hi)` of any set that `source`
@@ -539,20 +607,112 @@ pub proof fn lemma_adds<S: Chunks>(
     }
 }
 
-/// What a skip returns, by the assumptions on `skip`.
+/// More than one cycle ends after the first one does.
+pub proof fn lemma_multiple(n: int, cycle: int)
+    requires
+        n > 1,
+        cycle > 0,
+    ensures
+        0 < cycle < n * cycle,
+{
+    assert(cycle < n * cycle) by (nonlinear_arith)
+        requires
+            n > 1,
+            cycle > 0,
+    ;
+}
+
+/// `[a, b)` holds as much working time a cycle later.
+pub proof fn lemma_shift(
+    w: spec_fn(int) -> bool,
+    lo: int,
+    hi: int,
+    cycle: int,
+    a: int,
+    b: int,
+)
+    requires
+        repeats_every(w, lo, hi, cycle),
+        lo <= a <= b,
+        b + cycle <= hi,
+    ensures
+        working_time(w, a, b) == working_time(w, a + cycle, b + cycle),
+    decreases b - a,
+{
+    if a < b {
+        lemma_shift(w, lo, hi, cycle, a, b - 1);
+        let later = b + cycle - 1;
+        assert(b - 1 + cycle == later);
+        assert(w(b - 1) == w(later));
+        assert(working_time(w, a, b - 1) == working_time(w, a + cycle, later));
+    }
+}
+
+/// `n` cycles hold `n` times the working time of the first.
+pub proof fn lemma_cycles(w: spec_fn(int) -> bool, lo: int, hi: int, cycle: int, n: int)
+    requires
+        repeats_every(w, lo, hi, cycle),
+        cycle > 0,
+        n >= 0,
+        lo + n * cycle <= hi,
+    ensures
+        working_time(w, lo, lo + n * cycle) == n * working_time(w, lo, lo + cycle),
+    decreases n,
+{
+    let one = working_time(w, lo, lo + cycle);
+    if n == 0 {
+        assert(n * cycle == 0) by (nonlinear_arith)
+            requires
+                n == 0,
+        ;
+        assert(n * one == 0) by (nonlinear_arith)
+            requires
+                n == 0,
+        ;
+    } else {
+        let rest = (n - 1) * cycle;
+        assert(n * cycle == rest + cycle) by (nonlinear_arith)
+            requires
+                rest == (n - 1) * cycle,
+        ;
+        assert(n * one == (n - 1) * one + one) by (nonlinear_arith);
+        assert(rest >= 0) by (nonlinear_arith)
+            requires
+                rest == (n - 1) * cycle,
+                n >= 1,
+                cycle > 0,
+        ;
+        lemma_cycles(w, lo, hi, cycle, n - 1);
+        lemma_shift(w, lo, hi, cycle, lo, lo + rest);
+        assert(lo + rest + cycle == lo + n * cycle);
+        lemma_split(w, lo, lo + cycle, lo + n * cycle);
+    }
+}
+
+/// `n` cycles from `lo` hold `n` times the working time `one` of the first,
+/// wherever working time repeats that far.
 pub proof fn lemma_skip<S: Chunks>(
     source: &S,
     lo: S::Time,
-    end: S::Time,
-    time: <S::Time as Instant>::Length,
+    cyclic: <S::Time as Instant>::Length,
+    cycle: <S::Time as Instant>::Length,
+    n: i32,
+    first: S::Time,
+    one: <S::Time as Instant>::Length,
     next: S::Time,
+    time: <S::Time as Instant>::Length,
 )
     requires
-        chunked(source),
-        at(lo) < at(end),
-        call_ensures(S::skip, (source, lo, end), Some((time, next))),
+        call_ensures(S::cyclic_after, (source, lo), cyclic),
+        call_ensures(S::cycle, (), cycle),
+        size::<S::Time>(cycle) > 0,
+        n > 0,
+        (n as int) * size::<S::Time>(cycle) <= size::<S::Time>(cyclic),
+        at(first) == at(lo) + size::<S::Time>(cycle),
+        is_time(source, lo, first, one),
+        at(next) == at(lo) + (n as int) * size::<S::Time>(cycle),
+        size::<S::Time>(time) == (n as int) * size::<S::Time>(one),
     ensures
-        at(lo) < at(next) <= at(end),
         is_time(source, lo, next, time),
 {
     assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies working_time(
@@ -560,7 +720,10 @@ pub proof fn lemma_skip<S: Chunks>(
         at(lo),
         at(next),
     ) == size::<S::Time>(time) by {
-        assert(call_ensures(S::skip, (source, lo, end), Some((time, next))));
+        let hi = at(lo) + size::<S::Time>(cyclic);
+        assert(repeats_every(w, at(lo), hi, size::<S::Time>(cycle)));
+        lemma_cycles(w, at(lo), hi, size::<S::Time>(cycle), n as int);
+        assert(working_time(w, at(lo), at(first)) == size::<S::Time>(one));
     }
 }
 

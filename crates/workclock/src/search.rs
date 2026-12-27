@@ -8,6 +8,7 @@ use std::ops::Range;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::engine::Block;
+use crate::kernel::Instant;
 use crate::{kernel, CombinedSchedule, Error, Schedule, Status};
 
 /// How much time is evaluated at once when walking along a schedule.
@@ -20,11 +21,6 @@ pub(crate) const CYCLE: SignedDuration = SignedDuration::from_hours(146_097 * 24
 /// representable date is missing, so the first days hold different work.
 fn first_cyclic() -> Timestamp {
     Timestamp::MIN + CHUNK
-}
-
-/// How often a duration of `part` fits into `whole`.
-fn times(whole: SignedDuration, part: SignedDuration) -> i32 {
-    i32::try_from(whole.as_nanos() / part.as_nanos()).unwrap_or(i32::MAX)
 }
 
 /// Where a walk stood when it entered a cycle.
@@ -51,8 +47,8 @@ impl Cycle {
         if time.is_zero() || gap > self.gap {
             return None;
         }
-        let needed = times(left - SignedDuration::from_nanos(1), time);
-        Some((needed.min(times(cyclic, CYCLE)), time))
+        let needed = Timestamp::times(left - SignedDuration::from_nanos(1), time);
+        Some((needed.min(Timestamp::times(cyclic, CYCLE)), time))
     }
 }
 
@@ -380,8 +376,8 @@ pub(crate) trait Search: Sized {
     }
 }
 
-// `kernel::Chunks` stays out of scope, as its `repeats` would clash with
-// `Search::repeats` in method calls.
+// `kernel::Chunks` stays out of scope, as its `repeats` and `cyclic_after`
+// would clash with those of `Search` in method calls.
 impl<S: Search> kernel::Chunks for S {
     type Time = Timestamp;
 
@@ -406,9 +402,13 @@ impl<S: Search> kernel::Chunks for S {
     }
 
     #[inline]
-    fn skip(&self, lo: Timestamp, end: Timestamp) -> Option<(SignedDuration, Timestamp)> {
-        let cycles = times(self.cyclic_after(lo).min(end.duration_since(lo)), CYCLE);
-        (cycles > 1).then(|| (self.between(lo, lo + CYCLE) * cycles, lo + CYCLE * cycles))
+    fn cycle() -> SignedDuration {
+        CYCLE
+    }
+
+    #[inline]
+    fn cyclic_after(&self, at: Timestamp) -> SignedDuration {
+        Search::cyclic_after(self, at)
     }
 }
 
@@ -629,10 +629,9 @@ mod tests {
         s.parse().unwrap()
     }
 
-    /// The proof of `between` trusts this (`chunked` in verification/src/spec.rs).
     #[test]
     fn chunks_and_skips_move_forward_inside_the_range() {
-        use crate::kernel::Chunks;
+        use crate::kernel::{skip, Chunks};
 
         let source = Cyclic::new(at("2200-01-01T00:00:00Z")..at("2301-01-01T00:00:00Z"));
         let nano = SignedDuration::from_nanos(1);
@@ -656,7 +655,7 @@ mod tests {
                 let end = lo.checked_add(length).unwrap_or(Timestamp::MAX);
                 let hi = source.chunk_end(lo, end);
                 assert!(lo < hi && hi <= end, "chunk of {lo}..{end} ends at {hi}");
-                if let Some((_, next)) = source.skip(lo, end) {
+                if let Some((_, next)) = skip(&source, lo, end) {
                     assert!(lo < next && next <= end, "{lo}..{end} skips to {next}");
                     skips += 1;
                 }
