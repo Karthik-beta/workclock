@@ -96,7 +96,7 @@ jobs:
           name: lcov
           path: lcov.info
       # The gate runs last so the summary and artifact exist when it fails.
-      - run: cargo llvm-cov report -p workclock --fail-under-lines 90
+      - run: cargo llvm-cov report -p workclock --fail-under-lines 90 --fail-under-regions 98
 
   ffi-c:
     runs-on: ubuntu-latest
@@ -469,6 +469,7 @@ jobs:
           uv run coverage json -o "$RUNNER_TEMP/coverage.json"
           jq -r '.totals | "### Python branch coverage\n\(.covered_branches) of \(.num_branches) branches (\(10000 * .covered_branches / .num_branches | floor / 100)%)"' \
             "$RUNNER_TEMP/coverage.json" >> "$GITHUB_STEP_SUMMARY"
+          jq -e '.totals | 100 * .covered_branches / .num_branches >= 98' "$RUNNER_TEMP/coverage.json"
       # Reuses the extension that `uv sync` compiled.
       - run: uv build --wheel --out-dir dist
       - name: Install the wheel into fresh environments
