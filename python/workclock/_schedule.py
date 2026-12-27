@@ -18,10 +18,11 @@ from typing import (
     Literal,
     SupportsIndex,
     TypeVar,
+    cast,
     overload,
 )
 
-from workclock import _arrays, _workclock
+from workclock import _arrays, _series, _workclock
 from workclock._errors import (
     NoWorkingTimeError,
     OutOfRangeError,
@@ -33,6 +34,7 @@ from workclock._zones import zone_name
 if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
+    from pandas import Series
 
 _T = TypeVar("_T")
 _TimeTuple = tuple[int, int, int, int]
@@ -218,6 +220,29 @@ def _delta_micros(value: timedelta) -> int:
             f"amount {value!r} is outside the supported range {_AMOUNT_RANGE}"
         )
     return micros
+
+
+def _instant(value: object) -> np.datetime64:
+    """Return a single end for a Series as a UTC ``datetime64``."""
+    import numpy as np
+
+    micros = _micros(value)  # type: ignore[arg-type]
+    if getattr(value, "nanosecond", 0):
+        raise ValueError(f"item 0: {value!r} has digits below a microsecond")
+    return np.datetime64(micros, "us")
+
+
+def _duration(value: object) -> np.timedelta64:
+    """Return a single amount for a Series as a ``timedelta64``."""
+    import numpy as np
+
+    if isinstance(value, np.timedelta64):
+        return value
+    if not isinstance(value, timedelta):
+        raise TypeError(f"expected a timedelta or a timedelta Series, got {value!r}")
+    if getattr(value, "nanoseconds", 0):
+        raise ValueError(f"item 0: {value!r} has digits below a microsecond")
+    return np.timedelta64(_delta_micros(value), "us")
 
 
 def _each(convert: Callable[..., _T], *columns: Iterable[Any]) -> list[_T]:
@@ -730,11 +755,19 @@ class _WorkingTime:
     def between_many(
         self, starts: NDArray[np.datetime64], ends: NDArray[np.datetime64]
     ) -> NDArray[np.timedelta64]: ...
+    @overload
+    def between_many(
+        self, starts: Series[Any], ends: Series[Any] | datetime | None
+    ) -> Series[Any]: ...
     def between_many(
         self,
-        starts: Sequence[datetime] | NDArray[np.datetime64],
-        ends: Sequence[datetime] | NDArray[np.datetime64],
-    ) -> list[timedelta] | NDArray[np.timedelta64]:
+        starts: Sequence[datetime] | NDArray[np.datetime64] | Series[Any],
+        ends: Sequence[datetime]
+        | NDArray[np.datetime64]
+        | Series[Any]
+        | datetime
+        | None,
+    ) -> list[timedelta] | NDArray[np.timedelta64] | Series[Any]:
         """Return `between` for each pair of ``starts`` and ``ends`` in one call.
 
         Takes two sequences of aware datetimes of the same length and returns
@@ -750,7 +783,17 @@ class _WorkingTime:
         array holds NaT or a value with digits below a microsecond, which
         would otherwise be rounded, and `TypeError` if an array holds plain
         numbers, which carry no unit.
+
+        If ``starts`` is a pandas Series of zone-aware datetimes, ``ends`` is
+        such a Series with an equal index, or one aware datetime, and the
+        result is a ``timedelta64[us]`` Series with the index of ``starts``. A
+        missing value gives a missing result. Raises `ValueError` if the
+        indexes differ, a Series is naive or a value has digits below a
+        microsecond, and `TypeError` for any other input.
         """
+        if _series.is_datetime_series(starts):
+            x, y, missing = _series.columns(starts, ends, _series.instants, _instant)
+            return _series.result(self.between_many(x, y), starts, missing)
         if _arrays.is_array(starts):
             shape = _arrays.broadcast_shape(starts, ends)
             with _engine_errors():
@@ -759,7 +802,7 @@ class _WorkingTime:
                     _arrays.to_micros(ends, "datetime64", shape),
                 )
             return _arrays.from_micros(micros, "timedelta64", shape)
-        a, b = _each(_micros, starts), _each(_micros, ends)
+        a, b = _each(_micros, starts), _each(_micros, ends)  # type: ignore[arg-type]
         with _engine_errors():
             micros = self._schedule.between_many(a, b)
         return [timedelta(microseconds=m) for m in micros]
@@ -774,11 +817,22 @@ class _WorkingTime:
         dts: NDArray[np.datetime64],
         deltas: NDArray[np.timedelta64] | timedelta,
     ) -> NDArray[np.datetime64]: ...
+    @overload
     def add_many(
         self,
-        dts: Sequence[datetime] | NDArray[np.datetime64],
-        deltas: Sequence[timedelta] | NDArray[np.timedelta64] | timedelta,
-    ) -> list[datetime] | NDArray[np.datetime64]:
+        dts: Series[Any],
+        deltas: Series[Any] | timedelta | np.timedelta64 | None,
+    ) -> Series[Any]: ...
+    def add_many(
+        self,
+        dts: Sequence[datetime] | NDArray[np.datetime64] | Series[Any],
+        deltas: Sequence[timedelta]
+        | NDArray[np.timedelta64]
+        | Series[Any]
+        | timedelta
+        | np.timedelta64
+        | None,
+    ) -> list[datetime] | NDArray[np.datetime64] | Series[Any]:
         """Return `add` for each datetime and amount in one call.
 
         ``deltas`` is a sequence of timedeltas, one per datetime, or a single
@@ -787,6 +841,11 @@ class _WorkingTime:
         values in UTC, ``deltas`` is read as ``timedelta64``, the two are
         broadcast together under NumPy's rules, and the result is a
         ``datetime64[us]`` array of the broadcast shape.
+
+        If ``dts`` is a pandas Series of zone-aware datetimes, ``deltas`` is a
+        timedelta Series with an equal index, or one amount, and the result is
+        a ``datetime64[us]`` Series in the zone of ``dts`` with its index.
+        Missing values and errors are as for `between_many`.
 
         Raises the errors of `add` and `between_many`, with ``item {i}:``
         before the message.
@@ -803,11 +862,22 @@ class _WorkingTime:
         dts: NDArray[np.datetime64],
         deltas: NDArray[np.timedelta64] | timedelta,
     ) -> NDArray[np.datetime64]: ...
+    @overload
     def sub_many(
         self,
-        dts: Sequence[datetime] | NDArray[np.datetime64],
-        deltas: Sequence[timedelta] | NDArray[np.timedelta64] | timedelta,
-    ) -> list[datetime] | NDArray[np.datetime64]:
+        dts: Series[Any],
+        deltas: Series[Any] | timedelta | np.timedelta64 | None,
+    ) -> Series[Any]: ...
+    def sub_many(
+        self,
+        dts: Sequence[datetime] | NDArray[np.datetime64] | Series[Any],
+        deltas: Sequence[timedelta]
+        | NDArray[np.timedelta64]
+        | Series[Any]
+        | timedelta
+        | np.timedelta64
+        | None,
+    ) -> list[datetime] | NDArray[np.datetime64] | Series[Any]:
         """Return `sub` for each datetime and amount in one call.
 
         Takes the same arguments and raises the same errors as `add_many`.
@@ -817,9 +887,18 @@ class _WorkingTime:
     def _shift_many(
         self,
         shift: Callable[[list[int], list[int]], list[int]],
-        dts: Sequence[datetime] | NDArray[np.datetime64],
-        deltas: Sequence[timedelta] | NDArray[np.timedelta64] | timedelta,
-    ) -> list[datetime] | NDArray[np.datetime64]:
+        dts: Sequence[datetime] | NDArray[np.datetime64] | Series[Any],
+        deltas: Sequence[timedelta]
+        | NDArray[np.timedelta64]
+        | Series[Any]
+        | timedelta
+        | np.timedelta64
+        | None,
+    ) -> list[datetime] | NDArray[np.datetime64] | Series[Any]:
+        if _series.is_datetime_series(dts):
+            a, d, missing = _series.columns(dts, deltas, _series.durations, _duration)
+            shifted = cast("NDArray[Any]", self._shift_many(shift, a, d))
+            return _series.result(shifted, dts, missing)
         if _arrays.is_array(dts):
             shape = _arrays.broadcast_shape(dts, deltas)
             with _batch_errors(lambda i: _arrays.item(dts, shape, i)):

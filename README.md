@@ -135,8 +135,8 @@ API documentation is on [docs.rs](https://docs.rs/workclock).
 
 The [example at the top](#example) is in Python.
 
-`between_many`, `add_many` and `sub_many` take lists or NumPy arrays and
-process them in one call. Most code written for businesstimedelta runs
+`between_many`, `add_many` and `sub_many` take lists, NumPy arrays or pandas
+`Series` and process them in one call. Most code written for businesstimedelta runs
 unchanged with `import workclock.compat as businesstimedelta`;
 [MIGRATING.md](https://github.com/Karthik-beta/workclock/blob/main/MIGRATING.md#intentional-differences)
 lists where it differs.

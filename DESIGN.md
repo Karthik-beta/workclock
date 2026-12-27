@@ -886,6 +886,15 @@ batch methods read them as UTC and return `datetime64` results in UTC.
 When the first argument of a batch method is a NumPy array, the two arguments
 broadcast together under NumPy's rules; lists must have the same length.
 
+**pandas.** `between_many`, `add_many` and `sub_many` also take a `Series` with a
+zone-aware dtype, converted to UTC and passed down the NumPy path. The result
+is a `Series` with the same index: `timedelta64[us]`, or datetimes in the zone
+of the input. The second argument is a `Series` with an equal index or a single
+value; different indexes raise `ValueError` rather than being aligned. A missing value gives a
+missing result, because open tickets are normal in a column, while NumPy arrays
+keep rejecting `NaT`. A naive `Series` and digits below a microsecond raise
+`ValueError`. pandas is not a dependency.
+
 | ID | Binding | Input | Result |
 |---|---|---|---|
 | N1 | Python typed | `schedule.between(datetime(2026, 1, 5, 10), aware)` | `ValueError` |

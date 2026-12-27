@@ -486,6 +486,12 @@ jobs:
           locale.setlocale(locale.LC_ALL, "")
           raise SystemExit(pytest.main())
           '
+      # uv.lock holds the newest pandas; this repeats its tests on 2.3.
+      - name: Test with pandas 2.3
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: |
+          uv pip install --require-hashes --no-deps -r .github/pandas-2.3.txt
+          uv run --no-sync pytest tests/python/test_pandas.py tests/python/test_compat.py
 
   # The free-threaded build of CPython: the test suite on a version-specific
   # build, then the abi3t wheel the release publishes (ADR 0013), imported
