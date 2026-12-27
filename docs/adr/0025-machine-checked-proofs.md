@@ -1,0 +1,154 @@
+# 0025. Machine-checked proofs of the engine
+
+- Status: Accepted
+- Date: 2026-12-27
+
+## Context
+
+The engine is fast because it skips work. `between`, `forward` and `backward`
+in `search.rs` reuse a week that repeats the one before it, and skip whole
+400-year cycles. Each skip must give the answer that evaluating every week
+would give, including the errors.
+
+Today that rests on tests: a minute-by-minute oracle, property tests, a test
+that compares skipped with unskipped walks, fuzzing and mutation testing. They
+check many inputs, not all of them. No proof tool is used yet.
+
+Checking the assumptions for this record found one that is false. Working time
+does not repeat every 400 years from the first supported instant, because a
+shift that starts on the day before the first date does not exist:
+
+| Schedule | `between(Timestamp::MIN, MIN + 3 cycles)` |
+| --- | --- |
+| 22:00–21:30 every day, America/New_York | 52 min 6 s less than the sum of the three cycles |
+| 22:00–21:30 every day, UTC | equal |
+
+The first cycle is short by the missing shift, and skipping multiplies it.
+`sub` on a combined schedule can miss the right instant there for the same
+reason. Both need a range that reaches the year -9999. They are fixed in their
+own pull request, before the proofs.
+
+## Decision
+
+Use two tools. Both are pinned by version and by the SHA-256 of the release
+file, and run only in GitHub Actions. Neither is a dependency of a published
+package.
+
+| Tool | Version | Checks |
+| --- | --- | --- |
+| [Kani](https://github.com/model-checking/kani) | 0.69.0 | The compiled Rust, jiff's arithmetic included, for every input up to a stated size |
+| [Verus](https://github.com/verus-lang/verus) | 0.2026.12.20.7c69201 | Annotated Rust, for inputs of any size, on top of stated assumptions |
+
+### What Kani proves (required for 0.6)
+
+- `Block::clipped`: the result is the intersection of the two ranges, and is
+  `None` exactly when that is empty.
+- `union` and `subtract`: the output is sorted, disjoint and non-empty, and an
+  instant is in it exactly when it is in `on` and not in `off`. This holds for
+  lists up to a length that VERIFICATION.md states.
+- `times` and `Cycle::skip`: no overflow or panic, the right answer when the
+  count saturates, and skipped cycles always leave some of the work to find.
+- The same properties at `Timestamp::MIN` and `Timestamp::MAX`.
+
+`times` divides 128-bit numbers, and `Cycle::skip` divides by an unknown one.
+That is hard for the solvers behind Kani. If the full range does not finish,
+the bound is stated and Verus proves the rest. The property is not weakened.
+
+### What Verus proves (in 0.6 only if complete)
+
+1. `union` and `subtract` are correct for lists of any length.
+2. **Skipping changes nothing.** `between`, `forward` and `backward` return
+   what the same walk returns with both skips removed, for every input,
+   including `NoWorkingTime`, `OutOfRange` and the search limit.
+3. **The walk matches the definition.** `between` is the total length of the
+   working time in the range. `forward` gives the earliest instant with `d` of
+   working time after `t`, or `NoWorkingTime` if an idle stretch longer than
+   the limit comes first. `backward` mirrors it.
+
+Theorem 2 alone shows only that two versions of the code agree. Theorem 3
+connects them to the definition of working time.
+
+### How production runs the proved code
+
+- The search logic moves from the `Search` trait to a new file,
+  `crates/workclock/src/core.rs`, that works on integers and does not use
+  jiff. `Schedule` and `CombinedSchedule` supply the working time of a chunk.
+- An unpublished crate, `verification/`, includes that same file by path and
+  adds Verus's library. It stays outside the workspace, like `fuzz/`, so the
+  published crate, its lock file and Rust 1.85 are unaffected.
+- Annotations are `#[cfg_attr(verus_only, …)]` attributes and a macro that
+  expands to nothing in a normal build. CI rejects any other use of
+  `verus_only` or `kani` in `core.rs`, because code that differs between the
+  two builds would make the proof say nothing about production.
+- `union` loses `dedup_by` and `subtract` loses `peekable`, in favour of plain
+  loops, if Verus cannot handle them.
+
+This layout is untested. A spike checks it first, on `subtract` alone. If it
+needs a dependency in the published crate or a newer Rust version, part B stops
+and this record is revised.
+
+The integer type is also chosen in the spike, by instruction count: one 128-bit
+number of nanoseconds, or seconds and nanoseconds as jiff stores them.
+
+### What is assumed
+
+| Assumption | Treatment |
+| --- | --- |
+| A chunk's working time is the part of one fixed set inside the chunk, so it splits consistently at chunk edges | Proved for the union, subtraction and clipping steps. Trusted for finding the dates a chunk can touch, which uses time zones. |
+| A true `repeats` means the two weeks match | Proved for combined schedules, given it for each part. Trusted for one schedule. |
+| Working time repeats every 400 years outside `irregular` | Trusted, once the first instant is fixed as above. |
+| The search limit is at least two weeks | Proved: it is never below 366 days. Theorem 2 needs it, because a skipped week does not check the gap that leads into it. |
+| The standard library's sort sorts | Trusted, with the specification that ships with Verus. |
+| jiff's arithmetic matches integer arithmetic | Checked with Kani for the operations the adapter uses, as far as it finishes. The rest is trusted. |
+
+Every trusted row gets its own property test against the real `Schedule`, with
+many zones, both ends of the range and the edges of `irregular`.
+
+### What is not covered
+
+- `business_days` and `add_business_days` have a week skip of their own, over
+  dates. Tests and mutation testing still cover it. It can follow once
+  theorem 2 is done.
+- `next_period`, `previous_period`, `periods` and `is_working` skip nothing.
+  Theorem 1 applies to the lists they read, and nothing else is proved.
+- Time zone data, jiff's time zone code, the Rust compiler, the proof tools,
+  the bindings and the wording of DESIGN.md.
+
+### Keeping it honest
+
+- `VERIFICATION.md` lists each claim with its exact property, tool, bounds,
+  assumptions, source link and CI job, and what is not proved.
+- Verus runs with `--no-cheating`, which rejects `assume`, `admit` and
+  `external_body` outside code marked as trusted. The trusted items live in
+  one file, and CI fails if that file and VERIFICATION.md list different ones.
+- For each main proof, a small patch breaks the code beneath it. A scheduled
+  job applies each patch and passes only if the proof fails.
+- Fast proofs run on pull requests that touch the code, and slow ones weekly.
+  Actions and permissions follow [ADR 0002](0002-pin-github-actions-by-commit-sha.md)
+  and `posture-check.py`.
+- The wording is "these properties are proved", never "workclock is formally
+  verified".
+
+### Limits on the change
+
+- No change to results, except the fix above, or to the public API or the
+  minimum Rust version.
+- The `single` and `year` instruction counts stay within the existing 3% gate.
+  If the refactor costs more, it stops and the figures go to the maintainer.
+- If part B is not complete when the 0.6 packages are ready, 0.6 ships without
+  it. A partly proved theorem is not described as proved.
+
+## Consequences
+
+- Kani's list-length bound and every trusted assumption are public, so a
+  reader can see how far each claim reaches.
+- Changing `core.rs` may mean repairing a proof, which takes someone who can
+  read Verus. That is the main lasting cost.
+- Verus releases weekly without a stability promise, and Kani tracks a beta
+  compiler. Pins move only when there is a reason, by hand, because Dependabot
+  does not update them.
+- The refactor moves code that the mutation gate names, so
+  `docs/mutants-equivalent.md` changes with it. Kani harnesses and annotations
+  are excluded from mutation testing and coverage.
+- The refactor lands after 0.5.0 is tagged and apart from the language
+  packages, which do not touch the engine.
