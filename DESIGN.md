@@ -517,7 +517,8 @@ each clipped to `[a, b)`: the maximal blocks of `W ∩ [a, b)`.
 
 Rust returns an iterator of `Range<Timestamp>`, so a long range is produced
 lazily; Python returns a list of `(start, end)` tuples in the `tzinfo` of `a`,
-and JavaScript an array of `{ start, end }` `Date`s.
+and JavaScript an array of `{ start, end }` `Date`s. Python's `iter_periods`
+and JavaScript's `iterPeriods` yield the same periods as they are read.
 
 | ID | Schedule | Query | Result |
 |---|---|---|---|
