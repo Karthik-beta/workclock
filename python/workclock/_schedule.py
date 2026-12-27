@@ -152,12 +152,6 @@ def _date_tuples(dates: frozenset[date]) -> list[_DateTuple]:
     return [(d.year, d.month, d.day) for d in sorted(dates)]
 
 
-def _whole_micros(delta: timedelta) -> int:
-    # `delta // _MICROSECOND` would use the operator of a subclass, and
-    # pendulum's fails on a plain timedelta.
-    return timedelta.__floordiv__(delta, _MICROSECOND)
-
-
 def _micros(value: datetime) -> int:
     if not isinstance(value, datetime):
         raise TypeError(f"expected a datetime, got {value!r}")
@@ -165,7 +159,13 @@ def _micros(value: datetime) -> int:
         raise ValueError(
             f"{value!r} is naive; workclock needs timezone-aware datetimes"
         )
-    micros = _whole_micros(value - _EPOCH)
+    delta = value - _EPOCH
+    if type(delta) is timedelta:
+        micros = delta // _MICROSECOND
+    else:
+        # The operator of a subclass may differ: pendulum's fails on a plain
+        # timedelta. This call is slower, so other datetimes avoid it.
+        micros = timedelta.__floordiv__(delta, _MICROSECOND)
     if not _FIRST_INSTANT <= micros <= _LAST_INSTANT:
         raise OutOfRangeError(
             f"{value.isoformat()} is outside the supported range {_INSTANT_RANGE}"
@@ -218,7 +218,8 @@ def _cutoff(value: time) -> _TimeTuple:
 
 
 def _delta_micros(value: timedelta) -> int:
-    micros = _whole_micros(value)
+    # Not `//`, for the reason in `_micros`.
+    micros = timedelta.__floordiv__(value, _MICROSECOND)
     if not _MIN_AMOUNT <= micros <= _MAX_AMOUNT:
         raise OutOfRangeError(
             f"amount {value!r} is outside the supported range {_AMOUNT_RANGE}"
