@@ -54,7 +54,7 @@ TABLE: list[tuple[str, str]] = [
     ("website/content/docs/guides/*", "examples website"),
     # Other documentation and repository metadata.
     ("AGENTS.md ARCHITECTURE.md CODE_OF_CONDUCT.md CONTRIBUTING.md", ""),
-    ("GOVERNANCE.md ROADMAP.md SECURITY.md", ""),
+    ("GOVERNANCE.md ROADMAP.md SECURITY.md VERIFICATION.md", ""),
     ("docs/* changelog.d/* skills/* study/* spec/*.md tests/fixtures/*.md", ""),
     ("fuzz/README.md dotnet/README.md ruby/README.md java/README.md", ""),
     ("LICENSE NOTICE LICENSES/* crates/workclock/LICENSE REUSE.toml", ""),
@@ -70,7 +70,7 @@ TABLE: list[tuple[str, str]] = [
     (".github/workflows/deep-properties.yml .github/workflows/kani.yml", ""),
     (".github/workflows/mutants.yml .github/workflows/registry-check.yml", ""),
     (".github/workflows/release.yml .github/workflows/scorecard.yml", ""),
-    (".github/workflows/website.yml", ""),
+    (".github/workflows/verus.yml .github/workflows/website.yml", ""),
     (".github/scripts/licenses*.py", BINDINGS),
     (".github/scripts/changelog*.py", "types"),
     (".github/scripts/npm-install-check.sh", "js"),
@@ -80,6 +80,7 @@ TABLE: list[tuple[str, str]] = [
     (".github/scripts/posture-check.py .github/scripts/spdx-check.sh", ""),
     (".github/scripts/scorecard-ratchet.py .github/scripts/study_test.py", ""),
     (".github/scripts/mutants-gate.py .github/scripts/kani-control.sh", ""),
+    (".github/scripts/verification*check*.py .github/scripts/verus-controls.sh", ""),
     (".github/scripts/install-check.sh", ""),
     (".cargo/mutants.toml verification/*", ""),
     # The engine. Every binding is built from its sources and fixtures.
