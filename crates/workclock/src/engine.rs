@@ -7,10 +7,29 @@ use std::ops::RangeInclusive;
 
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
-pub(crate) use crate::kernel::subtract;
-use crate::kernel::Span;
+pub(crate) use crate::kernel::{subtract, total_length};
+use crate::kernel::{Instant, Span};
+
+impl Instant for Timestamp {
+    type Length = SignedDuration;
+
+    #[inline]
+    fn zero() -> SignedDuration {
+        SignedDuration::ZERO
+    }
+
+    #[inline]
+    fn length_since(self, earlier: Self) -> SignedDuration {
+        self.duration_since(earlier)
+    }
+
+    #[inline]
+    fn plus(a: SignedDuration, b: SignedDuration) -> SignedDuration {
+        a + b
+    }
+}
 
 /// A half-open interval of instants, `[start, end)`.
 pub(crate) type Block = Span<Timestamp>;
@@ -99,7 +118,7 @@ mod tests {
     use jiff::Timestamp;
     use proptest::prelude::*;
 
-    use super::{subtract, union, Block};
+    use super::{subtract, total_length, union, Block, Instant};
 
     fn block(start: i64, end: i64) -> Block {
         Block {
@@ -166,12 +185,25 @@ mod tests {
     }
 
     proptest! {
-        /// The proof of `subtract` trusts this (`ordered` in verification/src/spec.rs).
+        /// The proofs trust this (`ordered` in verification/src/spec.rs).
         #[test]
         fn timestamps_compare_as_their_nanoseconds((a, b) in arb_instants()) {
             let (x, y) = (a.as_nanosecond(), b.as_nanosecond());
             prop_assert_eq!(a.partial_cmp(&b), Some(x.cmp(&y)));
             prop_assert_eq!([a < b, a <= b, a > b, a >= b], [x < y, x <= y, x > y, x >= y]);
+        }
+
+        /// The proof of `total_length` trusts this (`measured` in verification/src/spec.rs).
+        #[test]
+        fn lengths_of_time_add_up_as_their_nanoseconds((a, b) in arb_instants()) {
+            let (x, y) = (a.as_nanosecond(), b.as_nanosecond());
+            let (first, second) = (a.length_since(b), Timestamp::MAX.length_since(a));
+            prop_assert_eq!(Timestamp::zero().as_nanos(), 0);
+            prop_assert_eq!(first.as_nanos(), x - y);
+            prop_assert_eq!(
+                Timestamp::plus(first, second).as_nanos(),
+                first.as_nanos() + second.as_nanos()
+            );
         }
 
         #[test]
@@ -188,6 +220,8 @@ mod tests {
                 );
             }
             prop_assert!(working.windows(2).all(|w| w[0].end < w[1].start));
+            let seconds = (-1..90).filter(|&second| contains(&working, second)).count();
+            prop_assert_eq!(total_length(&working).as_secs(), i64::try_from(seconds).unwrap());
         }
     }
 }

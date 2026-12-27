@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::engine::Block;
+use crate::engine::{total_length, Block};
 use crate::{CombinedSchedule, Error, Schedule, Status};
 
 /// How much time is evaluated at once when walking along a schedule.
@@ -119,11 +119,7 @@ pub(crate) trait Search {
             let whole = hi.duration_since(lo) == CHUNK;
             let time = match previous {
                 Some(time) if whole && self.repeats(lo) => time,
-                _ => self
-                    .working_time(lo, hi)
-                    .iter()
-                    .map(|block| block.end.duration_since(block.start))
-                    .sum(),
+                _ => total_length(&self.working_time(lo, hi)),
             };
             total += time;
             previous = whole.then_some(time);

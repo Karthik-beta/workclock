@@ -4,12 +4,15 @@
 //! Block arithmetic, proved with Verus (docs/adr/0025).
 //!
 //! `verification/` compiles this same file and checks the annotations, which
-//! a normal build ignores. The code only copies and compares instants, so it
-//! runs on `jiff::Timestamp` as it is. The proof assumes that the instants
-//! are `ordered`, which `verification/src/spec.rs` defines.
+//! a normal build ignores. The code reaches instants only through `Instant`,
+//! so it runs on `jiff::Timestamp` as it is. The proofs assume that instants
+//! are `ordered` and `measured`, which `verification/src/spec.rs` defines.
 
 #[cfg(verus_only)]
-use crate::spec::{at, covers, holds, lemma_push, lemma_take, lemma_uncovered, merged, ordered};
+use crate::spec::{
+    at, covers, holds, is_work, lemma_lengths, lemma_push, lemma_take, lemma_uncovered, lengths,
+    measured, merged, ordered, size, working_time,
+};
 #[cfg(verus_only)]
 use vstd::prelude::*;
 
@@ -17,6 +20,19 @@ use vstd::prelude::*;
 #[cfg(not(verus_only))]
 macro_rules! proof {
     ($($steps:tt)*) => {};
+}
+
+/// An instant, and the arithmetic on lengths of time that the engine needs.
+#[cfg_attr(verus_only, verus_verify)]
+pub trait Instant: Copy + PartialOrd {
+    type Length: Copy;
+
+    fn zero() -> Self::Length;
+
+    /// The time from `earlier` to `self`.
+    fn length_since(self, earlier: Self) -> Self::Length;
+
+    fn plus(a: Self::Length, b: Self::Length) -> Self::Length;
 }
 
 /// A half-open interval, `[start, end)`.
@@ -39,7 +55,7 @@ pub struct Span<T> {
         merged(out@),
         forall|t: int| #[trigger] covers(out@, t) == (covers(on@, t) && !covers(off@, t)),
 ))]
-pub fn subtract<T: Copy + PartialOrd>(on: &[Span<T>], off: &[Span<T>]) -> Vec<Span<T>> {
+pub fn subtract<T: Instant>(on: &[Span<T>], off: &[Span<T>]) -> Vec<Span<T>> {
     let mut out: Vec<Span<T>> = Vec::with_capacity(on.len());
     let mut next = 0;
     let mut i = 0;
@@ -139,4 +155,44 @@ pub fn subtract<T: Copy + PartialOrd>(on: &[Span<T>], off: &[Span<T>]) -> Vec<Sp
         assert(on@.take(on.len() as int) =~= on@);
     }
     out
+}
+
+/// The working time in `blocks`, which must be sorted and merged.
+///
+/// Whatever set `w` of instants the blocks are the part of inside `[lo, hi)`,
+/// the result is the working time of `w` in `[lo, hi)`.
+#[cfg_attr(verus_only, verus_spec(out =>
+    requires
+        measured::<T>(),
+        merged(blocks@),
+    ensures
+        forall|w: spec_fn(int) -> bool, lo: int, hi: int| is_work(blocks@, w, lo, hi)
+            ==> #[trigger] working_time(w, lo, hi) == size::<T>(out),
+))]
+pub fn total_length<T: Instant>(blocks: &[Span<T>]) -> T::Length {
+    let mut total = T::zero();
+    let mut i = 0;
+    #[cfg_attr(verus_only, verus_spec(
+        invariant
+            measured::<T>(),
+            0 <= i <= blocks.len(),
+            size::<T>(total) == lengths(blocks@.take(i as int)),
+        decreases blocks.len() - i,
+    ))]
+    while i < blocks.len() {
+        let block = blocks[i];
+        proof! {
+            assert(blocks@.take(i + 1).drop_last() =~= blocks@.take(i as int));
+        }
+        total = T::plus(total, T::length_since(block.end, block.start));
+        i += 1;
+    }
+    proof! {
+        assert(blocks@.take(blocks.len() as int) =~= blocks@);
+        assert forall|w: spec_fn(int) -> bool, lo: int, hi: int| is_work(blocks@, w, lo, hi)
+            implies #[trigger] working_time(w, lo, hi) == size::<T>(total) by {
+            lemma_lengths(blocks@, w, lo, hi);
+        }
+    }
+    total
 }

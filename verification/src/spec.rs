@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Karthik P
 // SPDX-License-Identifier: MIT
 
-//! What the block arithmetic means, and the lemmas its proofs use.
+//! What the block arithmetic and working time mean, and the lemmas the proofs
+//! use.
 
 #[cfg(verus_only)]
 use core::cmp::Ordering;
@@ -10,6 +11,7 @@ use vstd::prelude::*;
 #[cfg(verus_only)]
 use vstd::std_specs::cmp::PartialOrdSpec;
 
+use crate::kernel::Instant;
 #[cfg(verus_only)]
 use crate::kernel::Span;
 
@@ -32,63 +34,122 @@ pub open spec fn compares_as<T: PartialOrd>(pos: spec_fn(T) -> int) -> bool {
     &&& forall|a: T, b: T| #[trigger] a.partial_cmp_spec(&b) == Some(compare(pos(a), pos(b)))
 }
 
-/// A map to integers that keeps the order of `T`, if there is one.
-pub open spec fn position<T: PartialOrd>() -> spec_fn(T) -> int {
-    choose|pos: spec_fn(T) -> int| #[trigger] compares_as::<T>(pos)
+/// Whether the arithmetic on `T` and its lengths of time gives the integers
+/// that `pos` and `size` give, in one unit.
+///
+/// This speaks only of calls that return, so it does not rule out a panic.
+pub open spec fn measures_as<T: Instant>(
+    pos: spec_fn(T) -> int,
+    size: spec_fn(T::Length) -> int,
+) -> bool {
+    &&& compares_as::<T>(pos)
+    &&& forall|r: T::Length| #[trigger] call_ensures(T::zero, (), r) ==> size(r) == 0
+    &&& forall|a: T, b: T, r: T::Length| #[trigger]
+        call_ensures(T::length_since, (a, b), r) ==> size(r) == pos(a) - pos(b)
+    &&& forall|a: T::Length, b: T::Length, r: T::Length| #[trigger]
+        call_ensures(T::plus, (a, b), r) ==> size(r) == size(a) + size(b)
+}
+
+/// Integers for the instants and the lengths of time of `T`, if there are any
+/// that agree with its arithmetic.
+pub open spec fn model<T: Instant>() -> (spec_fn(T) -> int, spec_fn(T::Length) -> int) {
+    choose|pos: spec_fn(T) -> int, size: spec_fn(T::Length) -> int| #[trigger]
+        measures_as::<T>(pos, size)
 }
 
 /// The integer that stands for the instant `t`.
-pub open spec fn at<T: PartialOrd>(t: T) -> int {
-    position::<T>()(t)
+pub open spec fn at<T: Instant>(t: T) -> int {
+    (model::<T>().0)(t)
+}
+
+/// The integer that stands for a length of time.
+pub open spec fn size<T: Instant>(length: T::Length) -> int {
+    (model::<T>().1)(length)
 }
 
 /// Whether comparing instants of type `T` compares their integers.
 ///
 /// TRUSTED for `jiff::Timestamp`, the type the engine uses: Verus does not
-/// check the engine's calls, nor jiff. By `lemma_ordered` it is enough that
-/// timestamps compare as their `as_nanosecond()` do, which the property test
-/// `timestamps_compare_as_their_nanoseconds` in the engine checks.
-pub open spec fn ordered<T: PartialOrd>() -> bool {
+/// check the engine's calls, nor jiff. By `lemma_measured` it is enough that
+/// timestamps compare as their `as_nanosecond()` do, and that lengths add up
+/// as their `as_nanos()` do. The engine's property tests check both:
+/// `timestamps_compare_as_their_nanoseconds` and
+/// `lengths_of_time_add_up_as_their_nanoseconds`.
+pub open spec fn ordered<T: Instant>() -> bool {
     &&& T::obeys_partial_cmp_spec()
     &&& forall|a: T, b: T| #[trigger] a.partial_cmp_spec(&b) == Some(compare(at(a), at(b)))
 }
 
-/// Any map to integers that keeps the order makes `T` ordered.
-pub proof fn lemma_ordered<T: PartialOrd>(pos: spec_fn(T) -> int)
-    requires
-        compares_as::<T>(pos),
-    ensures
-        ordered::<T>(),
-{
-    assert(compares_as::<T>(position::<T>()));
+/// Whether arithmetic on `T` is arithmetic on its integers.
+///
+/// TRUSTED for `jiff::Timestamp`, as `ordered` is.
+pub open spec fn measured<T: Instant>() -> bool {
+    measures_as::<T>(model::<T>().0, model::<T>().1)
 }
 
-/// The assumption can be met: integers are ordered.
-pub proof fn lemma_integers_are_ordered()
+/// Any integers that agree with the arithmetic of `T` are enough.
+pub proof fn lemma_measured<T: Instant>(pos: spec_fn(T) -> int, size: spec_fn(T::Length) -> int)
+    requires
+        measures_as::<T>(pos, size),
+    ensures
+        ordered::<T>(),
+        measured::<T>(),
+{
+    assert(measures_as::<T>(model::<T>().0, model::<T>().1));
+}
+
+impl Instant for i128 {
+    type Length = Ghost<int>;
+
+    fn zero() -> (r: Ghost<int>)
+        ensures
+            r@ == 0,
+    {
+        Ghost(0int)
+    }
+
+    fn length_since(self, earlier: Self) -> (r: Ghost<int>)
+        ensures
+            r@ == self - earlier,
+    {
+        Ghost(self - earlier)
+    }
+
+    fn plus(a: Ghost<int>, b: Ghost<int>) -> (r: Ghost<int>)
+        ensures
+            r@ == a@ + b@,
+    {
+        Ghost(a@ + b@)
+    }
+}
+
+/// The assumptions can be met: integers meet them.
+pub proof fn lemma_integers_are_measured()
     ensures
         ordered::<i128>(),
+        measured::<i128>(),
 {
-    lemma_ordered::<i128>(|t: i128| t as int);
+    lemma_measured::<i128>(|t: i128| t as int, |length: Ghost<int>| length@);
 }
 
 /// Whether `span` contains the instant at `t`.
-pub open spec fn holds<T: PartialOrd>(span: Span<T>, t: int) -> bool {
+pub open spec fn holds<T: Instant>(span: Span<T>, t: int) -> bool {
     at(span.start) <= t < at(span.end)
 }
 
 /// Whether any of `spans` contains the instant at `t`.
-pub open spec fn covers<T: PartialOrd>(spans: Seq<Span<T>>, t: int) -> bool {
+pub open spec fn covers<T: Instant>(spans: Seq<Span<T>>, t: int) -> bool {
     exists|k: int| 0 <= k < spans.len() && #[trigger] holds(spans[k], t)
 }
 
 /// Non-empty spans in order that do not overlap or touch.
-pub open spec fn merged<T: PartialOrd>(spans: Seq<Span<T>>) -> bool {
+pub open spec fn merged<T: Instant>(spans: Seq<Span<T>>) -> bool {
     &&& forall|k: int| 0 <= k < spans.len() ==> at((#[trigger] spans[k]).start) < at(spans[k].end)
     &&& forall|j: int, k: int| 0 <= j < k < spans.len() ==> at((#[trigger] spans[j]).end) < at((#[trigger] spans[k]).start)
 }
 
 /// Adding a span adds exactly its instants.
-pub proof fn lemma_push<T: PartialOrd>(spans: Seq<Span<T>>, span: Span<T>)
+pub proof fn lemma_push<T: Instant>(spans: Seq<Span<T>>, span: Span<T>)
     ensures
         forall|t: int| #[trigger] covers(spans.push(span), t) == (covers(spans, t) || holds(span, t)),
 {
@@ -111,7 +172,7 @@ pub proof fn lemma_push<T: PartialOrd>(spans: Seq<Span<T>>, span: Span<T>)
 }
 
 /// The first `i + 1` spans cover what the first `i` do, and the next one.
-pub proof fn lemma_take<T: PartialOrd>(spans: Seq<Span<T>>, i: int)
+pub proof fn lemma_take<T: Instant>(spans: Seq<Span<T>>, i: int)
     requires
         0 <= i < spans.len(),
     ensures
@@ -123,7 +184,7 @@ pub proof fn lemma_take<T: PartialOrd>(spans: Seq<Span<T>>, i: int)
 }
 
 /// Nothing covers a stretch between the spans before `next` and `next` itself.
-pub proof fn lemma_uncovered<T: PartialOrd>(spans: Seq<Span<T>>, next: int, lo: int, hi: int)
+pub proof fn lemma_uncovered<T: Instant>(spans: Seq<Span<T>>, next: int, lo: int, hi: int)
     requires
         merged(spans),
         0 <= next <= spans.len(),
@@ -142,6 +203,134 @@ pub proof fn lemma_uncovered<T: PartialOrd>(spans: Seq<Span<T>>, next: int, lo: 
                 assert(at(spans[next].start) < at(spans[next].end));
             }
         }
+    }
+}
+
+/// The working time in `[lo, hi)`, where `w` tells which instants are working
+/// time: how many of the range's instants are.
+///
+/// This is `|W ∩ [a, b)|` in DESIGN.md, which defines `between`, `add` and
+/// `sub`.
+pub open spec fn working_time(w: spec_fn(int) -> bool, lo: int, hi: int) -> int
+    decreases hi - lo,
+{
+    if hi <= lo {
+        0
+    } else if w(hi - 1) {
+        working_time(w, lo, hi - 1) + 1
+    } else {
+        working_time(w, lo, hi - 1)
+    }
+}
+
+/// Whether `spans` are the part of `w` inside `[lo, hi)`.
+pub open spec fn is_work<T: Instant>(
+    spans: Seq<Span<T>>,
+    w: spec_fn(int) -> bool,
+    lo: int,
+    hi: int,
+) -> bool {
+    forall|t: int| #[trigger] covers(spans, t) == (lo <= t < hi && w(t))
+}
+
+/// The sum of the lengths of `spans`.
+pub open spec fn lengths<T: Instant>(spans: Seq<Span<T>>) -> int
+    decreases spans.len(),
+{
+    if spans.len() == 0 {
+        0
+    } else {
+        lengths(spans.drop_last()) + at(spans.last().end) - at(spans.last().start)
+    }
+}
+
+/// The working time in a range is the sum of that in its two parts.
+pub proof fn lemma_split(w: spec_fn(int) -> bool, lo: int, mid: int, hi: int)
+    requires
+        lo <= mid <= hi,
+    ensures
+        working_time(w, lo, hi) == working_time(w, lo, mid) + working_time(w, mid, hi),
+    decreases hi - mid,
+{
+    if mid < hi {
+        lemma_split(w, lo, mid, hi - 1);
+    }
+}
+
+/// A range that is all working time, or has none.
+pub proof fn lemma_uniform(w: spec_fn(int) -> bool, lo: int, hi: int, work: bool)
+    requires
+        forall|t: int| lo <= t < hi ==> #[trigger] w(t) == work,
+    ensures
+        working_time(w, lo, hi) == if work && lo < hi { hi - lo } else { 0 },
+    decreases hi - lo,
+{
+    if lo < hi {
+        assert(w(hi - 1) == work);
+        lemma_uniform(w, lo, hi - 1, work);
+    }
+}
+
+/// The lengths of merged spans add up to the working time they are part of.
+pub proof fn lemma_lengths<T: Instant>(
+    spans: Seq<Span<T>>,
+    w: spec_fn(int) -> bool,
+    lo: int,
+    hi: int,
+)
+    requires
+        merged(spans),
+        is_work(spans, w, lo, hi),
+    ensures
+        working_time(w, lo, hi) == lengths(spans),
+    decreases spans.len(),
+{
+    if spans.len() == 0 {
+        assert forall|t: int| lo <= t < hi implies #[trigger] w(t) == false by {
+            assert(!covers(spans, t));
+        }
+        lemma_uniform(w, lo, hi, false);
+    } else {
+        let n = spans.len() - 1;
+        let rest = spans.drop_last();
+        let last = spans[n];
+        let start = at(last.start);
+        let end = at(last.end);
+        assert(spans =~= rest.push(last));
+        lemma_push(rest, last);
+
+        // The last span lies inside the range.
+        assert(start < end);
+        assert(holds(last, start) && holds(last, end - 1));
+        assert(covers(spans, start) && covers(spans, end - 1));
+
+        assert forall|t: int| #[trigger] covers(rest, t) implies t < start by {
+            let k = choose|k: int| 0 <= k < rest.len() && #[trigger] holds(rest[k], t);
+            assert(rest[k] == spans[k]);
+            assert(at(spans[k].end) < at(spans[n].start));
+        }
+        assert forall|t: int| #[trigger] covers(rest, t) == (lo <= t < start && w(t)) by {
+            assert(covers(spans, t) == (covers(rest, t) || holds(last, t)));
+        }
+        assert(merged(rest)) by {
+            assert forall|k: int| 0 <= k < rest.len() implies #[trigger] rest[k] == spans[k] by {}
+        }
+        lemma_lengths(rest, w, lo, start);
+
+        assert forall|t: int| start <= t < end implies #[trigger] w(t) == true by {
+            assert(holds(last, t));
+            assert(covers(spans, t));
+        }
+        lemma_uniform(w, start, end, true);
+
+        assert forall|t: int| end <= t < hi implies #[trigger] w(t) == false by {
+            assert(!covers(rest, t) && !holds(last, t));
+            assert(!covers(spans, t));
+        }
+        lemma_uniform(w, end, hi, false);
+
+        lemma_split(w, lo, start, hi);
+        lemma_split(w, start, end, hi);
     }
 }
 
