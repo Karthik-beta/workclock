@@ -62,7 +62,14 @@ reproducible findings before counting the release gate as passed.
 
 | Release | Target | Commit | CPU hours | Final coverage | Findings and run links |
 | --- | --- | --- | ---: | ---: | --- |
-| 0.5.0 candidate | `operations` | Pending | Pending | Pending | Pending candidate run |
-| 0.5.0 candidate | `business_days` | Pending | Pending | Pending | Pending candidate run |
-| 0.5.0 candidate | `schedule_build` | Pending | Pending | Pending | Pending candidate run |
-| 0.5.0 candidate | `ffi_requests` | Pending | Pending | Pending | Pending candidate run |
+| 0.5.0-rc.2 | `operations` | `810ce14` | 31.5 | 2,800 | None; runs [1](https://github.com/Karthik-beta/workclock/actions/runs/51752905808), [2](https://github.com/Karthik-beta/workclock/actions/runs/51981685831) |
+| 0.5.0-rc.2 | `business_days` | `810ce14` | 31.5 | 2,648 | None; runs [1](https://github.com/Karthik-beta/workclock/actions/runs/51752905808), [2](https://github.com/Karthik-beta/workclock/actions/runs/51981685831) |
+| 0.5.0-rc.2 | `schedule_build` | `810ce14` | 31.3 | 5,974 | None; runs [1](https://github.com/Karthik-beta/workclock/actions/runs/51752905808), [2](https://github.com/Karthik-beta/workclock/actions/runs/51981685831) |
+| 0.5.0-rc.2 | `ffi_requests` | `810ce14` | 31.0 | 5,964 | None; runs [1](https://github.com/Karthik-beta/workclock/actions/runs/51752905808), [2](https://github.com/Karthik-beta/workclock/actions/runs/51981685831) |
+
+0.5.0 is released with an exception to the coverage rule. In the last quarter
+of the measured time, `business_days` found no new coverage, `operations` went
+from 2,799 to 2,800, `schedule_build` from 5,890 to 5,974 and `ffi_requests`
+from 5,895 to 5,964. The maintainer accepted this because every target passed
+24 CPU hours with no crash, timeout or out-of-memory finding. The nightly
+fuzzing continues.

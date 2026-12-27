@@ -68,6 +68,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A schedule with a few working minutes a week could take seconds to reach a
   result millennia away; whole 400-year calendar cycles are now skipped.
 
+### Known issues
+
+- `between` can be wrong when a range starts within a day of the earliest
+  supported instant, in the year -9999, and spans at least two 400-year
+  cycles, on a schedule with an overnight shift. `sub` on a combined schedule
+  can miss the right instant there. Later ranges are not affected.
+
 ## [0.5.0-rc.2] - 2026-12-23
 
 A release candidate for 0.5.0. Its changes are listed under [0.5.0].
