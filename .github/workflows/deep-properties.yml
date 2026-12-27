@@ -36,7 +36,7 @@ jobs:
           WORKCLOCK_DEEP_PROPERTIES: "1"
         run: >-
           cargo test --release --locked -p workclock --all-features
-          --test combined --test engine_properties --test holiday_rules
+          --lib --test combined --test engine_properties --test holiday_rules
           --test oracle_properties --test relations
 
   python:
