@@ -1,6 +1,6 @@
 # 0029. The JavaScript API for 1.0
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context
