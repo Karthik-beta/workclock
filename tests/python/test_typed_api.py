@@ -7,7 +7,7 @@ import copy
 import dataclasses
 import pickle
 from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
-from typing import get_args, get_type_hints
+from typing import Any, get_args, get_type_hints
 from zoneinfo import ZoneInfo
 
 import holidays
@@ -51,6 +51,29 @@ def test_overnight_shifts(nights: Schedule) -> None:
     assert nights.between(utc(5, 22), utc(6, 6)) == timedelta(hours=8)
     assert nights.add(utc(5, 22), hours=4) == utc(6, 2)
     assert nights.sub(utc(6, 6), hours=4) == utc(6, 2)
+
+
+class _Duration(timedelta):
+    """Like pendulum 3.3's, it cannot be divided by a plain timedelta."""
+
+    def __floordiv__(self, other: object) -> Any:  # noqa: ANN401
+        raise AttributeError("'datetime.timedelta' has no '_to_microseconds'")
+
+
+class _DateTime(datetime):
+    """Like pendulum's, it gives its own kind of duration when subtracted."""
+
+    def __sub__(self, other: Any) -> Any:  # noqa: ANN401
+        return _Duration(seconds=super().__sub__(other).total_seconds())
+
+
+def test_datetime_subclass_with_its_own_arithmetic(office: Schedule) -> None:
+    start = _DateTime(2026, 1, 5, 10, tzinfo=UTC)
+    end = _DateTime(2026, 1, 6, 10, tzinfo=UTC)
+    assert office.between(start, end) == timedelta(hours=7)
+    assert office.between_many([start], [end]) == [timedelta(hours=7)]
+    assert office.add(start, _Duration(hours=7)) == utc(6, 10)
+    assert office.is_working(start)
 
 
 def test_between_is_signed(office: Schedule) -> None:
