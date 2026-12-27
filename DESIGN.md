@@ -971,9 +971,9 @@ Library code does not panic.
 | out of range | `Error::OutOfRange` | `OutOfRangeError(WorkclockError, OverflowError)` | `OutOfRangeError`, `kind` `"out_of_range"` |
 | unknown zone | `Error::UnknownZone { name }` | `UnknownZoneError(WorkclockError, ValueError)` | `UnknownZoneError`, `kind` `"unknown_zone"` |
 
-- Rust's `Error` is `#[non_exhaustive]`. A kind added later reaches Python as
-  a plain `WorkclockError`, and JavaScript as a `WorkclockError` with `kind`
-  `"unknown"`.
+- Rust's `Error` and its variants with fields are `#[non_exhaustive]`. A kind
+  added later reaches Python as a plain `WorkclockError`, and JavaScript as a
+  `WorkclockError` with `kind` `"unknown"`.
 - JavaScript's error classes extend `WorkclockError`. The values thrown are
   `Error` objects whose `name` is the class name; `instanceof` checks their
   `kind`, so it works across the node, bundler and web builds.

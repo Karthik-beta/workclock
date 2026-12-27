@@ -95,11 +95,14 @@ jobs:
       # Changelog fragments in changelog.d/ are well formed.
       - run: python3 .github/scripts/changelog.py check
         if: ${{ !cancelled() }}
+      # The public API of the Rust crate matches public-api.txt (ADR 0028).
+      - run: python3 .github/scripts/public_api.py check
+        if: ${{ !cancelled() }}
       - name: Script tests
         if: ${{ !cancelled() }}
         run: |
           status=0
-          for test in changelog ci_jobs contract_check package_check registry_readme study support_check; do
+          for test in changelog ci_jobs contract_check package_check public_api registry_readme study support_check; do
             python3 ".github/scripts/${test}_test.py" || status=1
           done
           exit "$status"

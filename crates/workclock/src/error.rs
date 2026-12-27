@@ -6,6 +6,9 @@ use std::fmt;
 /// An error from building a [`Schedule`](crate::Schedule), from searching it,
 /// or from a recurring holiday rule.
 ///
+/// Match on the variant, not on the message: messages can change in any release,
+/// and variants and their fields can be added.
+///
 /// # Examples
 ///
 /// ```
@@ -19,7 +22,7 @@ use std::fmt;
 ///     .unwrap_err();
 /// assert_eq!(error.to_string(), "unknown time zone `Mars/Olympus_Mons`");
 /// let hint = match error {
-///     Error::UnknownZone { name } => format!("{name} is not an IANA zone name"),
+///     Error::UnknownZone { name, .. } => format!("{name} is not an IANA zone name"),
 ///     Error::NoWorkingTime => "add working hours outside the breaks".to_owned(),
 ///     _ => error.to_string(),
 /// };
@@ -44,12 +47,14 @@ pub enum Error {
     /// `jiff::civil::Date` for a date.
     OutOfRange,
     /// A time zone name is not in the IANA time zone database.
+    #[non_exhaustive]
     UnknownZone {
         /// The name that was not found.
         name: String,
     },
     /// A [`RecurringHoliday`](crate::RecurringHoliday) or a weekend of
     /// [`HolidayRules`](crate::HolidayRules) has an impossible value.
+    #[non_exhaustive]
     InvalidHolidayRule {
         /// What is wrong with it.
         reason: &'static str,

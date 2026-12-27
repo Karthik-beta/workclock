@@ -82,6 +82,7 @@ TABLE: list[tuple[str, str]] = [
     (".github/scripts/mutants-gate.py .github/scripts/kani-control.sh", ""),
     (".github/scripts/install-check.sh", ""),
     (".github/scripts/contract_check*.py .github/scripts/support_check*.py", ""),
+    (".github/scripts/public_api*.py", ""),
     ("spec/baseline-v1.json", ""),
     (".cargo/mutants.toml verification/*", ""),
     # The engine. Every binding is built from its sources and fixtures.
