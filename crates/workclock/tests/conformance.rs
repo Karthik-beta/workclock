@@ -20,8 +20,9 @@ use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::ops::Range;
 
-use jiff::Timestamp;
-use proptest::strategy::{Strategy, ValueTree};
+use jiff::{SignedDuration, Timestamp};
+use proptest::prop_oneof;
+use proptest::strategy::{Just, Strategy, ValueTree};
 use proptest::test_runner::{Config, RngSeed, TestRunner};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -86,7 +87,13 @@ fn period(range: Range<Timestamp>) -> [String; 2] {
 
 fn result(outcome: Result<Outcome, Error>) -> Value {
     match outcome {
-        Ok(Outcome::Seconds(seconds)) => json!({ "seconds": seconds }),
+        Ok(Outcome::Worked(worked)) => {
+            let mut result = json!({ "seconds": worked.as_secs() });
+            if worked.subsec_nanos() != 0 {
+                result["nanoseconds"] = json!(worked.subsec_nanos());
+            }
+            result
+        }
         Ok(Outcome::Instant(stamp)) => json!({ "instant": utc(stamp) }),
         Ok(Outcome::Period(range)) => json!({ "period": period(range) }),
         Ok(Outcome::Working(working)) => json!({ "working": working }),
@@ -174,7 +181,18 @@ fn generate() {
         rng_seed: RngSeed::Fixed(seed),
         ..Config::default()
     });
-    let strategy = (schedule(), span(7), duration(16), day(), day(), -10i64..=10);
+    // Milliseconds are the finest unit that every binding has. Half the values
+    // stay on whole minutes, where the rules start and end.
+    let millis =
+        || prop_oneof![Just(0i64), -59_999i64..60_000].prop_map(SignedDuration::from_millis);
+    let strategy = (
+        schedule(),
+        (span(7), millis(), millis()).prop_map(|((a, b), x, y)| (a + x, b + y)),
+        (duration(16), millis()).prop_map(|(amount, x)| amount + x),
+        day(),
+        day(),
+        -10i64..=10,
+    );
     let mut output =
         BufWriter::new(File::create(env::var_os("CONFORMANCE_OUTPUT").unwrap()).unwrap());
     for index in 0..count {
@@ -182,13 +200,22 @@ fn generate() {
             strategy.new_tree(&mut runner).unwrap().current();
         let t = a.to_string();
         let seconds = amount.as_secs();
+        let nanoseconds = Some(amount.subsec_nanos()).filter(|&n| n != 0);
         let op = match index % 14 {
             0 => Op::Between {
                 a: b.to_string(),
                 b: t,
             },
-            1 => Op::Add { t, seconds },
-            2 => Op::Sub { t, seconds },
+            1 => Op::Add {
+                t,
+                seconds,
+                nanoseconds,
+            },
+            2 => Op::Sub {
+                t,
+                seconds,
+                nanoseconds,
+            },
             3 => Op::NextPeriod { t },
             4 => Op::PreviousPeriod { t },
             5 => Op::IsWorking { t },

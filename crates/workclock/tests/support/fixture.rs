@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use jiff::civil::{Date, Time};
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::spec::ScheduleSpec;
@@ -42,10 +42,14 @@ pub enum Op {
     Add {
         t: String,
         seconds: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        nanoseconds: Option<i32>,
     },
     Sub {
         t: String,
         seconds: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        nanoseconds: Option<i32>,
     },
     NextPeriod {
         t: String,
@@ -96,7 +100,6 @@ pub enum Op {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Expect {
-    Seconds(i64),
     Instant(String),
     Period([String; 2]),
     Working(bool),
@@ -110,12 +113,17 @@ pub enum Expect {
     Count(i64),
     Date(String),
     Error(String),
+    #[serde(untagged)]
+    Worked {
+        seconds: i64,
+        nanoseconds: Option<i32>,
+    },
 }
 
 /// What an operation returned, in the form the fixture expects.
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
-    Seconds(i64),
+    Worked(SignedDuration),
     Instant(Timestamp),
     Period(Range<Timestamp>),
     Working(bool),
@@ -133,7 +141,10 @@ impl Case {
     /// The expected outcome, or the fixture's name for the expected error.
     pub fn expected(&self) -> Result<Outcome, &str> {
         match &self.expect {
-            Expect::Seconds(s) => Ok(Outcome::Seconds(*s)),
+            Expect::Worked {
+                seconds,
+                nanoseconds,
+            } => Ok(Outcome::Worked(duration(*seconds, *nanoseconds))),
             Expect::Instant(t) => Ok(Outcome::Instant(instant(t))),
             Expect::Period([start, end]) => Ok(Outcome::Period(instant(start)..instant(end))),
             Expect::Working(w) => Ok(Outcome::Working(*w)),
@@ -157,6 +168,10 @@ impl Case {
 
 pub fn instant(s: &str) -> Timestamp {
     s.parse().expect("fixture instant is RFC 3339")
+}
+
+pub fn duration(seconds: i64, nanoseconds: Option<i32>) -> SignedDuration {
+    SignedDuration::new(seconds, nanoseconds.unwrap_or(0))
 }
 
 pub fn date(s: &str) -> Date {

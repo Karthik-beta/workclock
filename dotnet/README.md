@@ -1,6 +1,6 @@
 # workclock for .NET
 
-A .NET 8 binding of the workclock [C ABI](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md). It is
+A .NET 10 binding of the workclock [C ABI](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md). It is
 not published to NuGet.
 
 The NuGet package carries the native library for `linux-x64`, `linux-arm64`
@@ -26,19 +26,20 @@ var due = schedule.Add(DateTimeOffset.UtcNow, TimeSpan.FromHours(4));
 
 Schedules are built from [schedule format v1](https://github.com/Karthik-beta/workclock/blob/main/spec/schedule-v1.md)
 documents, including combined schedules. `HolidayRules.Expand` takes one
-recurring holiday group. Errors are subclasses of `WorkclockException`, one for
+recurring holiday group, whose `years` is an inclusive `[first, last]` pair and
+not a list of years. Errors are subclasses of `WorkclockException`, one for
 each ABI error code. A `Schedule` can be shared between threads.
 
 ## Precision and range
 
 - Returned instants are in UTC, whatever the offset of the input.
-- `Between` truncates toward zero to whole seconds.
-- `Add` and `Sub` accept whole seconds only and throw `ArgumentException`
-  otherwise.
-- `DateTimeOffset` has 100 ns resolution. A result that is finer, which needs
-  schedule times with more than seven fraction digits, throws
-  `OutOfRangeException` instead of being rounded. So does a result before
-  year 1.
+- Instants are `DateTimeOffset`s. A `DateTime` of kind `Utc` or `Local` works
+  too. One of kind `Unspecified` throws `ArgumentException`, because converting
+  it would use the time zone of the machine.
+- `DateTimeOffset` and `TimeSpan` have 100 ns resolution, and durations keep all
+  of it. A result that is finer, which needs schedule times with more than seven
+  fraction digits, throws `OutOfRangeException` instead of being rounded. So do
+  a result before year 1 and an instant after `9999-12-30T22:00:00.9999999Z`.
 
 ## Test
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -21,6 +22,7 @@ var monday = At("2026-01-05T09:00:00Z");
 
 ErrorMapping();
 Precision();
+DateTimes();
 Disposal();
 Concurrency();
 for (var i = 0; i < args.Length; i += 2)
@@ -85,6 +87,9 @@ void ErrorMapping()
     Throws<OutOfRangeException>(
         () => office.Add(At("9999-12-30T16:00:00Z"), TimeSpan.FromHours(2)), "engine range");
     Throws<OutOfRangeException>(() => office.IsWorking(DateTimeOffset.MaxValue), "input range");
+    var last = At("9999-12-30T22:00:00.9999999Z");
+    Check(!office.IsWorking(last), "last instant");
+    Throws<OutOfRangeException>(() => office.IsWorking(last.AddTicks(1)), "after the last instant");
     Throws<InvalidHolidayRuleException>(
         () => HolidayRules.Expand("""{"years":[2026,2026],"holidays":[{"type":"fixed","month":13,"day":1}]}"""),
         "month 13");
@@ -101,17 +106,66 @@ void ErrorMapping()
 void Precision()
 {
     using var office = Schedule.FromJson(Office);
-    Throws<ArgumentException>(() => office.Add(monday, TimeSpan.FromMilliseconds(1500)), "fraction of a second");
-    Check(office.Between(monday, monday.AddMilliseconds(1500)) == TimeSpan.FromSeconds(1), "between truncates");
+    foreach (var ticks in new long[] { 1, 6_000_000, 10_000_000, 15_000_001 })
+    {
+        var part = TimeSpan.FromTicks(ticks);
+        Check(office.Between(monday, monday + part) == part, $"between {part}");
+        Check(office.Between(monday + part, monday) == -part, $"between -{part}");
+        Check(office.Add(monday, part) == monday + part, $"add {part}");
+        Check(office.Add(monday + part, -part) == monday, $"add -{part}");
+        Check(office.Sub(monday + part, part) == monday, $"sub {part}");
+        Check(office.Sub(monday, -part) == monday + part, $"sub -{part}");
+    }
+
+    var (evening, night, morning) =
+        (At("2026-01-05T16:59:59.4Z"), At("2026-01-05T20:00:00Z"), At("2026-01-06T09:00:00.6Z"));
+    var parts = office.Between(evening, night) + office.Between(night, morning);
+    Check(parts == TimeSpan.FromMilliseconds(1200), "two 0.6 s parts");
+    Check(office.Add(evening, parts) == morning, "fraction across a night");
     Check(office.Add(monday.AddTicks(1), TimeSpan.Zero) == monday.AddTicks(1), "tick round trip");
 
     using var tick = Schedule.FromJson(Office.Replace("09:00", "09:00:00.0000001"));
     Check(tick.NextPeriod(At("2026-01-05T00:00:00Z")).Start == monday.AddTicks(1), "100 ns result");
     using var nano = Schedule.FromJson(Office.Replace("09:00", "09:00:00.000000001"));
     Throws<OutOfRangeException>(() => nano.NextPeriod(At("2026-01-05T00:00:00Z")), "1 ns result");
+    Throws<OutOfRangeException>(() => nano.Between(monday, monday.AddSeconds(1)), "1 ns duration");
 
     var offset = new DateTimeOffset(2026, 1, 5, 10, 0, 0, TimeSpan.FromHours(1));
     Check(office.Status(offset) == new Status(true, At("2026-01-05T17:00:00Z"), null), "offset input");
+}
+
+void DateTimes()
+{
+    using var office = Schedule.FromJson(Office);
+    var local = monday.LocalDateTime;
+    Check(office.Between(monday.UtcDateTime, local.AddHours(1)) == TimeSpan.FromHours(1), "UTC and local");
+    Check(office.Add(local, TimeSpan.FromHours(1)) == monday.AddHours(1), "local");
+
+    // A missing overload, also for a mix of the two types, would convert silently.
+    int expected = 0, actual = 0;
+    foreach (var method in typeof(Schedule).GetMethods(BindingFlags.Public | BindingFlags.Instance))
+    {
+        var types = method.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
+        if (!types.Contains(typeof(DateTime)))
+        {
+            expected += (1 << types.Count(type => type == typeof(DateTimeOffset))) - 1;
+            continue;
+        }
+
+        actual++;
+        var arguments = types.Select(type => type switch
+        {
+            _ when type == typeof(DateTime) => new DateTime(2026, 1, 5, 9, 0, 0),
+            _ when type == typeof(DateTimeOffset) => monday,
+            _ when type == typeof(TimeSpan) => TimeSpan.Zero,
+            _ => (object?)null,
+        }).ToArray();
+        Throws<ArgumentException>(
+            () => method.Invoke(office, BindingFlags.DoNotWrapExceptions, null, arguments, null),
+            $"unspecified kind: {method}");
+    }
+
+    Check(actual == expected && actual > 0, $"{actual} DateTime overloads, expected {expected}");
 }
 
 void Disposal()
@@ -204,18 +258,28 @@ static JsonObject Run(JsonElement record)
     string Text(string name) => input.GetProperty(name).GetString()!;
     DateTimeOffset T(string name) => At(Text(name));
     DateOnly D(string name) => DateOnly.Parse(Text(name), CultureInfo.InvariantCulture);
-    TimeSpan Seconds() => new(input.GetProperty("seconds").GetInt64() * TimeSpan.TicksPerSecond);
+    TimeSpan Duration() => new(
+        (input.GetProperty("seconds").GetInt64() * TimeSpan.TicksPerSecond)
+        + ((input.TryGetProperty("nanoseconds", out var part) ? part.GetInt64() : 0) / TimeSpan.NanosecondsPerTick));
 
     switch (op)
     {
         case "build":
             return new() { ["built"] = true };
         case "between":
-            return new() { ["seconds"] = schedule.Between(T("a"), T("b")).Ticks / TimeSpan.TicksPerSecond };
+            var worked = schedule.Between(T("a"), T("b")).Ticks;
+            var duration = new JsonObject();
+            if (worked % TimeSpan.TicksPerSecond != 0)
+            {
+                duration["nanoseconds"] = worked % TimeSpan.TicksPerSecond * TimeSpan.NanosecondsPerTick;
+            }
+
+            duration["seconds"] = worked / TimeSpan.TicksPerSecond;
+            return duration;
         case "add":
-            return new() { ["instant"] = Stamp(schedule.Add(T("t"), Seconds())) };
+            return new() { ["instant"] = Stamp(schedule.Add(T("t"), Duration())) };
         case "sub":
-            return new() { ["instant"] = Stamp(schedule.Sub(T("t"), Seconds())) };
+            return new() { ["instant"] = Stamp(schedule.Sub(T("t"), Duration())) };
         case "is_working":
             return new() { ["working"] = schedule.IsWorking(T("t")) };
         case "status":

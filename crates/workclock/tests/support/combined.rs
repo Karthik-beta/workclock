@@ -3,22 +3,23 @@
 
 //! Execute fixture operations on a combined schedule.
 
-use jiff::SignedDuration;
 use workclock::{CombinedSchedule, Error, Status};
 
-use super::fixture::{instant, Op, Outcome};
+use super::fixture::{duration, instant, Op, Outcome};
 
 pub fn run(schedule: &CombinedSchedule, op: &Op) -> Result<Outcome, Error> {
     Ok(match op {
-        Op::Between { a, b } => {
-            Outcome::Seconds(schedule.between(instant(a), instant(b)).as_secs())
-        }
-        Op::Add { t, seconds } => {
-            Outcome::Instant(schedule.add(instant(t), SignedDuration::from_secs(*seconds))?)
-        }
-        Op::Sub { t, seconds } => {
-            Outcome::Instant(schedule.sub(instant(t), SignedDuration::from_secs(*seconds))?)
-        }
+        Op::Between { a, b } => Outcome::Worked(schedule.between(instant(a), instant(b))),
+        Op::Add {
+            t,
+            seconds,
+            nanoseconds,
+        } => Outcome::Instant(schedule.add(instant(t), duration(*seconds, *nanoseconds))?),
+        Op::Sub {
+            t,
+            seconds,
+            nanoseconds,
+        } => Outcome::Instant(schedule.sub(instant(t), duration(*seconds, *nanoseconds))?),
         Op::NextPeriod { t } => Outcome::Period(schedule.next_period(instant(t))?),
         Op::PreviousPeriod { t } => Outcome::Period(schedule.previous_period(instant(t))?),
         Op::Status { t } => match schedule.status(instant(t)) {

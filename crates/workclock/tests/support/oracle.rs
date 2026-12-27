@@ -6,7 +6,8 @@
 //! It decides for every minute separately whether that minute is working time,
 //! and never builds or merges intervals. That makes it slow but easy to check
 //! against the spec by reading. Most operations assume whole minutes.
-//! `between` uses whole seconds for sub-minute inputs. Change searches
+//! `between` uses whole seconds or milliseconds for finer inputs, and `add` and
+//! `sub` use milliseconds for amounts that are not whole minutes. Change searches
 //! allow sub-minute queries on minute-aligned rules.
 
 use std::collections::BTreeSet;
@@ -19,6 +20,7 @@ use jiff::{SignedDuration, Timestamp};
 use super::spec::{HolidaySpec, RuleSpec, ScheduleSpec, SpecialDaySpec};
 
 const MINUTE: SignedDuration = SignedDuration::from_mins(1);
+const MILLISECOND: SignedDuration = SignedDuration::from_millis(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OracleError {
@@ -128,7 +130,9 @@ impl Oracle {
             .chain(&self.breaks)
             .flat_map(|r| [r.start, r.end])
             .chain(self.special_days.iter().flat_map(|s| [s.start, s.end]));
-        let tick = if a.as_second() % 60 != 0
+        let tick = if a.subsec_nanosecond() != 0 || b.subsec_nanosecond() != 0 {
+            MILLISECOND
+        } else if a.as_second() % 60 != 0
             || b.as_second() % 60 != 0
             || boundaries.any(|time| time.second() != 0)
         {
@@ -151,16 +155,17 @@ impl Oracle {
         if d.is_negative() {
             return self.sub(t, -d);
         }
+        let tick = tick(d);
         let mut left = d;
         let mut idle = SignedDuration::ZERO;
         let mut x = t;
         while left.is_positive() {
-            let next = x.checked_add(MINUTE).map_err(|_| OracleError::OutOfRange)?;
+            let next = x.checked_add(tick).map_err(|_| OracleError::OutOfRange)?;
             if self.is_working(x) {
-                left -= MINUTE;
+                left -= tick;
                 idle = SignedDuration::ZERO;
             } else {
-                idle += MINUTE;
+                idle += tick;
                 if idle > self.search_limit {
                     return Err(OracleError::NoWorkingTime);
                 }
@@ -174,16 +179,17 @@ impl Oracle {
         if d.is_negative() {
             return self.add(t, -d);
         }
+        let tick = tick(d);
         let mut left = d;
         let mut idle = SignedDuration::ZERO;
         let mut x = t;
         while left.is_positive() {
-            let prev = x.checked_sub(MINUTE).map_err(|_| OracleError::OutOfRange)?;
+            let prev = x.checked_sub(tick).map_err(|_| OracleError::OutOfRange)?;
             if self.is_working(prev) {
-                left -= MINUTE;
+                left -= tick;
                 idle = SignedDuration::ZERO;
             } else {
-                idle += MINUTE;
+                idle += tick;
                 if idle > self.search_limit {
                     return Err(OracleError::NoWorkingTime);
                 }
@@ -431,6 +437,15 @@ impl Oracle {
 
     fn on_break(&self, t: Timestamp) -> bool {
         self.breaks.iter().any(|r| r.contains(t, &BTreeSet::new()))
+    }
+}
+
+/// How finely `add` and `sub` walk to work off `d` exactly.
+fn tick(d: SignedDuration) -> SignedDuration {
+    if d.as_nanos() % MINUTE.as_nanos() == 0 {
+        MINUTE
+    } else {
+        MILLISECOND
     }
 }
 

@@ -72,6 +72,9 @@ impl HolidayRules {
 
     /// Returns the holidays whose dates, once observed, fall in some years.
     ///
+    /// `years` holds every year to include, so `[2026, 2030]` means only those
+    /// two. The `years` of a schedule document is a `[first, last]` pair instead.
+    ///
     /// The years next to each one are worked out too, so a holiday observed
     /// across New Year is included in the year it is observed in. Each date
     /// extends the search bound of a schedule by seven days, so expand only the

@@ -7,7 +7,8 @@
 // It decides for every minute separately whether that minute is working time,
 // and never builds or merges intervals. That makes it slow but easy to check
 // against the spec by reading. Most operations assume whole minutes.
-// `between` uses whole seconds for sub-minute inputs. Change searches
+// `between` uses whole seconds or milliseconds for finer inputs, and `add` and
+// `sub` use milliseconds for amounts that are not whole minutes. Change searches
 // allow sub-minute queries on minute-aligned rules.
 // Instants and durations are milliseconds, and time zones come from `Intl`.
 // Dates are `YYYY-MM-DD` strings outside and days since 1970-01-01 inside.
@@ -102,8 +103,9 @@ export class Oracle {
       return 0 - this.between(b, a);
     }
     const shifts = [...this.workdays, ...this.breaks, ...this.specialDays];
-    const tick =
-      a % MINUTE || b % MINUTE || shifts.some((r) => r.start % MINUTE || r.end % MINUTE)
+    const tick = a % 1000 || b % 1000
+      ? 1
+      : a % MINUTE || b % MINUTE || shifts.some((r) => r.start % MINUTE || r.end % MINUTE)
         ? 1000
         : MINUTE;
     let total = 0;
@@ -119,15 +121,16 @@ export class Oracle {
     if (d < 0) {
       return this.sub(t, -d);
     }
+    const tick = walkTick(d);
     let left = d;
     let idle = 0;
     let x = t;
     while (left > 0) {
-      const next = step(x, MINUTE);
+      const next = step(x, tick);
       if (this.isWorking(x)) {
-        left -= MINUTE;
+        left -= tick;
         idle = 0;
-      } else if ((idle += MINUTE) > this.searchLimit) {
+      } else if ((idle += tick) > this.searchLimit) {
         throw new OracleError("no_working_time");
       }
       x = next;
@@ -139,15 +142,16 @@ export class Oracle {
     if (d < 0) {
       return this.add(t, -d);
     }
+    const tick = walkTick(d);
     let left = d;
     let idle = 0;
     let x = t;
     while (left > 0) {
-      const previous = step(x, -MINUTE);
+      const previous = step(x, -tick);
       if (this.isWorking(previous)) {
-        left -= MINUTE;
+        left -= tick;
         idle = 0;
-      } else if ((idle += MINUTE) > this.searchLimit) {
+      } else if ((idle += tick) > this.searchLimit) {
         throw new OracleError("no_working_time");
       }
       x = previous;
@@ -516,6 +520,11 @@ function timeOfDay(text: string): number {
 /** Monday is 0; 1970-01-01, day 0, was a Thursday. */
 function weekday(day: number): number {
   return (((day + 3) % 7) + 7) % 7;
+}
+
+/** How finely `add` and `sub` walk to work off `d` exactly. */
+function walkTick(d: number): number {
+  return d % MINUTE === 0 ? MINUTE : 1;
 }
 
 function step(x: number, by: number): number {

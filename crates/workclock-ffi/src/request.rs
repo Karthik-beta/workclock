@@ -55,6 +55,19 @@ struct At {
 struct Shift {
     t: String,
     seconds: i64,
+    #[serde(default)]
+    nanoseconds: i64,
+}
+
+impl Shift {
+    fn duration(&self) -> Result<SignedDuration, Failure> {
+        let nanoseconds = i32::try_from(self.nanoseconds)
+            .ok()
+            .filter(|n| (-999_999_999..=999_999_999).contains(n))
+            .filter(|n| self.seconds.signum() * i64::from(n.signum()) >= 0)
+            .ok_or(Failure("invalid_value"))?;
+        Ok(SignedDuration::new(self.seconds, nanoseconds))
+    }
 }
 
 #[derive(Deserialize)]
@@ -178,16 +191,21 @@ impl Request {
         };
 
         Ok(match self {
-            Self::Add(Object(Shift { t, seconds })) => {
-                let result = metered()?.add(instant(&t)?, SignedDuration::from_secs(seconds))?;
+            Self::Add(Object(shift)) => {
+                let result = metered()?.add(instant(&shift.t)?, shift.duration()?)?;
                 json!({ "instant": result.to_string() })
             }
-            Self::Sub(Object(Shift { t, seconds })) => {
-                let result = metered()?.sub(instant(&t)?, SignedDuration::from_secs(seconds))?;
+            Self::Sub(Object(shift)) => {
+                let result = metered()?.sub(instant(&shift.t)?, shift.duration()?)?;
                 json!({ "instant": result.to_string() })
             }
             Self::Between(Object(Pair { a, b })) => {
-                json!({ "seconds": metered()?.between(instant(&a)?, instant(&b)?).as_secs() })
+                let worked = metered()?.between(instant(&a)?, instant(&b)?);
+                let mut result = json!({ "seconds": worked.as_secs() });
+                if worked.subsec_nanos() != 0 {
+                    result["nanoseconds"] = json!(worked.subsec_nanos());
+                }
+                result
             }
             Self::Periods(Object(Pair { a, b })) => {
                 let periods = metered()?.periods(instant(&a)?, instant(&b)?, MAX_PERIODS + 1);
@@ -328,6 +346,97 @@ mod tests {
             execute_request(Some(&schedule), minimum),
             json!({"error": "out_of_range"})
         );
+    }
+
+    #[test]
+    fn durations_keep_nanoseconds() {
+        let schedule = schedule();
+        let run = |op: &str, input: Value| {
+            let request = json!({ "op": op, "input": input }).to_string();
+            execute_request(Some(&schedule), request.as_bytes())
+        };
+        // Friday's last 0.4 s and one nanosecond, then Monday's first 0.2 s.
+        let (friday, monday) = ("2026-01-09T16:59:59.599999999Z", "2026-01-12T09:00:00.2Z");
+        for (a, b, expected) in [
+            (
+                friday,
+                monday,
+                json!({ "seconds": 0, "nanoseconds": 600_000_001 }),
+            ),
+            (
+                monday,
+                friday,
+                json!({ "seconds": 0, "nanoseconds": -600_000_001 }),
+            ),
+            (
+                "2026-01-05T09:00:01.5Z",
+                "2026-01-05T09:00:00Z",
+                json!({ "seconds": -1, "nanoseconds": -500_000_000 }),
+            ),
+            (
+                "2026-01-05T09:00:00.5Z",
+                "2026-01-05T09:00:01.5Z",
+                json!({ "seconds": 1 }),
+            ),
+        ] {
+            let result = run("between", json!({ "a": a, "b": b }));
+            assert_eq!(result, expected, "{a} {b}");
+            // Every result is a valid argument, and adds back exactly.
+            let mut input = result;
+            input["t"] = json!(a);
+            let end: Timestamp = b.parse().unwrap();
+            assert_eq!(run("add", input), json!({ "instant": end.to_string() }));
+        }
+
+        let t = "2026-01-05T09:00:00Z";
+        for (seconds, nanoseconds, error) in [
+            (0, 1_000_000_000_i64, "invalid_value"),
+            (0, -1_000_000_000, "invalid_value"),
+            (0, i64::from(i32::MIN), "invalid_value"),
+            (0, i64::MIN, "invalid_value"),
+            (1, -1, "invalid_value"),
+            (-1, 1, "invalid_value"),
+            (i64::MAX, 999_999_999, "out_of_range"),
+            (i64::MIN, -999_999_999, "out_of_range"),
+        ] {
+            for op in ["add", "sub"] {
+                let input = json!({ "t": t, "seconds": seconds, "nanoseconds": nanoseconds });
+                assert_eq!(
+                    run(op, input),
+                    json!({ "error": error }),
+                    "{op} {seconds} {nanoseconds}"
+                );
+            }
+        }
+        for nanoseconds in [json!(null), json!(0.5), json!("1")] {
+            let input = json!({ "t": t, "seconds": 0, "nanoseconds": nanoseconds });
+            assert_eq!(run("add", input), json!({ "error": "invalid_json" }));
+        }
+        // `seconds` stays required.
+        let input = json!({ "t": t, "nanoseconds": 1 });
+        assert_eq!(run("add", input), json!({ "error": "invalid_json" }));
+    }
+
+    /// The bindings check these bounds before they call.
+    #[test]
+    fn instants_reach_the_ends_of_the_engine_range() {
+        let schedule = schedule();
+        for (t, expected) in [
+            ("-009999-01-02T01:59:59Z", json!({ "working": false })),
+            (
+                "9999-12-30T22:00:00.999999999Z",
+                json!({ "working": false }),
+            ),
+            (
+                "-009999-01-02T01:59:58Z",
+                json!({ "error": "invalid_value" }),
+            ),
+            ("9999-12-30T22:00:01Z", json!({ "error": "invalid_value" })),
+        ] {
+            let request = json!({ "op": "is_working", "input": { "t": t } }).to_string();
+            let result = execute_request(Some(&schedule), request.as_bytes());
+            assert_eq!(result, expected, "{t}");
+        }
     }
 
     #[test]

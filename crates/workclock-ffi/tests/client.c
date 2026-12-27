@@ -39,6 +39,10 @@ int main(void) {
         "\"b\":\"2026-01-05T10:30:00+00:00\"}}", "{\"seconds\":5400}");
     request(schedule, "{\"op\":\"sub\",\"input\":{\"t\":\"2026-01-05T10:00:00Z\",\"seconds\":3600}}",
         "{\"instant\":\"2026-01-05T09:00:00Z\"}");
+    request(schedule, "{\"op\":\"between\",\"input\":{\"a\":\"2026-01-05T09:00:00Z\","
+        "\"b\":\"2026-01-05T09:00:01.5Z\"}}", "{\"nanoseconds\":500000000,\"seconds\":1}");
+    request(schedule, "{\"op\":\"add\",\"input\":{\"t\":\"2026-01-05T09:00:00Z\",\"seconds\":1,"
+        "\"nanoseconds\":500000000}}", "{\"instant\":\"2026-01-05T09:00:01.5Z\"}");
     request(schedule, "{\"op\":\"status\",\"input\":{\"t\":\"2026-01-05T09:00:00Z\"}}",
         "{\"status\":{\"change\":\"2026-01-05T17:00:00Z\",\"is_open\":true}}");
     request(schedule, "{\"op\":\"periods\",\"input\":{\"a\":\"2026-01-05T08:00:00Z\","

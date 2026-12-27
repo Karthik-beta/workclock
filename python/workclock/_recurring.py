@@ -257,8 +257,10 @@ class HolidayRules:
     ) -> Holidays:
         """Return the `Holidays` whose dates, once observed, fall in ``years``.
 
-        ``years`` is one year or several, such as ``range(2026, 2031)``. The
-        years next to each one are worked out too, so a holiday observed
+        ``years`` is one year or several, such as ``range(2026, 2031)``. It
+        holds every year to include, so ``[2026, 2030]`` means only those two;
+        the ``years`` of a schedule document is a ``[first, last]`` pair
+        instead. The years next to each one are worked out too, so a holiday observed
         across New Year is included in the year it is observed in.
         ``time_zone`` is that of the `Holidays`. Each date extends the search
         bound of a schedule by seven days, so expand only the years it needs.
