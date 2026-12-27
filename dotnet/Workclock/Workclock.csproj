@@ -32,7 +32,12 @@
     <NativeAsset Include="$(ArchivePrefix)x86_64-pc-windows-msvc/bin/workclock_ffi.dll"
                  PackagePath="runtimes/win-x64/native/" />
     <None Include="@(NativeAsset)" Pack="true" />
-    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <!-- Notices of the Rust crates and standard library linked into each library. -->
+    <None Include="$(ArchivePrefix)x86_64-unknown-linux-gnu/LICENSE-*" Pack="true" PackagePath="licenses/linux-x64/" />
+    <None Include="$(ArchivePrefix)aarch64-unknown-linux-gnu/LICENSE-*" Pack="true" PackagePath="licenses/linux-arm64/" />
+    <None Include="$(ArchivePrefix)aarch64-apple-darwin/LICENSE-*" Pack="true" PackagePath="licenses/osx-arm64/" />
+    <None Include="$(ArchivePrefix)x86_64-pc-windows-msvc/LICENSE-*" Pack="true" PackagePath="licenses/win-x64/" />
+    <None Include="../README.md;../../LICENSE" Pack="true" PackagePath="/" />
   </ItemGroup>
   <Target Name="RequireNativeLibraries" BeforeTargets="GenerateNuspec">
     <Error Condition="!Exists('%(NativeAsset.Identity)')" Text="Missing native library: %(NativeAsset.Identity)" />
