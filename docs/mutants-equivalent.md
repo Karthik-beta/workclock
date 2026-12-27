@@ -23,12 +23,11 @@ whose working time repeats the week before. A mutant that turns the skip off,
 or makes a skipped week never count as a previous one, recomputes the week
 and gives the same answer more slowly.
 
-- The `Search::repeats` implementations for `Schedule` and `CombinedSchedule`,
-  `Schedule::dates_repeat` and `Schedule::no_special_date_near`: replace with
-  `false`.
-- `HolidayDates::none_near` and `Shifts::steady`: replace with `false`.
-- `Shifts::steady`: replace `>` with `>=` or `==`. Either only calls more
-  windows unsteady.
+- The `Search::repeats` implementation for `CombinedSchedule` and
+  `Schedule::dates_repeat`: replace with `false`.
+- `HolidayDates::none_near`: replace with `false`.
+- `Shifts::steady`: replace `>` with `>=`. It only calls more windows
+  unsteady.
 - `Search::between`: replace the match guard `whole && self.repeats(lo)`
   with `false`; replace `==` with `!=` in `whole`, after which only the last,
   partial chunk could be a previous week.
@@ -43,9 +42,7 @@ and gives the same answer more slowly.
   replace `>` with `>=`. At the one instant where the dates start or stop
   repeating, no cycle is skipped.
 - `Search::forward` and `Search::backward`, where a walk enters a cycle: replace
-  `<` with `<=` in `left < d`, or `>` with `>=` in `cyclic > CYCLE`. The first
-  enters before any work is found, with no gap, so `Cycle::skip` only skips
-  when the cycle ends in work. The second finds no whole cycle left to skip.
+  `>` with `>=` in `cyclic > CYCLE`. It finds no whole cycle left to skip.
 - `Schedule::advance`: replace `+=` with `*=` in `count += 1`, which keeps
   the count at zero, and `>` with `<` in `count > 0`; either way no week is
   kept to skip.
@@ -145,8 +142,6 @@ crates/workclock/src/holiday.rs: replace HolidayDates::none_near -> bool with fa
 crates/workclock/src/recurring.rs: replace + with - in western_easter
 crates/workclock/src/schedule.rs: replace Schedule::builder -> ScheduleBuilder with Default::default()
 crates/workclock/src/schedule.rs: replace match guard week_end.is_some() && self.dates_repeat(start) with false in Schedule::business_days
-crates/workclock/src/schedule.rs: replace <impl Search for Schedule>::repeats -> bool with false
-crates/workclock/src/schedule.rs: replace Schedule::no_special_date_near -> bool with false
 crates/workclock/src/schedule.rs: replace < with <= in Schedule::advance
 crates/workclock/src/schedule.rs: replace += with *= in Schedule::advance
 crates/workclock/src/schedule.rs: replace > with < in Schedule::advance
@@ -155,16 +150,12 @@ crates/workclock/src/search.rs: replace == with != in Search::between
 crates/workclock/src/search.rs: replace match guard whole && self.repeats(lo) with false in Search::between
 crates/workclock/src/search.rs: replace == with != in Search::forward
 crates/workclock/src/search.rs: replace += with -= in Search::forward
-crates/workclock/src/search.rs: replace < with <= in Search::forward
 crates/workclock/src/search.rs: replace > with >= in Search::forward
 crates/workclock/src/search.rs: replace == with != in Search::backward
 crates/workclock/src/search.rs: replace += with -= in Search::backward
-crates/workclock/src/search.rs: replace < with <= in Search::backward
 crates/workclock/src/search.rs: replace > with >= in Search::backward
 crates/workclock/src/search.rs: replace < with <= in Search::cyclic_after
 crates/workclock/src/search.rs: replace < with <= in Search::cyclic_after
 crates/workclock/src/search.rs: replace > with >= in Search::cyclic_before
-crates/workclock/src/workday.rs: replace Shifts::steady -> bool with false
-crates/workclock/src/workday.rs: replace > with == in Shifts::steady
 crates/workclock/src/workday.rs: replace > with >= in Shifts::steady
 ```
