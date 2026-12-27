@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0-rc.1] - 2026-12-27
+
+### Added
+
+- C and C++: each GitHub release attaches the header, shared and static
+  libraries and a pkg-config file for Linux (x86_64 and arm64), macOS (arm64)
+  and Windows (x86_64) as `workclock-c-<version>-<target>.tar.gz`. Each archive
+  has the license notices of the Rust code linked into the library, and the
+  release adds a CycloneDX SBOM for it. The release's provenance attestation
+  covers both.
+- Website: a [working hours and SLA due date calculator](https://workclock.karthik.nz/calculator/)
+  with shareable links.
+- .NET: a first .NET 10 binding of the C ABI, under `dotnet/`. It is
+  published to NuGet as `Workclock`.
+- Java: a first binding of the C ABI for JDK 25, under `java/`. From
+  0.6.0 it is on Maven Central as `io.github.karthik-beta:workclock`; candidates
+  are not.
+- Python: `between_many`, `add_many` and `sub_many` take a pandas `Series` of
+  zone-aware datetimes and return a `Series` with the same index. A missing
+  value gives a missing result. pandas is not a new dependency.
+- Ruby: a first binding of the C ABI for Ruby 3.3 and later, under `ruby/`.
+  It is published to RubyGems as `workclock`.
+
+### Changed
+
+- C ABI: durations keep fractions of a second. `between` adds a `nanoseconds`
+  member to its result when there is a fraction, and `add` and `sub` accept an
+  optional `nanoseconds`. Fractions were cut off before, so `between` lost up to
+  a second per call. Requests without `nanoseconds` work as before; see
+  "Durations" in `spec/contract-v1.md`.
+- Python: a zone-aware pandas `Series` passed to `between_many`, `add_many` or
+  `sub_many` now returns a `Series`, not a list, and digits below a
+  microsecond raise `ValueError` instead of being dropped. The second argument
+  must be a `Series` with an equal index or a single value.
+- `status`, `next_change`, `previous_change`, `next_period` and
+  `previous_period` are faster when the answer is within a day of the instant:
+  they evaluate that day first instead of a whole week. The answers are the
+  same.
+- The C ABI limits the work of each request. One that needs more returns
+  `limit_exceeded`; see the contract in `spec/contract-v1.md`. The Rust, Python
+  and JavaScript packages are unchanged.
+
+### Fixed
+
+- Expanding recurring holidays with an `observed` policy no longer slows down
+  sharply when many of them fall on the weekend close together. The dates are
+  the same.
+- `between` could be wrong when a range starts within a day of the earliest
+  supported instant, in the year -9999, and spans at least two 400-year
+  cycles. An overnight shift that would start on the day before does not exist,
+  and that difference was counted once for every cycle. `sub` on a combined
+  schedule could miss the right instant there for the same reason.
+- Python: every method that takes a datetime failed with an `AttributeError` on
+  [pendulum](https://pendulum.eustace.io) datetimes, and so did a pendulum
+  duration as an amount. Both now work.
+
 ## [0.5.0] - 2026-12-27
 
 ### Added
@@ -265,7 +321,8 @@ A release candidate for 0.5.0. Its changes are listed under [0.5.0].
 - Examples in Rust, Python and JavaScript: when a support ticket is due and
   how much of its SLA has been used.
 
-[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.6.0-rc.1...HEAD
+[0.6.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.6.0-rc.1
 [0.5.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0
 [0.5.0-rc.2]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0-rc.2
 [0.5.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0-rc.1
