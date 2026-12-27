@@ -5,25 +5,65 @@
 </picture>
 </h1>
 
+When is an 8-hour SLA due, and how many working hours passed between two times?
+The answer has to skip nights, weekends, breaks and holidays in the right time
+zone, and overnight shifts and daylight saving changes make it easy to get wrong.
+
+workclock does that arithmetic for Rust, Python and JavaScript, from one engine.
+
 [![CI](https://github.com/Karthik-beta/workclock/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Karthik-beta/workclock/actions/workflows/ci.yml)
 [![Documentation](https://img.shields.io/badge/docs-workclock.karthik.nz-blue)](https://workclock.karthik.nz/)
-[![Website](https://github.com/Karthik-beta/workclock/actions/workflows/website.yml/badge.svg?branch=main)](https://github.com/Karthik-beta/workclock/actions/workflows/website.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Karthik-beta/workclock/badge)](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17767/badge)](https://www.bestpractices.dev/projects/17767)
-[![OpenSSF Baseline](https://www.bestpractices.dev/projects/17767/baseline)](https://www.bestpractices.dev/projects/17767)
-[![SLSA 2](https://slsa.dev/images/gh-badge-level2.svg)](https://github.com/Karthik-beta/workclock/attestations)
-[![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](https://github.com/Karthik-beta/workclock/blob/main/CODE_OF_CONDUCT.md)
-[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/en/v1.0.0/)
-[![skills.sh](https://skills.sh/b/Karthik-beta/workclock)](https://skills.sh/Karthik-beta/workclock)
-[![Context7](https://img.shields.io/badge/Context7-verified-brightgreen)](https://context7.com/karthik-beta/workclock)
-[![DeepWiki](https://img.shields.io/badge/DeepWiki-ask-blue)](https://deepwiki.com/Karthik-beta/workclock)
 [![crates.io](https://img.shields.io/crates/v/workclock?label=crates.io)](https://crates.io/crates/workclock)
-[![docs.rs](https://img.shields.io/docsrs/workclock?label=docs.rs)](https://docs.rs/workclock)
 [![PyPI](https://img.shields.io/pypi/v/workclock?label=PyPI)](https://pypi.org/project/workclock/)
 [![npm](https://img.shields.io/npm/v/workclock?label=npm)](https://www.npmjs.com/package/workclock)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Karthik-beta/workclock/blob/main/LICENSE)
-[![Software Heritage](https://archive.softwareheritage.org/badge/origin/https://github.com/Karthik-beta/workclock/)](https://archive.softwareheritage.org/browse/origin/?origin_url=https://github.com/Karthik-beta/workclock)
-[![REUSE status](https://api.reuse.software/badge/github.com/Karthik-beta/workclock)](https://api.reuse.software/info/github.com/Karthik-beta/workclock)
+
+## Example
+
+A support desk in London works 09:00–17:00 on weekdays with a lunch hour,
+and is closed on 25 and 28 December 2026. A ticket opened at 16:30 on
+Christmas Eve with an 8-hour SLA is due at 09:30 on 30 December.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Karthik-beta/workclock/main/docs/assets/week-strip-dark.svg">
+  <img alt="Week strip of the scenario: the 8 hours count from 16:30 on Thursday 24, all of Tuesday 29 and Wednesday 30 until 09:30, skipping the holidays on 25 and 28 December and the weekend." src="https://raw.githubusercontent.com/Karthik-beta/workclock/main/docs/assets/week-strip-light.svg">
+</picture>
+
+In Python:
+
+```python
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from workclock import Break, Holidays, Schedule, WorkDay
+
+london = ZoneInfo("Europe/London")
+support = Schedule(
+    [
+        WorkDay(time(9), time(17)),  # Monday to Friday by default
+        Break(time(12), time(13)),
+        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
+    ],
+    time_zone=london,
+)
+
+opened = datetime(2026, 12, 24, 16, 30, tzinfo=london)
+support.add(opened, hours=8)  # 2026-12-30 09:30, London time
+support.between(opened, datetime(2026, 12, 29, 11, tzinfo=london))  # 2:30:00
+```
+
+## Install
+
+```sh
+cargo add workclock jiff
+pip install workclock
+uv add workclock
+npm i workclock
+```
+
+The Rust API takes and returns [jiff](https://docs.rs/jiff) 1.x types, so
+Rust code depends on jiff too.
+
+## Overview
 
 Fast, correct business-time arithmetic (working hours, SLAs, shifts) for Rust,
 Python and JavaScript — a maintained replacement for
@@ -51,18 +91,6 @@ At a glance:
 
 > **Status:** pre-1.0; the API may still change in a minor release.
 
-## Install
-
-```sh
-cargo add workclock jiff
-pip install workclock
-uv add workclock
-npm i workclock
-```
-
-The Rust API takes and returns [jiff](https://docs.rs/jiff) 1.x types, so
-Rust code depends on jiff too.
-
 ## Use cases
 
 - [Support-ticket SLAs](https://workclock.karthik.nz/docs/guides/support-slas/): when is a ticket
@@ -75,15 +103,6 @@ Rust code depends on jiff too.
   does an order after the cutoff ship on, and which date is 10 business days away?
 
 ## Quickstart
-
-A support desk in London works 09:00–17:00 on weekdays with a lunch hour,
-and is closed on 25 and 28 December 2026. A ticket opened at 16:30 on
-Christmas Eve with an 8-hour SLA is due at 09:30 on 30 December.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Karthik-beta/workclock/main/docs/assets/week-strip-dark.svg">
-  <img alt="Week strip of the scenario: the 8 hours count from 16:30 on Thursday 24, all of Tuesday 29 and Wednesday 30 until 09:30, skipping the holidays on 25 and 28 December and the weekend." src="https://raw.githubusercontent.com/Karthik-beta/workclock/main/docs/assets/week-strip-light.svg">
-</picture>
 
 ### Rust
 
@@ -114,26 +133,7 @@ API documentation is on [docs.rs](https://docs.rs/workclock).
 
 ### Python
 
-```python
-from datetime import date, datetime, time
-from zoneinfo import ZoneInfo
-
-from workclock import Break, Holidays, Schedule, WorkDay
-
-london = ZoneInfo("Europe/London")
-support = Schedule(
-    [
-        WorkDay(time(9), time(17)),  # Monday to Friday by default
-        Break(time(12), time(13)),
-        Holidays([date(2026, 12, 25), date(2026, 12, 28)]),
-    ],
-    time_zone=london,
-)
-
-opened = datetime(2026, 12, 24, 16, 30, tzinfo=london)
-support.add(opened, hours=8)  # 2026-12-30 09:30, London time
-support.between(opened, datetime(2026, 12, 29, 11, tzinfo=london))  # 2:30:00
-```
+The [example at the top](#example) is in Python.
 
 `between_many`, `add_many` and `sub_many` take lists or NumPy arrays and
 process them in one call. Most code written for businesstimedelta runs
@@ -295,6 +295,23 @@ a bundled copy on Windows. On a Linux image without tzdata, as some slim and
 distroless images are, every named zone, even `"UTC"`, is an unknown-zone
 error. Install the `tzdata` package, point `TZDIR` at a zoneinfo directory,
 or enable jiff's `tzdb-bundle-always` feature to bundle the database.
+
+## Project health
+
+[![Website](https://github.com/Karthik-beta/workclock/actions/workflows/website.yml/badge.svg?branch=main)](https://github.com/Karthik-beta/workclock/actions/workflows/website.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Karthik-beta/workclock/badge)](https://scorecard.dev/viewer/?uri=github.com/Karthik-beta/workclock)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17767/badge)](https://www.bestpractices.dev/projects/17767)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/17767/baseline)](https://www.bestpractices.dev/projects/17767)
+[![SLSA 2](https://slsa.dev/images/gh-badge-level2.svg)](https://github.com/Karthik-beta/workclock/attestations)
+[![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](https://github.com/Karthik-beta/workclock/blob/main/CODE_OF_CONDUCT.md)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-%23FE5196?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/en/v1.0.0/)
+[![skills.sh](https://skills.sh/b/Karthik-beta/workclock)](https://skills.sh/Karthik-beta/workclock)
+[![Context7](https://img.shields.io/badge/Context7-verified-brightgreen)](https://context7.com/karthik-beta/workclock)
+[![DeepWiki](https://img.shields.io/badge/DeepWiki-ask-blue)](https://deepwiki.com/Karthik-beta/workclock)
+[![docs.rs](https://img.shields.io/docsrs/workclock?label=docs.rs)](https://docs.rs/workclock)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Karthik-beta/workclock/blob/main/LICENSE)
+[![Software Heritage](https://archive.softwareheritage.org/badge/origin/https://github.com/Karthik-beta/workclock/)](https://archive.softwareheritage.org/browse/origin/?origin_url=https://github.com/Karthik-beta/workclock)
+[![REUSE status](https://api.reuse.software/badge/github.com/Karthik-beta/workclock)](https://api.reuse.software/info/github.com/Karthik-beta/workclock)
 
 ## Contributing
 
