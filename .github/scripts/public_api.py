@@ -6,6 +6,7 @@
 CI compares the file with the source, so a change to the API shows up in
 review. It reads the source instead of compiling it, which needs no nightly
 Rust. Auto traits are not in the snapshot; the assertions in lib.rs check them.
+Modules marked `#[doc(hidden)]` are not public API and are left out.
 Run from the repository root:
 
     python3 .github/scripts/public_api.py check
@@ -157,7 +158,13 @@ def render(root: Path) -> str:
     """Describe the public API of the crate under ``root``."""
     source = root / CRATE / "src"
     lib_code = plain((source / "lib.rs").read_text(encoding="utf-8"))
-    lib = list(items(lib_code))
+    lib = [
+        item
+        for item in items(lib_code)
+        if not (
+            item.code.startswith("pub mod ") and "#[doc(hidden)]" in item.attributes
+        )
+    ]
     unbuilt = set(re.findall(NOT_BUILT.pattern + r"\s*mod (\w+);", lib_code))
     skipped = {name for _, name in unbuilt}
     code = list(lib)

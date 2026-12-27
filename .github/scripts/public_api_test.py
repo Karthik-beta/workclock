@@ -165,6 +165,11 @@ def main() -> None:
         crate(root, LIB, SHAPE.replace(old, new))
         fails(root, line)
 
+    # A module hidden from the docs is not public API.
+    hidden = "pub mod __private { pub use crate::shape::Inner; }"
+    crate(root, LIB + "#[doc(hidden)]\n" + hidden, SHAPE)
+    run(["check"], root)
+
     # What the script cannot describe is an error, not a gap.
     for extra in ["pub use shape::*;", "pub mod open {}", "pub trait Open {}"]:
         crate(root, LIB + extra, SHAPE)
