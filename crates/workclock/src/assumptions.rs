@@ -11,8 +11,9 @@ use proptest::sample::Index;
 use proptest::test_runner::Config;
 
 use crate::engine::{resolve, Block};
-use crate::search::{Search, CHUNK, CYCLE};
-use crate::{Break, Holidays, Schedule, SpecialDay, Weekdays, WorkDay};
+use crate::kernel::Chunks;
+use crate::search::{Search, CHUNK};
+use crate::{Break, CombinedSchedule, Holidays, Schedule, SpecialDay, Weekdays, WorkDay};
 
 /// Zones with unusual changes: skipped days, changes at midnight or by half an
 /// hour, the last listed change, and the furthest offsets.
@@ -248,37 +249,110 @@ fn moved(blocks: &[Block], by: SignedDuration) -> Vec<Block> {
         .collect()
 }
 
+impl Case {
+    fn combined(&self, other: &Self, operator: u8) -> CombinedSchedule {
+        match operator {
+            0 => self.schedule.intersect(&other.schedule),
+            1 => self.schedule.union(&other.schedule),
+            _ => self.schedule.minus(&other.schedule),
+        }
+    }
+}
+
+// The checks go through `Chunks`, which is what the proofs speak of.
+fn check_window(source: &impl Search, lo: Timestamp, hi: Timestamp) -> Result<(), TestCaseError> {
+    let blocks = source.blocks(lo, hi);
+    prop_assert!(blocks.iter().all(|b| b.start < b.end), "{:?}", blocks);
+    prop_assert!(
+        blocks.windows(2).all(|pair| pair[0].end < pair[1].start),
+        "{:?}",
+        blocks
+    );
+    let margin = SignedDuration::from_hours(9 * 24);
+    let wide = source.blocks(shifted(lo, -margin), shifted(hi, margin));
+    let inside: Vec<Block> = wide
+        .iter()
+        .filter_map(|b| Block::clipped(b.start, b.end, lo, hi))
+        .collect();
+    prop_assert_eq!(blocks, inside, "[{}, {})", lo, hi);
+    Ok(())
+}
+
+fn check_weeks(source: &impl Search, at: Timestamp) -> Result<(), TestCaseError> {
+    // `repeats` is false where either week leaves the range.
+    if Chunks::repeats(source, at) {
+        let before = source.blocks(at - CHUNK, at);
+        let after = source.blocks(at, at + CHUNK);
+        prop_assert_eq!(moved(&before, CHUNK), after, "at {}", at);
+    }
+    Ok(())
+}
+
+/// Compares `[lo, lo + len)` with the same time `by` later, or the other way
+/// round when `cycles` is negative, inside a span reported as cyclic.
+fn check_cycles<S: Search>(
+    source: &S,
+    near: Timestamp,
+    len: SignedDuration,
+    cycles: i32,
+    backward: bool,
+) -> Result<(), TestCaseError> {
+    let by = <S as Chunks>::cycle() * cycles.abs();
+    let lo = if cycles < 0 {
+        near.checked_sub(by)
+    } else {
+        Ok(near)
+    };
+    let Ok(lo) = lo else { return Ok(()) };
+    let Ok(end) = lo.checked_add(by + len) else {
+        return Ok(());
+    };
+    let span = if backward {
+        source.cyclic_before(end)
+    } else {
+        Chunks::cyclic_after(source, lo)
+    };
+    prop_assert!(!span.is_negative());
+    if cycles != 0 && span >= by + len {
+        let early = source.blocks(lo, lo + len);
+        let late = source.blocks(lo + by, end);
+        prop_assert_eq!(
+            moved(&early, by),
+            late,
+            "[{}, +{:?}) and {:?} later",
+            lo,
+            len,
+            by
+        );
+    }
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(config(2048))]
 
-    /// A chunk's working time is the part of one fixed set inside the chunk,
-    /// so no block is lost or added at its edges.
+    /// A chunk's working time is sorted, merged and the part of one fixed set
+    /// inside the chunk, so no block is lost or added at its edges.
     #[test]
     fn a_chunk_is_a_window_onto_a_wider_one(
-        case in case(),
+        (case, other, operator) in (case(), case(), 0u8..3),
         at in probe(),
         len in length(),
     ) {
         let lo = at.instant(&case);
         let hi = shifted(lo, len);
-        let margin = SignedDuration::from_hours(9 * 24);
-        let wide = case.schedule.working_time(shifted(lo, -margin), shifted(hi, margin));
-        let inside: Vec<Block> = wide
-            .iter()
-            .filter_map(|b| Block::clipped(b.start, b.end, lo, hi))
-            .collect();
-        prop_assert_eq!(case.schedule.working_time(lo, hi), inside, "[{}, {})", lo, hi);
+        check_window(&case.schedule, lo, hi)?;
+        check_window(&case.combined(&other, operator), lo, hi)?;
     }
 
     #[test]
-    fn a_true_repeats_means_equal_weeks(case in case(), at in probe()) {
+    fn a_true_repeats_means_equal_weeks(
+        (case, other, operator) in (case(), case(), 0u8..3),
+        at in probe(),
+    ) {
         let at = at.instant(&case);
-        // `repeats` is false where either week leaves the range.
-        if case.schedule.repeats(at) {
-            let before = case.schedule.working_time(at - CHUNK, at);
-            let after = case.schedule.working_time(at, at + CHUNK);
-            prop_assert_eq!(moved(&before, CHUNK), after, "at {}", at);
-        }
+        check_weeks(&case.schedule, at)?;
+        check_weeks(&case.combined(&other, operator), at)?;
     }
 
     /// What `between`, `forward` and `backward` skip by: chunks a whole number
@@ -286,27 +360,47 @@ proptest! {
     /// the probe, so it lands on listed dates and on the edges of `irregular`.
     #[test]
     fn working_time_repeats_every_cycle_where_it_is_skipped(
-        case in case(),
+        (case, other, operator) in (case(), case(), 0u8..3),
         at in probe(),
         len in length(),
         cycles in prop_oneof![-2i32..=2, -25i32..=25],
         backward in any::<bool>(),
     ) {
         let near = at.instant(&case);
-        let by = CYCLE * cycles.abs();
-        let lo = if cycles < 0 { near.checked_sub(by) } else { Ok(near) };
-        let Ok(lo) = lo else { return Ok(()) };
-        let Ok(end) = lo.checked_add(by + len) else { return Ok(()) };
-        let span = if backward {
-            case.schedule.cyclic_before(end)
-        } else {
-            case.schedule.cyclic_after(lo)
-        };
-        if cycles != 0 && span >= by + len {
-            let early = case.schedule.working_time(lo, lo + len);
-            let late = case.schedule.working_time(lo + by, end);
-            prop_assert_eq!(moved(&early, by), late, "[{}, +{:?}) and {:?} later", lo, len, by);
+        check_cycles(&case.schedule, near, len, cycles, backward)?;
+        check_cycles(&case.combined(&other, operator), near, len, cycles, backward)?;
+    }
+
+    #[test]
+    fn chunks_move_forward_inside_the_range(
+        case in case(),
+        at in probe(),
+        len in length(),
+    ) {
+        let lo = at.instant(&case);
+        let end = shifted(lo, len);
+        if lo < end {
+            let hi = case.schedule.chunk_end(lo, end);
+            prop_assert!(lo < hi && hi <= end, "[{}, {}) ends at {}", lo, end, hi);
         }
+    }
+}
+
+/// Random schedules seldom meet the one shift that starts before the range.
+#[test]
+fn cycles_start_after_the_shift_missing_from_the_first_day() {
+    let daily = |zone: &str, start: Time, end: Time| {
+        Schedule::builder()
+            .time_zone(zone)
+            .rule(WorkDay::new(start, end, Weekdays::ALL))
+            .build()
+            .unwrap()
+    };
+    let overnight = daily("America/New_York", time(22, 0, 0, 0), time(21, 30, 0, 0));
+    let gaps = daily("UTC", Time::midnight(), Time::midnight()).minus(&overnight);
+    for lo in [Timestamp::MIN, Timestamp::MIN + CHUNK] {
+        check_cycles(&overnight, lo, CHUNK, 1, false).unwrap();
+        check_cycles(&gaps, lo, CHUNK, 1, false).unwrap();
     }
 }
 
