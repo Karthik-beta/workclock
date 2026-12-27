@@ -75,8 +75,9 @@ Not breaking:
 A deprecation is listed under "Deprecated" in the CHANGELOG, with what to use
 instead, and marked in the code where the language has a way to.
 
-- Before 1.0, deprecated API may go in any minor release. 0.7 removes all of
-  it.
+- Before 1.0, deprecated API may go in any minor release. 1.0.0 removes what
+  0.7 deprecates, all of it in Python
+  ([ADR 0030](adr/0030-python-api-for-1-0.md)).
 - From 1.0, it keeps working for the rest of that major version. It is removed
   only in a new major, after at least one minor release has carried the mark.
 

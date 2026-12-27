@@ -52,6 +52,7 @@ TABLE: list[tuple[str, str]] = [
     ("MIGRATING.md", "examples website"),
     ("CHANGELOG.md benchmarks/README.md benchmarks/RESULTS.md", "website"),
     ("website/content/docs/guides/*", "examples website"),
+    ("docs/support-policy.md", "website"),
     # Other documentation and repository metadata.
     ("AGENTS.md ARCHITECTURE.md CODE_OF_CONDUCT.md CONTRIBUTING.md", ""),
     ("GOVERNANCE.md ROADMAP.md SECURITY.md VERIFICATION.md", ""),
