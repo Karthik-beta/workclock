@@ -30,6 +30,13 @@ test("the bundler build has the same types", () => {
   expect(declarations("bundler")).toBe(declarations("node"));
 });
 
+test("the web types name every generated type", () => {
+  const web = readFileSync(new URL("../web.d.ts", import.meta.url), "utf8");
+  const lists = [...web.matchAll(/export (?:type )?\{([^}]*)\} from/g)].flatMap((list) => list[1].match(/\w+/g) ?? []);
+  const generated = declarations("node").matchAll(/^export (?:class|function|interface|type) (\w+)/gm);
+  expect(lists.sort()).toEqual([...new Set([...generated].map((match) => match[1]))].sort());
+});
+
 test("the entry points export these names and no others", () => {
   const names = [
     "CombinedSchedule",
