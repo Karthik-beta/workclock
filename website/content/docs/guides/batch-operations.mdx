@@ -10,7 +10,7 @@ You have thousands of tickets, orders or timesheet rows, and need a due time or 
 | Language | Methods | Inputs | Results |
 |---|---|---|---|
 | Rust | None: call `add`, `sub` or `between` in a loop or iterator | `jiff::Timestamp` or `&jiff::ZonedDateTime` | One `Result<jiff::Timestamp, workclock::Error>` or `jiff::SignedDuration` per call |
-| Python | `between_many`, `add_many`, `sub_many` | Lists of aware `datetime`s, or NumPy `datetime64` arrays | A list of `datetime`s or `timedelta`s, or a NumPy array |
+| Python | `between_many`, `add_many`, `sub_many` | Lists of aware `datetime`s, NumPy `datetime64` arrays or pandas `Series` | A list of `datetime`s or `timedelta`s, a NumPy array or a `Series` |
 | JavaScript | `betweenMany`, `addMany`, `subMany` | Arrays of `Date`s or ISO 8601 strings, or a `Float64Array` of milliseconds since the Unix epoch | An array of `Date`s or numbers, or a `Float64Array` |
 
 - `add_many` and `sub_many`, and `addMany` and `subMany`, take one amount for every item, or one amount per item.
@@ -175,16 +175,15 @@ used = support.between_many(opened, now)  # one end for every start
 
 Results are `datetime64[us]` and `timedelta64[us]` arrays of the broadcast shape. A value with digits below a microsecond raises `ValueError` rather than being rounded ([Inputs and precision](/docs/concepts/inputs-and-precision/)).
 
-## pandas and polars columns
+## pandas columns
 
-A pandas or polars column of zoned datetimes becomes a NumPy `datetime64` array once it is converted to UTC and its zone is dropped, and the results go back into the frame the same way. Neither library is a dependency of workclock.
+`between_many`, `add_many` and `sub_many` take a pandas `Series` of zone-aware datetimes as it is, from pandas 2.3. pandas is not a dependency of workclock. New in 0.6.
 
-With pandas:
+In Python:
 
 ```python
 from datetime import date, time, timedelta
 
-import numpy as np
 import pandas as pd
 from workclock import Break, Holidays, Schedule, WorkDay
 
@@ -202,15 +201,25 @@ tickets = pd.DataFrame(
 )
 tickets["opened"] = tickets["opened"].dt.tz_localize("Europe/London")
 
-# Zoned column to UTC datetime64, and back.
-opened = tickets["opened"].dt.tz_convert("UTC").dt.tz_localize(None).to_numpy("datetime64[us]")
-due = support.add_many(opened, timedelta(hours=8))
-tickets["due"] = pd.Series(due).dt.tz_localize("UTC").dt.tz_convert("Europe/London")
-tickets["used"] = support.between_many(opened, np.datetime64("2026-12-29T11:00", "us"))
+tickets["due"] = support.add_many(tickets["opened"], timedelta(hours=8))
+tickets["used"] = support.between_many(
+    tickets["opened"], pd.Timestamp("2026-12-29 11:00", tz="Europe/London")
+)
 # due: 2026-12-30 09:30, 10:00 and 12:00, London time; used: 2:30, 2:00 and 0
 ```
 
-With polars, `convert_time_zone` and `replace_time_zone` do the same, with `support` as above:
+- The result is a `Series` with the same index: `timedelta64[us]` from `between_many`, and datetimes in the zone of the input column from `add_many` and `sub_many`.
+- The second argument is a `Series` with an equal index, or one value for every row. Different indexes raise `ValueError`; they are not aligned.
+- A missing value gives a missing result, so a ticket that is still open has no time used.
+- A naive `Series` raises `ValueError`: set its zone with `dt.tz_localize`. So does a value with digits below a microsecond.
+
+`status_many`, `next_change_many`, `previous_change_many` and the business-day methods read a `Series` as a sequence, and return a list.
+
+## polars columns
+
+A polars column of zoned datetimes becomes a NumPy `datetime64` array once it is converted to UTC and its zone is dropped, and the results go back into the frame the same way. polars is not a dependency of workclock.
+
+With `convert_time_zone` and `replace_time_zone`, and `support` as above:
 
 ```python
 import polars as pl

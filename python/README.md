@@ -123,13 +123,20 @@ office.business_date_of(
 office.hours_on(date(2026, 12, 24))  # [(09:00, 17:00) on 24 December, UTC]
 ```
 
-### Batches and NumPy
+### Batches, NumPy and pandas
 
 `between_many`, `add_many` and `sub_many` take lists of datetimes, or NumPy
 `datetime64` and `timedelta64` arrays, and process them in one call.
 `status_many`, `next_change_many` and `previous_change_many` take the same
 instants. `is_business_day_many`, `business_days_many` and
-`add_business_days_many` do the same for lists of dates or `datetime64[D]` arrays:
+`add_business_days_many` do the same for lists of dates or `datetime64[D]` arrays.
+
+`between_many`, `add_many` and `sub_many` also take a pandas `Series` of
+zone-aware datetimes and return a `Series` with the same index, with a missing
+result for a missing value. pandas is not a dependency; see
+[pandas columns](https://workclock.karthik.nz/docs/guides/batch-operations/#pandas-columns).
+
+With lists:
 
 ```python
 from datetime import datetime, time, timedelta, timezone
