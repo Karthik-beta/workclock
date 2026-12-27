@@ -876,7 +876,8 @@ Inputs finer than a binding's precision are rejected rather than truncated:
   and durations with digits below a millisecond raise `RangeError` too, and so
   does a `Temporal.Duration` with years, months, weeks or days, because
   working time is elapsed time ([ADR 0014](docs/adr/0014-temporal-inputs-in-javascript.md)).
-  Results are always `Date`s and numbers.
+  Results are always `Date`s and numbers, whatever type the inputs have
+  ([ADR 0029](docs/adr/0029-javascript-api-for-1-0.md)).
 
 **Naive datetimes.** The typed Python API raises `ValueError` for a datetime
 without `tzinfo`, and the JavaScript API rejects an ISO string without an
@@ -976,10 +977,11 @@ Library code does not panic.
   `WorkclockError` with `kind` `"unknown"`.
 - JavaScript's error classes extend `WorkclockError`. The values thrown are
   `Error` objects whose `name` is the class name; `instanceof` checks their
-  `kind`, so it works across the node, bundler and web builds.
+  `name` and `kind`, so it works across the node, bundler and web builds.
 - Malformed input is not a `WorkclockError`. Python raises `TypeError` for a
   wrong type and `ValueError` for a bad value, such as a naive datetime;
-  JavaScript raises `TypeError` and `RangeError` in the same way; `add` and
+  JavaScript raises `TypeError` and `RangeError` in the same way, and
+  `TypeError` for an option or rule field it does not know; `add` and
   `sub` take only numbers, so a string or `BigInt` duration is a `TypeError`
   rather than being converted.
 - The Python and JavaScript no-working-time errors say which cause they have:
@@ -1148,6 +1150,6 @@ crossing is cheap: a loop is only about 20% slower than `betweenMany` on
 | What makes a date a business day | a shift or special-day block whose own date it is keeps working time after breaks and holidays | Gives Monday to Friday for night shifts and round-the-clock weekdays, and matches how special days date a shift (ADR 0015). |
 | `business_days(a, b)` range | `[a, b)`, negative when `b < a` | NumPy's and QuantLib's convention; counts add up over consecutive ranges, which closed ranges do not (ADR 0015). |
 | `add_business_days(d, 0)` on a non-business date | rolls forward by default; `roll` chooses | Total like QuantLib's `adjust`, and `roll` covers the other conventions (ADR 0015). |
-| Business-day dates in JavaScript | `YYYY-MM-DD` strings in and out, `Temporal.PlainDate` in | A `Date` names an instant, not a calendar date; Temporal output waits for the decision on return types before 1.0 (ADR 0015). |
+| Business-day dates in JavaScript | `YYYY-MM-DD` strings in and out, `Temporal.PlainDate` in | A `Date` names an instant, not a calendar date; a result never takes the type of an input, so Temporal output can be added in 1.x (ADR 0015, ADR 0029). |
 | `periods(a, b)` for `b <= a` | no periods | A list of periods has no sign, and `W ∩ [a, b)` is empty (ADR 0012). |
 | Search bound in `periods` | none | The range bounds the work, and a range without working time is an answer, not an error (ADR 0012). |

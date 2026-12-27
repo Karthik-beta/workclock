@@ -49,6 +49,18 @@ describe("errors", () => {
     ["holidays", build({}), TypeError, "`holidays` must be an array, got undefined"],
     ["holiday", holiday(1), TypeError, "holidays[1]: expected a holiday object, got 1"],
     ["type", holiday({ type: "weekly" }), TypeError, "holidays[1]: holiday `type` must be \"fixed\""],
+    [
+      "unknown option",
+      build({ holidays: [], observe: "next" }),
+      TypeError,
+      "unknown field `observe`; expected `holidays`, `observed`, `weekend`",
+    ],
+    [
+      "unknown field",
+      holiday({ ...christmas, weekday: "mon" }),
+      TypeError,
+      "holidays[1]: unknown field `weekday`; expected `type`, `month`, `day`, `firstYear`, `lastYear`",
+    ],
     ["missing number", holiday({ type: "easter" }), TypeError, "`offset` must be a number, got undefined"],
     ["text number", holiday({ ...christmas, day: "25" }), TypeError, "`day` must be a number, got \"25\""],
     ["fraction", holiday({ ...christmas, day: 1.5 }), RangeError, "`day` must be a whole number, got 1.5"],

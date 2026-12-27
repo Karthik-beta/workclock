@@ -72,13 +72,17 @@ changes; `nextChange` and `previousChange` return just the next or last change.
 
 Rules are `"workday"`, `"break"`, `"holidays"` or `"specialday"`; times are
 `HH:MM[:SS[.fff]]`, `days` defaults to Monday to Friday, and each rule can set
-its own `timeZone`. `HolidayRules` makes a `"holidays"` rule from holidays that
+its own `timeZone`. A field that a rule does not take throws `TypeError`.
+`HolidayRules` makes a `"holidays"` rule from holidays that
 come back every year. A `"specialday"` replaces the workday hours that start on
 its `dates`; breaks and holidays still apply.
 
 `a.intersect(b)`, `a.union(b)` and `a.minus(b)` combine two schedules: the hours
 both share, the hours of either, or the hours of `a` outside `b`. Each keeps its
 own time zone.
+
+A schedule's WebAssembly memory is freed when it is garbage collected. To free
+it sooner, call `free()` or declare it with `using`.
 
 ## Instants and durations
 
@@ -89,7 +93,9 @@ own time zone.
 - Durations are whole numbers of milliseconds, negative to go back in time,
   or `Temporal.Duration`s of hours and smaller units. Any other type throws
   `TypeError`; it is not converted.
-- Results are `Date`s and numbers, exact to the millisecond.
+- Results are `Date`s and numbers, exact to the millisecond, whatever type the
+  inputs have. Where `Temporal` is built in, `date.toTemporalInstant()`
+  converts one.
 - The supported range is -009999-01-02T01:59:59Z to 9999-12-30T22:00:00Z.
 
 `betweenMany`, `addMany` and `subMany` take arrays of instants, or a

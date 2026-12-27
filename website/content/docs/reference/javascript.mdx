@@ -23,7 +23,7 @@ Returns a `Schedule`.
 |---|---|
 | `UnknownZoneError` | A time zone is not in the IANA database (E6). |
 | `NoWorkingTimeError` | The working hours minus the breaks are empty over a 14-day reference window, including when there is no `"workday"` rule (E1–E3). |
-| `TypeError` | `options` or a rule has the wrong shape. The message names the rule, such as `rules[1]`. |
+| `TypeError` | `options` or a rule has the wrong shape or, from 0.7, a field it does not take, such as `timezone` for `timeZone`. The message names the rule, such as `rules[1]`. |
 | `RangeError` | A time, day or date cannot be read. |
 
 In JavaScript:
@@ -181,7 +181,7 @@ A set of recurring holidays, and where those on a weekend are observed. The type
 
 | Throws | When |
 |---|---|
-| `TypeError` | `options` or a holiday has the wrong shape. The message names the holiday, such as `holidays[1]`. |
+| `TypeError` | `options` or a holiday has the wrong shape or, from 0.7, a field it does not take. The message names the holiday, such as `holidays[1]`. |
 | `RangeError` | No year has a month, day, `n` or `offset`, a year is outside -9999 to 9999, a weekday or `observed` is unknown, or `weekend` is all seven days. |
 
 ## `HolidayRules.expand`
@@ -1400,7 +1400,7 @@ class WorkclockError extends Error {
 }
 ```
 
-The base class of the three errors below; check with `instanceof`. The values a schedule throws are `Error` objects whose `name` is the class name and that carry a `kind`. `instanceof` checks the `kind`, so it works across the node, bundler and web builds. A kind added in a later version arrives as a `WorkclockError` with `kind` `"unknown"`. Malformed input throws a built-in `TypeError` or `RangeError` instead, which is not a `WorkclockError`. [Errors](/docs/concepts/errors/) explains when each error is thrown.
+The base class of the three errors below; check with `instanceof`. The values a schedule throws are `Error` objects whose `name` is the class name and that carry a `kind`. `instanceof` checks the `name` and the `kind`, so it works across the node, bundler and web builds. A kind added in a later version arrives as a `WorkclockError` with `kind` `"unknown"`. Malformed input throws a built-in `TypeError` or `RangeError` instead, which is not a `WorkclockError`. [Errors](/docs/concepts/errors/) explains when each error is thrown.
 
 | Property | Type | Description |
 |---|---|---|
@@ -1524,21 +1524,18 @@ version(); // "0.5.0"
 ## `init`
 
 ```ts
-export default function __wbg_init(
-  module_or_path?:
-    | { module_or_path: InitInput | Promise<InitInput> }
-    | InitInput
-    | Promise<InitInput>,
-): Promise<InitOutput>;
+export default function init(options?: {
+  module_or_path: InitInput | Promise<InitInput>;
+}): Promise<void>;
 ```
 
 The default export of `workclock/web`, the entry point for browsers without a bundler, imported here as `init`. Call it once, and wait for it, before using anything else from `workclock/web`. `workclock` itself, for Node.js and bundlers, does not export it. [Install: Browsers without a bundler](/docs/install/#browsers-without-a-bundler) covers the import map that resolves `workclock/web` and the files to serve.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `module_or_path` | `object` | Optional. Where to load the WebAssembly module from, as `{ module_or_path }`, where `module_or_path` is an `InitInput` or a promise of one. An `InitInput` is a `RequestInfo`, `URL`, `Response`, `BufferSource` or `WebAssembly.Module`. Without it, `init` fetches `workclock_bg.wasm` from the package's `pkg/web/` directory. Passing an `InitInput` directly is deprecated. |
+| `options` | `object` | Optional. Where to load the WebAssembly module from, as `{ module_or_path }`, where `module_or_path` is an `InitInput` or a promise of one. An `InitInput` is a `RequestInfo`, `URL`, `Response`, `BufferSource` or `WebAssembly.Module`. Without it, `init` fetches `workclock_bg.wasm` from the package's `pkg/web/` directory. |
 
-Returns a promise of the module's internal exports, `InitOutput`, which you do not need. Calling it again returns the same exports.
+Returns a promise that resolves when the module is ready. Calling it again does nothing. Before 0.7 the types also allowed `init(input)`; write `init({ module_or_path: input })`.
 
 In JavaScript, in a browser module script with that import map:
 
@@ -1562,18 +1559,16 @@ support.add("2026-12-24T16:30:00Z", 8 * 3_600_000);
 ## `initSync`
 
 ```ts
-export function initSync(
-  module: { module: SyncInitInput } | SyncInitInput,
-): InitOutput;
+export function initSync(options: { module: SyncInitInput }): void;
 ```
 
 The synchronous form of `init`, exported by `workclock/web`, for when the WebAssembly module or its bytes are already at hand, such as in a worker.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `module` | `object` | The compiled module or its bytes, as `{ module }`, where `module` is a `SyncInitInput`: a `BufferSource` or `WebAssembly.Module`. Passing a `SyncInitInput` directly is deprecated. |
+| `options` | `object` | The compiled module or its bytes, as `{ module }`, where `module` is a `SyncInitInput`: a `BufferSource` or `WebAssembly.Module`. |
 
-Returns the module's internal exports, `InitOutput`, which you do not need.
+Returns nothing. Before 0.7 the types also allowed `initSync(input)`; write `initSync({ module: input })`.
 
 In JavaScript, in a browser, with the bytes of `workclock_bg.wasm` fetched from where the page serves the package's `pkg/web/` directory:
 
