@@ -17,6 +17,7 @@ on:
     paths:
       - .github/workflows/registry-check.yml
       - .github/scripts/registry_readme.py
+      - .github/scripts/package_check.py
 
 permissions:
   contents: read
@@ -46,16 +47,24 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     env:
       VERSION: ${{ github.event_name == 'pull_request' && '0.5.0' || inputs.version }}
+      SCHEDULE: >-
+        {"spec":1,"schedule":{"type":"rules","zone":"Europe/London","workdays":[
+        {"start":"09:00","end":"17:00","days":["mon","tue","wed","thu","fri"]}]}}
     defaults:
       run:
         shell: bash
     steps:
       - name: Check version format
+        id: version
         run: |
           n='(0|[1-9][0-9]*)'
           if ! [[ "$VERSION" =~ ^$n\.$n\.$n(-rc\.$n)?$ ]]; then
             echo '::error::Expected X.Y.Z or X.Y.Z-rc.N'
             exit 1
+          fi
+          # The .NET, Ruby and Java packages start with 0.6.0.
+          if ! [[ "$VERSION" =~ ^0\.[0-5]\. ]]; then
+            echo "languages=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -116,3 +125,71 @@ jobs:
           EOF
           cargo generate-lockfile
           cargo run --locked
+      - if: steps.version.outputs.languages
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build and run against the package from NuGet
+        if: steps.version.outputs.languages
+        run: |
+          cd "$(mktemp -d)"
+          cat > check.csproj <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net8.0</TargetFramework>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="Workclock" Version="[$VERSION]" />
+            </ItemGroup>
+          </Project>
+          EOF
+          cat > Program.cs <<'EOF'
+          using System;
+          using var schedule = Workclock.Schedule.FromJson(Environment.GetEnvironmentVariable("SCHEDULE")!);
+          var start = new DateTimeOffset(2026, 1, 5, 9, 0, 0, TimeSpan.Zero);
+          return schedule.Between(start, start.AddHours(1)) == TimeSpan.FromHours(1) ? 0 : 1;
+          EOF
+          dotnet run
+      - if: steps.version.outputs.languages
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      - name: Install and run the gem from RubyGems
+        if: steps.version.outputs.languages
+        run: | # zizmor: ignore[adhoc-packages] the published gem is what this checks
+          gem install workclock --version "${VERSION/-/.}"
+          ruby <<'EOF'
+          require "workclock"
+          schedule = Workclock::Schedule.from_json(ENV.fetch("SCHEDULE"))
+          start = Time.utc(2026, 1, 5, 9)
+          exit schedule.between(start, start + 3600) == 3600
+          EOF
+      # release.yml publishes no candidates to Maven Central.
+      - if: steps.version.outputs.languages && !contains(env.VERSION, '-')
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Run against the jar from Maven Central
+        if: steps.version.outputs.languages && !contains(env.VERSION, '-')
+        run: |
+          cd "$(mktemp -d)"
+          curl -sSfo workclock.jar \
+            "https://repo1.maven.org/maven2/io/github/karthik-beta/workclock/$VERSION/workclock-$VERSION.jar"
+          cat > Check.java <<'EOF'
+          import io.github.karthikbeta.workclock.Schedule;
+          import java.time.Duration;
+          import java.time.Instant;
+
+          public class Check {
+              public static void main(String[] args) {
+                  try (var schedule = Schedule.fromJson(System.getenv("SCHEDULE"))) {
+                      var start = Instant.parse("2026-01-05T09:00:00Z");
+                      var worked = schedule.between(start, start.plusSeconds(3600));
+                      if (!worked.equals(Duration.ofHours(1))) throw new AssertionError(worked);
+                  }
+              }
+          }
+          EOF
+          java --enable-native-access=ALL-UNNAMED -cp workclock.jar Check.java

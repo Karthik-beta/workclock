@@ -204,16 +204,17 @@ jobs:
           path: sbom/
           if-no-files-found: error
 
-  c-package:
+  # The C archives, and the .NET, Ruby and Java packages made from them.
+  bindings:
     # actionlint does not accept the $/ form zizmor asks for yet.
-    uses: ./.github/workflows/c-package.yml # zizmor: ignore[self-repository]
+    uses: ./.github/workflows/bindings.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
 
   # A published version cannot be replaced, so nothing is signed or published
   # until every package holds its README, license and source files unchanged.
   contents:
-    needs: [wheels, sdist, npm-package, crate]
+    needs: [wheels, sdist, npm-package, crate, bindings]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -222,7 +223,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{python-*,npm-package,crate}"
+          pattern: "{python-*,npm-package,crate,nuget,gems,jar}"
           path: packages
           merge-multiple: true
       - run: python3 .github/scripts/package_check_test.py
@@ -230,7 +231,7 @@ jobs:
 
   provenance:
     if: github.event_name != 'pull_request'
-    needs: [contents, c-package]
+    needs: [contents]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -248,7 +249,7 @@ jobs:
           path: release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: c-*
+          pattern: "{c-*,nuget,gems,jar}"
           path: release
           merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

@@ -1,8 +1,7 @@
 name: C package
 
 # Builds the C and C++ archive for each platform and tests the unpacked
-# archive (ADR 0024). It publishes nothing; build.yml calls it for releases
-# and bindings.yml for ci.yml.
+# archive (ADR 0024). It publishes nothing; bindings.yml calls it.
 on:
   workflow_call:
   workflow_dispatch:
