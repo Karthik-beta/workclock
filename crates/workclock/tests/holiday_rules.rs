@@ -193,6 +193,34 @@ fn the_ends_of_the_calendar_have_holidays_and_nothing_beyond_them() {
     );
 }
 
+/// Every day is a holiday and only Wednesdays are off the weekend, so each move
+/// has to get past all the earlier ones. Looking at each of those days again
+/// would take minutes.
+#[test]
+fn a_crowded_calendar_expands_quickly() {
+    let every_day = date(2024, 1, 1)
+        .series(1.day())
+        .take(366)
+        .map(|d| RecurringHoliday::fixed(d.month(), d.day()).unwrap());
+    let weekend = Weekday::Monday
+        .cycle_forward()
+        .take(7)
+        .filter(|&day| day != Weekday::Wednesday)
+        .collect();
+    let rules = HolidayRules::new(every_day).weekend(weekend).unwrap();
+    let wednesdays: Vec<Date> = date(2000, 1, 5)
+        .series(7.days())
+        .take_while(|d| d.year() < 2100)
+        .collect();
+    for observed in [Observed::Nearest, Observed::Next, Observed::Previous] {
+        assert_eq!(
+            rules.clone().observed(observed).expand(2000..2100),
+            Holidays::new(wednesdays.clone()),
+            "{observed:?}"
+        );
+    }
+}
+
 /// Whether `d` is the holiday of rule year `year`, by looking at `d` alone.
 fn falls_on(holiday: &HolidaySpec, year: i16, d: Date, easter: &EasterTable) -> bool {
     let in_years = holiday.first_year.is_none_or(|first| first <= year)
