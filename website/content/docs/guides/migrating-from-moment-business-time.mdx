@@ -45,4 +45,11 @@ office.between("2026-01-05T12:30:00Z", "2026-01-05T14:00:00Z"); // 3_600_000 ms
 - **Repeated local times.** For a shift covering both occurrences of 02:00 in Amsterdam on 30 October 2022, adding one working hour to 02:00 with offset `+02:00` gives 02:00 with offset `+01:00` (D13). The upstream report observed the starting instant returned unchanged. [moment-business-time #58](https://github.com/lennym/moment-business-time/issues/58)
 - **Closing boundaries.** The plugin's `isWorkingTime()` includes the end of a segment. workclock excludes it, so the office in the example is closed from 12:00 through the break and reopens at 13:00 (W3, ST11). [JavaScript status tests](https://github.com/Karthik-beta/workclock/blob/main/js/test/schedule.test.ts)
 
+Other reported cases in the shared fixture:
+
+- From Sunday evening to Monday 06:00, a weekday office schedule counts no working time (`moment-business-time-17`). [moment-business-time #17](https://github.com/lennym/moment-business-time/issues/17)
+- With 09:00–17:00 weekdays in Amsterdam and Friday 27 February 2015 a holiday, adding eight working hours to Thursday noon gives Monday 2 March at noon (`moment-business-time-24`). [moment-business-time #24](https://github.com/lennym/moment-business-time/issues/24)
+- With weekdays open 16:00 to midnight, adding 121 working minutes to Wednesday 22:00 gives Thursday 16:01 (`moment-business-time-52`). [moment-business-time #52](https://github.com/lennym/moment-business-time/issues/52)
+- An all-day weekday schedule counts 120 hours from Monday midnight to Saturday noon (`moment-business-time-59`). [moment-business-time #59](https://github.com/lennym/moment-business-time/issues/59)
+
 The case IDs refer to the [shared test fixture](https://github.com/Karthik-beta/workclock/blob/main/tests/fixtures/design_examples.json), exercised by Rust, Python and JavaScript.
