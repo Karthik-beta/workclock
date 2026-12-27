@@ -115,8 +115,7 @@ jobs:
           fixed="$directory/workclock-conformance.jsonl"
           generated="$RUNNER_TEMP/nuget/generated.jsonl"
           "$python" tests/fixtures/conformance.py flatten "$directory"
-          dotnet restore dotnet/Workclock.Consumer
-          dotnet run --project dotnet/Workclock.Consumer --no-restore -- \
+          dotnet run --project dotnet/Workclock.Consumer -- \
             "$fixed" "$directory/fixed.dotnet.jsonl" \
             "$generated" "$directory/generated.dotnet.jsonl"
           "$python" tests/fixtures/conformance.py check "$fixed" "$directory/fixed.dotnet.jsonl"
