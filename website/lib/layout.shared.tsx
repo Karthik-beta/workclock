@@ -20,6 +20,9 @@ const navLinks = [
   <NavLink key="playground" href="/playground/">
     Playground
   </NavLink>,
+  <NavLink key="calculator" href="/calculator/">
+    Calculator
+  </NavLink>,
   <NavLink key="benchmarks" href={benchmarks}>
     Benchmarks
   </NavLink>,
