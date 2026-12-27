@@ -89,6 +89,7 @@ What else changes:
 - **`between` returns a `datetime.timedelta`**, not a `BusinessTimeDelta` with `hours` and `seconds`, and it is negative when the second datetime is before the first ([#12](https://github.com/seppemans/businesstimedelta/issues/12)).
 - **Errors when the schedule is built.** `Schedule(...)` raises `workclock.NoWorkingTimeError` if the working hours minus the breaks are empty. In `workclock.compat`, `Rules.difference` returns zero for such rules (C4).
 - **Batch methods.** `between_many`, `add_many` and `sub_many` take lists or NumPy arrays and process them in one call.
+- **Reported holiday cases.** The [shared test fixture](https://github.com/Karthik-beta/workclock/blob/main/tests/fixtures/design_examples.json) pins workclock's answers to businesstimedelta [#8](https://github.com/seppemans/businesstimedelta/issues/8) (adding past a Monday holiday), [#9](https://github.com/seppemans/businesstimedelta/issues/9) (subtracting with a UTC holiday) and [#10](https://github.com/seppemans/businesstimedelta/issues/10) (working days after the last listed holiday).
 
 ## Edge cases
 

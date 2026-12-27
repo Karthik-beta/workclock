@@ -1,0 +1,100 @@
+{
+  "python": "3.13.16",
+  "versions": {
+    "businesstimedelta": "1.0.1",
+    "business-duration": "0.68",
+    "holidays": "0.111",
+    "pandas": "3.1.2",
+    "pytz": "2026.6"
+  },
+  "results": [
+    {
+      "case": "businesstimedelta-overnight",
+      "probe": "overnight",
+      "fixture": "O1",
+      "expected": 28800,
+      "observed": {
+        "value": 0
+      },
+      "tolerance": 0,
+      "matches": false
+    },
+    {
+      "case": "businesstimedelta-holiday-look-ahead",
+      "probe": "holiday_add",
+      "fixture": "businesstimedelta-8",
+      "expected": "2021-03-17T10:00:00Z",
+      "observed": {
+        "error": "TypeError: combine() argument 1 must be datetime.date, not None"
+      },
+      "tolerance": 0,
+      "matches": false
+    },
+    {
+      "case": "businesstimedelta-holiday-look-ahead",
+      "probe": "holiday_difference",
+      "fixture": "businesstimedelta-10",
+      "expected": 57600,
+      "observed": {
+        "error": "TypeError: combine() argument 1 must be datetime.date, not None"
+      },
+      "tolerance": 0,
+      "matches": false
+    },
+    {
+      "case": "businesstimedelta-subtract-hang",
+      "probe": "subtract_hang",
+      "fixture": "businesstimedelta-9",
+      "expected": "2021-11-10T20:00:00Z",
+      "observed": {
+        "error": "no result within 60 s"
+      },
+      "tolerance": 0,
+      "matches": false
+    },
+    {
+      "case": "businesstimedelta-negative-difference",
+      "probe": "negative_difference",
+      "fixture": "B4",
+      "expected": -7200,
+      "observed": {
+        "value": 7200.0
+      },
+      "tolerance": 0,
+      "matches": false
+    },
+    {
+      "case": "business-duration-overnight",
+      "probe": "outside_overnight",
+      "fixture": "business-duration-7",
+      "expected": 0,
+      "observed": {
+        "value": 0
+      },
+      "tolerance": 0,
+      "matches": true
+    },
+    {
+      "case": "business-duration-full-day-holiday",
+      "probe": "full_day_holiday",
+      "fixture": "business-duration-8",
+      "expected": 125140,
+      "observed": {
+        "value": 125141
+      },
+      "tolerance": 1,
+      "matches": true
+    },
+    {
+      "case": "business-duration-datetime-holidays",
+      "probe": "datetime_holiday",
+      "fixture": null,
+      "expected": 0,
+      "observed": {
+        "value": 28800
+      },
+      "tolerance": 0,
+      "matches": false
+    }
+  ]
+}
