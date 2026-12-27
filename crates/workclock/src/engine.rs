@@ -9,14 +9,11 @@ use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
-use crate::kernel::{self, Span};
+pub(crate) use crate::kernel::subtract;
+use crate::kernel::Span;
 
 /// A half-open interval of instants, `[start, end)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Block {
-    pub(crate) start: Timestamp,
-    pub(crate) end: Timestamp,
-}
+pub(crate) type Block = Span<Timestamp>;
 
 impl Block {
     /// The part of `[start, end)` inside `[lo, hi)`, if any.
@@ -97,28 +94,6 @@ pub(crate) fn union(blocks: &mut Vec<Block>) {
     });
 }
 
-/// Removes `off` from `on`. Both must be sorted and merged, as [`union`]
-/// leaves them.
-pub(crate) fn subtract(on: &[Block], off: &[Block]) -> Vec<Block> {
-    let spans = |blocks: &[Block]| -> Vec<Span> {
-        blocks
-            .iter()
-            .map(|block| Span {
-                start: block.start.as_nanosecond(),
-                end: block.end.as_nanosecond(),
-            })
-            .collect()
-    };
-    let instant = |nanos| Timestamp::from_nanosecond(nanos).expect("an end of a given block");
-    kernel::subtract(&spans(on), &spans(off))
-        .into_iter()
-        .map(|span| Block {
-            start: instant(span.start),
-            end: instant(span.end),
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use jiff::Timestamp;
@@ -166,6 +141,21 @@ mod tests {
         assert_eq!(subtract(&on, &blocks(&[(10, 20)])), on);
     }
 
+    /// Two instants, often a few nanoseconds apart or near zero, where the
+    /// seconds and nanoseconds change sign.
+    fn arb_instants() -> impl Strategy<Value = (Timestamp, Timestamp)> {
+        let (min, max) = (
+            Timestamp::MIN.as_nanosecond(),
+            Timestamp::MAX.as_nanosecond(),
+        );
+        let nanos = || prop_oneof![min..=max, -2_000_000_000..=2_000_000_000i128];
+        (nanos(), nanos(), -2..=2i128, any::<bool>()).prop_map(move |(a, b, step, near)| {
+            let b = if near { (a + step).clamp(min, max) } else { b };
+            let instant = |nanos| Timestamp::from_nanosecond(nanos).unwrap();
+            (instant(a), instant(b))
+        })
+    }
+
     fn arb_blocks() -> impl Strategy<Value = Vec<Block>> {
         prop::collection::vec((0i64..60, 1i64..20), 0..8).prop_map(|pairs| {
             pairs
@@ -176,6 +166,14 @@ mod tests {
     }
 
     proptest! {
+        /// The proof of `subtract` trusts this (`ordered` in verification/src/spec.rs).
+        #[test]
+        fn timestamps_compare_as_their_nanoseconds((a, b) in arb_instants()) {
+            let (x, y) = (a.as_nanosecond(), b.as_nanosecond());
+            prop_assert_eq!(a.partial_cmp(&b), Some(x.cmp(&y)));
+            prop_assert_eq!([a < b, a <= b, a > b, a >= b], [x < y, x <= y, x > y, x >= y]);
+        }
+
         #[test]
         fn combination_matches_pointwise_definition(on in arb_blocks(), off in arb_blocks()) {
             let (mut merged_on, mut merged_off) = (on.clone(), off.clone());

@@ -10,4 +10,4 @@ index e1ea860..3192f1e 100644
 +            next += 2;
          }
          proof! {
-             if start < block.end {
+             if at(start) < at(block.end) {
