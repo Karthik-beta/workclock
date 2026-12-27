@@ -5,7 +5,7 @@
 // the 2026 DST transitions of zones with whole-hour, half-hour and odd
 // offsets.
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 
 import { type Roll, Schedule, type Weekday } from "../node.js";
