@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import warnings
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -288,6 +289,95 @@ def test_numbers_are_not_read_as_instants_or_durations(nights: Schedule) -> None
         match=r"^deltas must be a timedelta or a sequence of timedeltas, got 3600$",
     ):
         nights.add_many([utc(5, 22)], 3600)  # type: ignore[call-overload]
+
+
+def test_arrays_take_aware_datetimes_without_a_warning(nights: Schedule) -> None:
+    starts = np.array(["2026-01-05T22", "2026-01-05T23"], dtype="datetime64[us]")
+    kolkata = datetime(2026, 1, 6, 6, 30, tzinfo=ZoneInfo("Asia/Kolkata"))
+    objects = np.array([utc(5, 22), utc(5, 23)], dtype=object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        worked = nights.between_many(starts, kolkata)
+        assert worked.tolist() == [timedelta(hours=3), timedelta(hours=2)]
+        assert nights.between_many(objects, starts).tolist() == [timedelta(0)] * 2
+        assert nights.between_many(objects[:0], starts[:0]).shape == (0,)
+        mixed = np.array([starts[0], utc(5, 23)], dtype=object)
+        assert nights.between_many(mixed, starts).tolist() == [timedelta(0)] * 2
+
+
+def test_values_read_as_utc_beside_arrays_are_deprecated(nights: Schedule) -> None:
+    starts = np.array(["2026-01-05T22"], dtype="datetime64[us]")
+    for end in ("2026-01-06T00:00", datetime(2026, 1, 6), date(2026, 1, 6)):
+        with pytest.warns(DeprecationWarning, match="as UTC with a NumPy array") as w:
+            worked = nights.between_many(starts, end)  # type: ignore[call-overload]
+        assert worked.tolist() == [timedelta(hours=2)]
+        assert w[0].filename == __file__
+    with pytest.warns(DeprecationWarning, match="as UTC with a NumPy array"):
+        nights.next_change_many(np.array(["2026-01-05T22"]))
+
+
+def test_values_without_a_length_or_of_the_wrong_kind_are_rejected(
+    nights: Schedule,
+) -> None:
+    starts = np.array(["2026-01-05T22", "2026-01-05T23"], dtype="datetime64[us]")
+    hours = np.array([1, 2], dtype="timedelta64[h]")
+    for unit in ("M", "Y"):
+        months = np.array([1], dtype=f"timedelta64[{unit}]")
+        with pytest.raises(
+            TypeError, match=rf"smaller unit, got timedelta64\[{unit}\]"
+        ):
+            nights.add_many(starts, months)
+    unitless = np.array([1, 2]).view("timedelta64")
+    with pytest.raises(TypeError, match=r"smaller unit, got timedelta64$"):
+        nights.add_many(starts, unitless)
+    with pytest.raises(
+        TypeError, match=r"^expected datetime64 values, got timedelta64"
+    ):
+        nights.between_many(starts, hours)
+    with pytest.raises(
+        TypeError, match=r"^expected timedelta64 values, got datetime64"
+    ):
+        nights.add_many(starts, starts)
+    for number in (5, "5"):
+        amounts = np.array([timedelta(0), number], dtype=object)
+        with pytest.raises(TypeError, match=r"^item 1: expected a timedelta, got"):
+            nights.add_many(starts, amounts)
+    with pytest.raises(TypeError, match=r"^item 1: expected a datetime, got 5"):
+        nights.between_many(np.array([starts[0], 5], dtype=object), starts)
+    fine = np.datetime64("2026-01-05T22:00:00.000000001")
+    with pytest.raises(ValueError, match=r"^item 1: np\.datetime64.* below a micro"):
+        nights.between_many(starts, np.array([starts[0], fine], dtype=object))
+
+
+def test_masked_values_are_rejected(nights: Schedule, office: Schedule) -> None:
+    starts = np.array(["2026-01-05", "2026-01-06"], dtype="datetime64[us]")
+    days = starts.astype("datetime64[D]")
+    counts = np.ma.array([1, 2], mask=[False, True])
+    with pytest.raises(ValueError, match="must not contain masked values"):
+        nights.between_many(starts, np.ma.array(starts, mask=[False, True]))
+    with pytest.raises(ValueError, match="must not contain masked values"):
+        office.business_days_many(days, np.ma.array(days, mask=[False, True]))
+    with pytest.raises(ValueError, match="must not contain masked values"):
+        office.add_business_days_many(days, counts)
+
+
+def test_values_past_64_bit_microseconds_name_the_item(nights: Schedule) -> None:
+    # NumPy before 2.5 wraps such values around, and later releases raise.
+    starts = np.array(["2026-01-05", "2026-01-06"], dtype="datetime64[us]")
+    with pytest.raises(OutOfRangeError, match=r"^item 1: .* does not fit"):
+        nights.next_change_many(np.array([0, 2**62], dtype="datetime64[s]"))
+    with pytest.raises(OutOfRangeError, match=r"^item 0: .* does not fit"):
+        nights.add_many(starts, np.array([2**62], dtype="timedelta64[h]"))
+
+
+def test_the_memory_layout_of_an_array_does_not_matter(nights: Schedule) -> None:
+    starts = np.array(["2026-01-05T22", "2026-01-05T23"], dtype="datetime64[us]")
+    expected = nights.next_change_many(starts).tolist()
+    readonly = starts.copy()
+    readonly.flags.writeable = False
+    for same in (readonly, np.repeat(starts, 2)[::2], starts.astype(">M8[us]")):
+        assert nights.next_change_many(same).tolist() == expected
+    assert nights.add_many(readonly, timedelta(0)).flags.writeable
 
 
 def test_conversion_errors_name_the_failing_item(nights: Schedule) -> None:

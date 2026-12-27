@@ -9,7 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, time, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -198,5 +198,66 @@ def test_object_series_are_still_sequences(
 ) -> None:
     starts = column("2026-01-05 10:00").astype(object)
     end = [starts.iloc[0] + HOUR]
-    assert office.between_many(starts, end) == [HOUR]  # type: ignore[call-overload]
-    assert office.add_many(starts, HOUR) == end
+    with pytest.warns(DeprecationWarning, match="reading a Series as a sequence"):
+        assert office.between_many(starts, end) == [HOUR]  # type: ignore[call-overload]
+    with pytest.warns(DeprecationWarning, match="reading a Series as a sequence"):
+        assert office.add_many(starts, HOUR) == end
+
+
+def test_other_array_types_are_deprecated_sequences(
+    office: Schedule | CombinedSchedule,
+) -> None:
+    starts: Any = column("2026-01-05 10:00")
+    index: Any = pd.DatetimeIndex(starts)
+    calls: list[Callable[[], object]] = [
+        lambda: office.status_many(starts),
+        lambda: office.next_change_many(starts),
+        lambda: office.previous_change_many(starts),
+        lambda: office.between_many(index, [starts.iloc[0]]),
+    ]
+    for call in calls:
+        with pytest.warns(DeprecationWarning, match=r"pass list\(values\)") as caught:
+            assert isinstance(call(), list)
+        assert caught[0].filename == __file__
+
+
+def test_series_of_dates_are_deprecated_sequences() -> None:
+    office = Schedule([WorkDay(time(9), time(17))])
+    day = datetime(2026, 1, 5).date()
+    days = pd.Series([day])
+    calls: list[tuple[Callable[[], object], object]] = [
+        (lambda: office.is_business_day_many(days), [True]),  # type: ignore[call-overload]
+        (lambda: office.business_days_many(days, [day]), [0]),  # type: ignore[call-overload]
+        (lambda: office.add_business_days_many(days, 0), [day]),  # type: ignore[call-overload]
+    ]
+    for call, expected in calls:
+        with pytest.warns(DeprecationWarning, match="reading a Series as a sequence"):
+            assert call() == expected
+
+
+def test_dropping_digits_below_a_microsecond_is_deprecated(
+    office: Schedule | CombinedSchedule,
+) -> None:
+    fine = pd.Timestamp("2026-01-05T10:00:00.000000999Z")
+    end = datetime(2026, 1, 5, 12, tzinfo=UTC)
+    nanos = pd.Timedelta(1999, unit="ns")
+    match = "digits below a microsecond, which are dropped"
+    with pytest.warns(DeprecationWarning, match=match) as caught:
+        assert office.between(fine, end) == 2 * HOUR
+    assert caught[0].filename == __file__
+    with pytest.warns(DeprecationWarning, match=match):
+        assert office.between_many([fine], [end]) == [2 * HOUR]
+    with pytest.warns(DeprecationWarning, match=match):
+        assert office.add(end, nanos) == end + timedelta(microseconds=1)
+
+
+def test_arrays_read_series_and_timestamps_exactly(
+    office: Schedule | CombinedSchedule,
+) -> None:
+    starts = np.array(["2026-01-05T10", "2026-01-05T11"], dtype="datetime64[us]")
+    ends = column("2026-01-05 12:00", "2026-01-05 12:00")
+    assert office.between_many(starts, ends).tolist() == [2 * HOUR, HOUR]  # type: ignore[call-overload]
+    fine = pd.Timestamp("2026-01-05T12:00:00.000000001Z")
+    for bad in (fine, [ends.iloc[0], fine]):
+        with pytest.raises(ValueError, match=r"^item \d: Timestamp.*below a micro"):
+            office.between_many(starts, bad)  # type: ignore[arg-type]
