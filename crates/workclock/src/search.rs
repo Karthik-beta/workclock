@@ -8,7 +8,7 @@ use std::ops::Range;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::engine::Block;
-use crate::kernel::Instant;
+use crate::kernel::{Instant, Stop};
 use crate::{kernel, CombinedSchedule, Error, Schedule, Status};
 
 /// How much time is evaluated at once when walking along a schedule.
@@ -56,8 +56,7 @@ impl Cycle {
 #[derive(Clone, Copy)]
 struct Week {
     time: SignedDuration,
-    /// From the chunk's end back to the end of its last block, or from its
-    /// start to the start of its first block, depending on the direction.
+    /// From the chunk's start to the start of its first block.
     edge: SignedDuration,
 }
 
@@ -257,62 +256,12 @@ pub(crate) trait Search: Sized {
 
     /// `add` for `d >= 0`.
     fn forward(&self, t: Timestamp, d: SignedDuration) -> Result<Timestamp, Error> {
-        if d.is_zero() {
-            return Ok(t);
-        }
-        let mut left = d;
-        let mut last_work = t;
-        let mut previous: Option<Week> = None;
-        let mut cycle: Option<Cycle> = None;
-        let mut lo = t;
-        while lo < Timestamp::MAX {
-            let cyclic = self.cyclic_after(lo);
-            let gap = lo.duration_since(last_work);
-            match cycle {
-                Some(entered) if lo.duration_since(entered.at) == CYCLE => {
-                    if let Some((n, time)) = entered.skip(left, gap, cyclic) {
-                        left -= time * n;
-                        last_work += CYCLE * n;
-                        lo += CYCLE * n;
-                    }
-                    cycle = None;
-                }
-                None if left < d && cyclic > CYCLE => cycle = Some(Cycle { at: lo, left, gap }),
-                _ => {}
-            }
-            let hi = lo.checked_add(CHUNK).unwrap_or(Timestamp::MAX);
-            let whole = hi.duration_since(lo) == CHUNK;
-            if let Some(week) = previous {
-                if left > week.time && whole && self.repeats(lo) {
-                    left -= week.time;
-                    last_work = hi - week.edge;
-                    lo = hi;
-                    continue;
-                }
-            }
-            let mut time = SignedDuration::ZERO;
-            for block in self.working_time(lo, hi) {
-                if block.start.duration_since(last_work) > self.search_limit() {
-                    return Err(Error::NoWorkingTime);
-                }
-                let length = block.end.duration_since(block.start);
-                if left <= length {
-                    return block.start.checked_add(left).map_err(|_| Error::OutOfRange);
-                }
-                left -= length;
-                time += length;
-                last_work = block.end;
-            }
-            if hi.duration_since(last_work) > self.search_limit() {
-                return Err(Error::NoWorkingTime);
-            }
-            previous = (whole && time.is_positive()).then(|| Week {
-                time,
-                edge: hi.duration_since(last_work),
-            });
-            lo = hi;
-        }
-        Err(Error::OutOfRange)
+        kernel::forward(self, t, d, self.search_limit(), Timestamp::MAX).map_err(
+            |stop| match stop {
+                Stop::NoWorkingTime => Error::NoWorkingTime,
+                Stop::OutOfRange => Error::OutOfRange,
+            },
+        )
     }
 
     /// `sub` for `d >= 0`.
@@ -674,6 +623,37 @@ mod tests {
         };
         assert_eq!(entered.skip(h(6), h(1), CYCLE * 3), Some((1, h(4))));
         assert_eq!(entered.skip(h(6), h(2), CYCLE * 3), None);
+    }
+
+    #[test]
+    fn a_walk_skips_the_cycles_that_leave_work_to_find() {
+        use crate::kernel;
+
+        let h = SignedDuration::from_hours;
+        let start = at("2400-01-01T00:00:00Z");
+        let lo = start + CYCLE;
+        // Each cycle holds the work found since `start`: 10 hours less `left`.
+        let skip = |left, gap, cycles: i32, last| {
+            let entered = kernel::Cycle {
+                at: start,
+                left: h(10),
+                gap: h(1),
+                cyclic: CYCLE * cycles,
+            };
+            kernel::skip_ahead::<Cyclic>(entered, CYCLE, lo, lo - gap, left, last)
+        };
+        let to = |n: i32, left| Some((lo + CYCLE * n, lo + CYCLE * n - h(1), left));
+        let far = Timestamp::MAX;
+
+        assert_eq!(skip(h(7), h(1), 9, far), to(2, h(1)));
+        assert_eq!(skip(h(8), h(1), 9, far), to(3, h(2)));
+        assert_eq!(skip(h(8), h(1), 3, far), to(2, h(4)));
+        assert_eq!(skip(h(8), h(1), 9, lo + CYCLE), to(1, h(6)));
+        assert_eq!(skip(h(5), h(1), 9, far), None);
+        assert_eq!(skip(h(4), h(1), 9, far), None);
+        assert_eq!(skip(h(8), h(1), 1, far), None);
+        assert_eq!(skip(h(10), h(1), 9, far), None);
+        assert_eq!(skip(h(8), h(2), 9, far), None);
     }
 
     #[test]

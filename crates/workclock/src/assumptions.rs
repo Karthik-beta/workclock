@@ -355,6 +355,15 @@ proptest! {
         check_weeks(&case.combined(&other, operator), at)?;
     }
 
+    /// A walk does not check the gap that leads into a week it reuses.
+    #[test]
+    fn a_search_crosses_at_least_a_week(
+        (case, other, operator) in (case(), case(), 0u8..3),
+    ) {
+        prop_assert!(case.schedule.search_limit() >= CHUNK);
+        prop_assert!(case.combined(&other, operator).search_limit() >= CHUNK);
+    }
+
     /// What `between`, `forward` and `backward` skip by: chunks a whole number
     /// of cycles apart, inside a span they report as cyclic. One chunk is at
     /// the probe, so it lands on listed dates and on the edges of `irregular`.
@@ -382,6 +391,8 @@ proptest! {
         if lo < end {
             let hi = case.schedule.chunk_end(lo, end);
             prop_assert!(lo < hi && hi <= end, "[{}, {}) ends at {}", lo, end, hi);
+            let week = Chunks::is_week(&case.schedule, lo, hi);
+            prop_assert_eq!(week, hi.duration_since(lo) == CHUNK);
         }
     }
 }

@@ -31,6 +31,11 @@ impl Instant for Timestamp {
     }
 
     #[inline]
+    fn minus(a: SignedDuration, b: SignedDuration) -> SignedDuration {
+        a - b
+    }
+
+    #[inline]
     fn shorter(a: SignedDuration, b: SignedDuration) -> SignedDuration {
         a.min(b)
     }
@@ -214,7 +219,7 @@ mod tests {
             prop_assert_eq!([a < b, a <= b, a > b, a >= b], [x < y, x <= y, x > y, x >= y]);
         }
 
-        /// The proof of `total_length` trusts this (`measured` in verification/src/spec.rs).
+        /// The proofs trust this (`measured` in verification/src/spec.rs).
         #[test]
         fn lengths_of_time_add_up_as_their_nanoseconds((a, b) in arb_instants()) {
             let (x, y) = (a.as_nanosecond(), b.as_nanosecond());
@@ -225,9 +230,28 @@ mod tests {
                 Timestamp::plus(first, second).as_nanos(),
                 first.as_nanos() + second.as_nanos()
             );
+            prop_assert_eq!(
+                Timestamp::minus(first, second).as_nanos(),
+                first.as_nanos() - second.as_nanos()
+            );
         }
 
-        /// The proof of `skip` trusts this (`measured` in verification/src/spec.rs).
+        /// The proofs trust this (`measured` in verification/src/spec.rs).
+        #[test]
+        fn lengths_of_time_compare_as_their_nanoseconds((a, b) in arb_instants(), n in -2..=2i64) {
+            let first = a.length_since(b);
+            for second in [b.length_since(a), first + SignedDuration::from_nanos(n)] {
+                let (x, y) = (first.as_nanos(), second.as_nanos());
+                prop_assert_eq!(first.partial_cmp(&second), Some(x.cmp(&y)));
+                prop_assert_eq!(
+                    [first < second, first <= second, first > second, first >= second],
+                    [x < y, x <= y, x > y, x >= y]
+                );
+                prop_assert_eq!(first == second, x == y);
+            }
+        }
+
+        /// The proofs trust this (`measured` in verification/src/spec.rs).
         #[test]
         fn lengths_of_time_multiply_as_their_nanoseconds(
             (a, b) in arb_instants(),

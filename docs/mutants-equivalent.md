@@ -35,7 +35,7 @@ and gives the same answer more slowly.
   the last, partial chunk could be a previous week.
 - `Schedule::business_days`: replace the match guard
   `week_end.is_some() && self.dates_repeat(start)` with `false`.
-- `Search::forward` and `Search::backward`: replace `==` with `!=` in `whole`.
+- `Search::backward`: replace `==` with `!=` in `whole`.
   Only the last, partial chunk can then be marked whole. Neither schedule can
   repeat that chunk because the repetition check extends past the timestamp
   range. Replacing `+=` with `-=` in `time += length` makes each nonempty week's
@@ -43,8 +43,9 @@ and gives the same answer more slowly.
 - `Search::cyclic_after`: replace `<` with `<=`, and `Search::cyclic_before`:
   replace `>` with `>=`. At the one instant where the dates start or stop
   repeating, no cycle is skipped.
-- `Search::forward` and `Search::backward`, where a walk enters a cycle: replace
-  `>` with `>=` in `cyclic > CYCLE`. It finds no whole cycle left to skip.
+- `forward` in `kernel.rs` and `Search::backward`, where a walk enters a cycle:
+  replace `>` with `>=` in `cyclic > length` and `cyclic > CYCLE`. It finds no
+  whole cycle left to skip.
 - `Schedule::advance`: replace `+=` with `*=` in `count += 1`, which keeps
   the count at zero, and `>` with `<` in `count > 0`; either way no week is
   kept to skip.
@@ -149,12 +150,10 @@ crates/workclock/src/schedule.rs: replace += with *= in Schedule::advance
 crates/workclock/src/schedule.rs: replace > with < in Schedule::advance
 crates/workclock/src/schedule.rs: replace Schedule::dates_repeat -> bool with false
 crates/workclock/src/kernel.rs: replace match guard week && source.repeats(lo) with false in between
+crates/workclock/src/kernel.rs: replace > with >= in forward
 crates/workclock/src/search.rs: replace <impl kernel::Chunks for S>::is_week -> bool with false
 crates/workclock/src/search.rs: replace == with != in <impl kernel::Chunks for S>::is_week
 crates/workclock/src/search.rs: replace <impl kernel::Chunks for S>::repeats -> bool with false
-crates/workclock/src/search.rs: replace == with != in Search::forward
-crates/workclock/src/search.rs: replace += with -= in Search::forward
-crates/workclock/src/search.rs: replace > with >= in Search::forward
 crates/workclock/src/search.rs: replace == with != in Search::backward
 crates/workclock/src/search.rs: replace += with -= in Search::backward
 crates/workclock/src/search.rs: replace > with >= in Search::backward

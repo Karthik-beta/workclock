@@ -104,7 +104,7 @@ kernel above is that layout: production runs it on `jiff::Timestamp` directly.
 | A chunk's working time is the part of one fixed set inside the chunk, so it splits consistently at chunk edges | Proved for the union, subtraction and clipping steps. Trusted for finding the dates a chunk can touch, which uses time zones. |
 | A true `repeats` means the two weeks match | Proved for combined schedules, given it for each part. Trusted for one schedule. |
 | Working time repeats every 400 years outside `irregular` | Trusted, once the first instant is fixed as above. |
-| The search limit is at least two weeks | Proved: it is never below 366 days. Theorem 2 needs it, because a skipped week does not check the gap that leads into it. |
+| The search limit is at least a week | Trusted: it is never below 366 days. Theorem 2 needs it, because a skipped week does not check the gap that leads into it. |
 | The standard library's sort sorts | Trusted, with the specification that ships with Verus. |
 | jiff compares timestamps in one consistent order | Checked with Kani for every timestamp, as far as it finishes, and by a property test against `as_nanosecond()`. |
 | jiff's arithmetic matches integer arithmetic | Checked with Kani for the operations the adapter uses, as far as it finishes. The rest is trusted. |

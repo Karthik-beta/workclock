@@ -9,11 +9,11 @@ use core::cmp::Ordering;
 
 use vstd::prelude::*;
 #[cfg(verus_only)]
-use vstd::std_specs::cmp::PartialOrdSpec;
+use vstd::std_specs::cmp::{PartialEqSpec, PartialOrdSpec};
 
 use crate::kernel::Instant;
 #[cfg(verus_only)]
-use crate::kernel::{Chunks, Span};
+use crate::kernel::{Chunks, Cycle, Span, Stop};
 
 verus! {
 
@@ -48,11 +48,16 @@ pub open spec fn measures_as<T: Instant>(
     size: spec_fn(T::Length) -> int,
 ) -> bool {
     &&& compares_as::<T>(pos)
+    &&& compares_as::<T::Length>(size)
+    &&& <T::Length as PartialEqSpec>::obeys_eq_spec()
+    &&& forall|a: T::Length, b: T::Length| #[trigger] a.eq_spec(&b) == (size(a) == size(b))
     &&& forall|r: T::Length| #[trigger] call_ensures(T::zero, (), r) ==> size(r) == 0
     &&& forall|a: T, b: T, r: T::Length| #[trigger]
         call_ensures(T::length_since, (a, b), r) ==> size(r) == pos(a) - pos(b)
     &&& forall|a: T::Length, b: T::Length, r: T::Length| #[trigger]
         call_ensures(T::plus, (a, b), r) ==> size(r) == size(a) + size(b)
+    &&& forall|a: T::Length, b: T::Length, r: T::Length| #[trigger]
+        call_ensures(T::minus, (a, b), r) ==> size(r) == size(a) - size(b)
     &&& forall|a: T::Length, b: T::Length, r: T::Length| #[trigger]
         call_ensures(T::shorter, (a, b), r) ==> size(r) == if size(a) <= size(b) {
             size(a)
@@ -67,7 +72,8 @@ pub open spec fn measures_as<T: Instant>(
     &&& forall|t: T, length: T::Length, r: Option<T>| #[trigger]
         call_ensures(T::later, (t, length), r) ==> match r {
             Some(later) => pos(later) == pos(t) + size(length),
-            None => true,
+            None => size(length) >= 0 ==> forall|other: T|
+                (#[trigger] pos(other)) < pos(t) + size(length),
         }
 }
 
@@ -95,15 +101,29 @@ pub open spec fn size<T: Instant>(length: T::Length) -> int {
 ///
 /// TRUSTED for `jiff::Timestamp`, the type the engine uses: Verus does not
 /// check the engine's calls, nor jiff. By `lemma_measured` it is enough that
-/// timestamps compare as their `as_nanosecond()` do, and that lengths add up
-/// and multiply as their `as_nanos()` do. The engine's property tests check
-/// this: `timestamps_compare_as_their_nanoseconds`,
+/// timestamps compare as their `as_nanosecond()` do, that lengths compare, add
+/// up and multiply as their `as_nanos()` do, and that `later` finds every
+/// instant there is. The engine's property tests check this:
+/// `timestamps_compare_as_their_nanoseconds`,
+/// `lengths_of_time_compare_as_their_nanoseconds`,
 /// `lengths_of_time_add_up_as_their_nanoseconds` and
 /// `lengths_of_time_multiply_as_their_nanoseconds`.
 #[verifier::prophetic]
 pub open spec fn ordered<T: Instant>() -> bool {
     &&& T::obeys_partial_cmp_spec()
     &&& forall|a: T, b: T| #[trigger] a.partial_cmp_spec(&b) == Some(compare(at(a), at(b)))
+}
+
+/// Whether comparing lengths of time compares their integers. Follows from
+/// `measured`.
+#[verifier::prophetic]
+pub open spec fn comparable<T: Instant>() -> bool {
+    &&& <T::Length as PartialOrdSpec>::obeys_partial_cmp_spec()
+    &&& forall|a: T::Length, b: T::Length| #[trigger]
+        a.partial_cmp_spec(&b) == Some(compare(size::<T>(a), size::<T>(b)))
+    &&& <T::Length as PartialEqSpec>::obeys_eq_spec()
+    &&& forall|a: T::Length, b: T::Length| #[trigger]
+        a.eq_spec(&b) == (size::<T>(a) == size::<T>(b))
 }
 
 /// Whether arithmetic on `T` is arithmetic on its integers.
@@ -131,8 +151,10 @@ pub proof fn lemma_ordered<T: Instant>()
         measured::<T>(),
     ensures
         ordered::<T>(),
+        comparable::<T>(),
 {
     assert(compares_as::<T>(model::<T>().0));
+    assert(compares_as::<T::Length>(model::<T>().1));
 }
 
 /// Integers in the order of the instants of `T`, if there are any.
@@ -164,68 +186,89 @@ pub proof fn lemma_rank<T: Instant>(lo: T, next: T, end: T)
     assert(next.partial_cmp_spec(&end) == Some(compare(rank(next), rank(end))));
 }
 
+/// The integer in `n`. Without one this never returns, as jiff's arithmetic
+/// panics when a result is out of range.
+#[verifier::exec_allows_no_decreases_clause]
+fn fits(n: Option<i128>) -> (r: i128)
+    ensures
+        n == Some(r),
+{
+    match n {
+        Some(r) => r,
+        None => loop {
+        },
+    }
+}
+
 impl Instant for i128 {
-    type Length = Ghost<int>;
+    type Length = i128;
 
-    fn zero() -> (r: Ghost<int>)
+    fn zero() -> (r: i128)
         ensures
-            r@ == 0,
+            r == 0,
     {
-        Ghost(0int)
+        0
     }
 
-    fn length_since(self, earlier: Self) -> (r: Ghost<int>)
+    fn length_since(self, earlier: Self) -> (r: i128)
         ensures
-            r@ == self - earlier,
+            r == self - earlier,
     {
-        Ghost(self - earlier)
+        fits(self.checked_sub(earlier))
     }
 
-    fn plus(a: Ghost<int>, b: Ghost<int>) -> (r: Ghost<int>)
+    fn plus(a: i128, b: i128) -> (r: i128)
         ensures
-            r@ == a@ + b@,
+            r == a + b,
     {
-        Ghost(a@ + b@)
+        fits(a.checked_add(b))
     }
 
-    fn shorter(a: Ghost<int>, b: Ghost<int>) -> (r: Ghost<int>)
+    fn minus(a: i128, b: i128) -> (r: i128)
         ensures
-            r@ == if a@ <= b@ {
-                a@
+            r == a - b,
+    {
+        fits(a.checked_sub(b))
+    }
+
+    fn shorter(a: i128, b: i128) -> (r: i128)
+        ensures
+            r == if a <= b {
+                a
             } else {
-                b@
+                b
             },
     {
-        Ghost(
-            if a@ <= b@ {
-                a@
-            } else {
-                b@
-            },
-        )
+        if a <= b {
+            a
+        } else {
+            b
+        }
     }
 
-    // A ghost length cannot decide the count or the instant, so these give
-    // the answers that are always allowed.
-    fn times(whole: Ghost<int>, part: Ghost<int>) -> (n: i32)
+    // A lower count is always allowed.
+    fn times(whole: i128, part: i128) -> (n: i32)
         ensures
             n == 0,
     {
         0
     }
 
-    fn multiplied(length: Ghost<int>, n: i32) -> (r: Ghost<int>)
+    fn multiplied(length: i128, n: i32) -> (r: i128)
         ensures
-            r@ == (n as int) * length@,
+            r == (n as int) * length,
     {
-        Ghost((n as int) * length@)
+        fits((n as i128).checked_mul(length))
     }
 
-    fn later(self, length: Ghost<int>) -> (r: Option<i128>)
+    fn later(self, length: i128) -> (r: Option<i128>)
         ensures
-            r is None,
+            match r {
+                Some(later) => later == self + length,
+                None => self + length > i128::MAX || self + length < i128::MIN,
+            },
     {
-        None
+        self.checked_add(length)
     }
 }
 
@@ -235,7 +278,7 @@ pub proof fn lemma_integers_are_measured()
         ordered::<i128>(),
         measured::<i128>(),
 {
-    lemma_measured::<i128>(|t: i128| t as int, |length: Ghost<int>| length@);
+    lemma_measured::<i128>(|t: i128| t as int, |length: i128| length as int);
 }
 
 /// Whether `span` contains the instant at `t`.
@@ -456,6 +499,7 @@ pub proof fn lemma_lengths<T: Instant>(
 /// - Blocks are sorted and merged: `a_chunk_is_a_window_onto_a_wider_one`.
 /// - Chunks move forward and stay inside the range:
 ///   `chunks_move_forward_inside_the_range`.
+/// - Whole weeks are equally long: `chunks_move_forward_inside_the_range`.
 /// - A cycle is longer than zero, and working time never repeats for less than
 ///   zero: `working_time_repeats_every_cycle_where_it_is_skipped`.
 #[verifier::prophetic]
@@ -465,6 +509,10 @@ pub open spec fn chunked<S: Chunks>(source: &S) -> bool {
     &&& forall|lo: S::Time, end: S::Time, hi: S::Time| #[trigger]
         call_ensures(S::chunk_end, (source, lo, end), hi) ==> at(lo) < at(end) ==> at(lo) < at(hi)
             <= at(end)
+    &&& forall|lo: S::Time, hi: S::Time, other_lo: S::Time, other_hi: S::Time|
+        (#[trigger] call_ensures(S::is_week, (source, lo, hi), true)
+            && #[trigger] call_ensures(S::is_week, (source, other_lo, other_hi), true)) ==> at(hi)
+            - at(lo) == at(other_hi) - at(other_lo)
     &&& forall|cycle: <S::Time as Instant>::Length| #[trigger]
         call_ensures(S::cycle, (), cycle) ==> size::<S::Time>(cycle) > 0
     &&& forall|lo: S::Time, cyclic: <S::Time as Instant>::Length| #[trigger]
@@ -484,7 +532,7 @@ pub open spec fn repeats_every(w: spec_fn(int) -> bool, lo: int, hi: int, cycle:
 ///
 /// - The blocks of `[lo, hi)` are the part of `w` inside it:
 ///   `a_chunk_is_a_window_onto_a_wider_one`.
-/// - When `repeats` is true, the weeks either side hold as much working time:
+/// - When `repeats` is true, the weeks either side hold the same working time:
 ///   `a_true_repeats_means_equal_weeks`.
 /// - `w` repeats every `cycle` as far as `cyclic_after` says:
 ///   `working_time_repeats_every_cycle_where_it_is_skipped`.
@@ -500,8 +548,12 @@ pub open spec fn supplies<S: Chunks>(source: &S, w: spec_fn(int) -> bool) -> boo
     &&& forall|lo: S::Time, mid: S::Time, hi: S::Time|
         (#[trigger] call_ensures(S::is_week, (source, lo, mid), true)
             && #[trigger] call_ensures(S::is_week, (source, mid, hi), true)
-            && call_ensures(S::repeats, (source, mid), true))
-            ==> working_time(w, at(lo), at(mid)) == working_time(w, at(mid), at(hi))
+            && call_ensures(S::repeats, (source, mid), true)) ==> repeats_every(
+            w,
+            at(lo),
+            at(hi),
+            at(mid) - at(lo),
+        )
     &&& forall|
         lo: S::Time,
         cyclic: <S::Time as Instant>::Length,
@@ -556,6 +608,8 @@ pub proof fn lemma_remembered<S: Chunks>(
     time: <S::Time as Instant>::Length,
 )
     requires
+        chunked(source),
+        at(before) <= at(lo),
         call_ensures(S::is_week, (source, before, lo), true),
         is_time(source, before, lo, time),
     ensures
@@ -572,7 +626,12 @@ pub proof fn lemma_remembered<S: Chunks>(
             at(lo),
             at(hi),
         ) == size::<S::Time>(time) by {
-            assert(working_time(w, at(before), at(lo)) == working_time(w, at(lo), at(hi)));
+            let week = at(lo) - at(before);
+            assert(at(hi) - at(lo) == week);
+            assert(repeats_every(w, at(before), at(hi), week));
+            lemma_shift(w, at(before), at(hi), week, at(before), at(lo));
+            assert(at(before) + week == at(lo));
+            assert(at(lo) + week == at(hi));
             assert(working_time(w, at(before), at(lo)) == size::<S::Time>(time));
         }
     }
@@ -725,6 +784,1198 @@ pub proof fn lemma_skip<S: Chunks>(
         lemma_cycles(w, at(lo), hi, size::<S::Time>(cycle), n as int);
         assert(working_time(w, at(lo), at(first)) == size::<S::Time>(one));
     }
+}
+
+/// Whether `[lo, hi)` has no working time.
+pub open spec fn idle(w: spec_fn(int) -> bool, lo: int, hi: int) -> bool {
+    forall|t: int| lo <= t < hi ==> !#[trigger] w(t)
+}
+
+/// Whether `[lo, hi)` is all working time.
+pub open spec fn busy(w: spec_fn(int) -> bool, lo: int, hi: int) -> bool {
+    forall|t: int| lo <= t < hi ==> #[trigger] w(t)
+}
+
+/// Whether a search for `d` of working time from `t` gives up: some stretch
+/// longer than `limit` has no working time, and begins before the work is
+/// done. It ends no later than `last`, the last supported instant.
+pub open spec fn gives_up(w: spec_fn(int) -> bool, t: int, d: int, limit: int, last: int) -> bool {
+    exists|s: int, e: int|
+        t <= s && e <= last && e - s > limit && #[trigger] idle(w, s, e) && working_time(w, t, s)
+            < d
+}
+
+/// Whether `x` is the earliest instant with working time `d` since `t`.
+pub open spec fn earliest(w: spec_fn(int) -> bool, t: int, d: int, x: int) -> bool {
+    &&& t <= x
+    &&& working_time(w, t, x) == d
+    &&& forall|y: int| t <= y < x ==> #[trigger] working_time(w, t, y) < d
+}
+
+/// Whether `out` is what DESIGN.md says `add` returns for `d > 0`.
+#[verifier::prophetic]
+pub open spec fn answers<T: Instant>(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    last: int,
+    out: Result<T, Stop>,
+) -> bool {
+    match out {
+        Ok(x) => {
+            &&& !gives_up(w, t, d, limit, last)
+            &&& earliest(w, t, d, at(x))
+            &&& at(x) <= last
+        },
+        Err(Stop::NoWorkingTime) => gives_up(w, t, d, limit, last),
+        Err(Stop::OutOfRange) => {
+            &&& !gives_up(w, t, d, limit, last)
+            &&& working_time(w, t, last) < d
+        },
+    }
+}
+
+/// Whether `out` is right for any set of instants that `source` supplies.
+#[verifier::prophetic]
+pub open spec fn is_forward<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    last: S::Time,
+    out: Result<S::Time, Stop>,
+) -> bool {
+    forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w)
+        ==> answers(w, at(t), size::<S::Time>(d), size::<S::Time>(limit), at(last), out)
+}
+
+/// Working time is never negative.
+pub proof fn lemma_not_negative(w: spec_fn(int) -> bool, lo: int, hi: int)
+    ensures
+        working_time(w, lo, hi) >= 0,
+    decreases hi - lo,
+{
+    if lo < hi {
+        lemma_not_negative(w, lo, hi - 1);
+    }
+}
+
+/// A longer range holds no less working time.
+pub proof fn lemma_grows(w: spec_fn(int) -> bool, t: int, a: int, b: int)
+    requires
+        t <= a <= b,
+    ensures
+        working_time(w, t, a) <= working_time(w, t, b),
+{
+    lemma_split(w, t, a, b);
+    lemma_not_negative(w, a, b);
+}
+
+/// Exactly one answer is right.
+pub proof fn lemma_one_answer<T: Instant>(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    last: int,
+    a: Result<T, Stop>,
+    b: Result<T, Stop>,
+)
+    requires
+        answers(w, t, d, limit, last, a),
+        answers(w, t, d, limit, last, b),
+    ensures
+        match (a, b) {
+            (Ok(x), Ok(y)) => at(x) == at(y),
+            (Err(Stop::NoWorkingTime), Err(Stop::NoWorkingTime)) => true,
+            (Err(Stop::OutOfRange), Err(Stop::OutOfRange)) => true,
+            _ => false,
+        },
+{
+    if let Ok(x) = a {
+        lemma_grows(w, t, at(x), last);
+    }
+    if let Ok(y) = b {
+        lemma_grows(w, t, at(y), last);
+    }
+}
+
+/// How a walk for `d` of working time from `t` stands at `lo`: `left` is still
+/// to find, `last_work` is where the last work found ends, or `t`, and no
+/// stretch so far is longer than `limit` without working time.
+pub open spec fn walked(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    lo: int,
+    last_work: int,
+    left: int,
+) -> bool {
+    &&& t <= last_work <= lo
+    &&& left > 0
+    &&& limit >= 0
+    &&& working_time(w, t, last_work) == d - left
+    &&& idle(w, last_work, lo)
+    &&& last_work == t || w(last_work - 1)
+    &&& forall|s: int, e: int| t <= s && e <= lo && #[trigger] idle(w, s, e) ==> e - s <= limit
+}
+
+/// All the work found lies before `last_work`.
+pub proof fn lemma_found_so_far(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    lo: int,
+    last_work: int,
+    left: int,
+)
+    requires
+        walked(w, t, d, limit, lo, last_work, left),
+    ensures
+        working_time(w, t, lo) == d - left,
+{
+    assert forall|x: int| last_work <= x < lo implies #[trigger] w(x) == false by {}
+    lemma_uniform(w, last_work, lo, false);
+    lemma_split(w, t, last_work, lo);
+}
+
+/// A walk crosses a stretch without working time.
+pub proof fn lemma_wait(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    lo: int,
+    last_work: int,
+    left: int,
+    next: int,
+)
+    requires
+        walked(w, t, d, limit, lo, last_work, left),
+        lo <= next,
+        idle(w, lo, next),
+        next - last_work <= limit,
+    ensures
+        walked(w, t, d, limit, next, last_work, left),
+{
+    assert forall|x: int| last_work <= x < next implies !#[trigger] w(x) by {
+        if x < lo {
+        }
+    }
+    assert forall|s: int, e: int| t <= s && e <= next && #[trigger] idle(w, s, e) implies e - s
+        <= limit by {
+        if e > lo && s < last_work {
+            assert(w(last_work - 1));
+        }
+    }
+}
+
+/// A stretch without working time that is too long ends the walk.
+pub proof fn lemma_gives_up(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    lo: int,
+    last_work: int,
+    left: int,
+    next: int,
+    last: int,
+)
+    requires
+        walked(w, t, d, limit, lo, last_work, left),
+        lo <= next <= last,
+        idle(w, lo, next),
+        next - last_work > limit,
+    ensures
+        gives_up(w, t, d, limit, last),
+{
+    assert(idle(w, last_work, next)) by {
+        assert forall|x: int| last_work <= x < next implies !#[trigger] w(x) by {
+            if x < lo {
+            }
+        }
+    }
+}
+
+/// A walk passes a block that ends before the work is done.
+pub proof fn lemma_work(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    start: int,
+    last_work: int,
+    left: int,
+    end: int,
+)
+    requires
+        walked(w, t, d, limit, start, last_work, left),
+        start < end,
+        busy(w, start, end),
+        end - start < left,
+    ensures
+        walked(w, t, d, limit, end, end, left - (end - start)),
+{
+    lemma_found_so_far(w, t, d, limit, start, last_work, left);
+    assert forall|x: int| start <= x < end implies #[trigger] w(x) == true by {}
+    lemma_uniform(w, start, end, true);
+    lemma_split(w, t, start, end);
+    assert(w(end - 1));
+    assert forall|s: int, e: int| t <= s && e <= end && #[trigger] idle(w, s, e) implies e - s
+        <= limit by {
+        if e > start && s < e {
+            if s < start {
+                assert(w(start));
+            } else {
+                assert(w(s));
+            }
+        }
+    }
+}
+
+/// A walk ends in the block where the work is done.
+pub proof fn lemma_done(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    start: int,
+    last_work: int,
+    left: int,
+    end: int,
+    last: int,
+)
+    requires
+        walked(w, t, d, limit, start, last_work, left),
+        start < end <= last,
+        busy(w, start, end),
+        left <= end - start,
+    ensures
+        earliest(w, t, d, start + left),
+        !gives_up(w, t, d, limit, last),
+{
+    let x = start + left;
+    lemma_found_so_far(w, t, d, limit, start, last_work, left);
+    assert forall|y: int| start <= y < x implies #[trigger] w(y) == true by {}
+    lemma_uniform(w, start, x, true);
+    lemma_split(w, t, start, x);
+    assert forall|y: int| t <= y < x implies #[trigger] working_time(w, t, y) < d by {
+        if y <= start {
+            lemma_grows(w, t, y, start);
+        } else {
+            lemma_uniform(w, start, y, true);
+            lemma_split(w, t, start, y);
+        }
+    }
+    assert forall|s: int, e: int|
+        t <= s && e <= last && e - s > limit && #[trigger] idle(w, s, e) implies working_time(
+        w,
+        t,
+        s,
+    ) >= d by {
+        if s >= x {
+            lemma_grows(w, t, x, s);
+        } else if e > start {
+            if s < start {
+                assert(w(start));
+            } else {
+                assert(w(s));
+            }
+        }
+    }
+}
+
+/// A week that repeats the one before it moves the walk on by a week.
+pub proof fn lemma_week(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    before: int,
+    lo: int,
+    hi: int,
+    last_work: int,
+    left: int,
+    time: int,
+)
+    requires
+        walked(w, t, d, limit, lo, last_work, left),
+        t <= before < last_work,
+        hi - lo == lo - before,
+        hi - lo <= limit,
+        repeats_every(w, before, hi, lo - before),
+        working_time(w, before, lo) == time,
+        time < left,
+    ensures
+        walked(w, t, d, limit, hi, last_work + (hi - lo), left - time),
+        working_time(w, lo, hi) == time,
+{
+    let week = hi - lo;
+    let work = last_work + week;
+    assert(lo - before == week);
+    lemma_shift(w, before, hi, week, before, lo);
+    assert(before + week == lo && lo + week == hi);
+    assert(w(last_work - 1));
+    assert(work - 1 == last_work - 1 + week);
+    assert(w(work - 1));
+    assert forall|x: int| work <= x < hi implies #[trigger] w(x) == false by {
+        let earlier = x - week;
+        assert(x == earlier + week);
+        assert(!w(earlier));
+        assert(w(earlier) == w(x));
+    }
+    lemma_found_so_far(w, t, d, limit, lo, last_work, left);
+    lemma_split(w, t, lo, hi);
+    lemma_uniform(w, work, hi, false);
+    lemma_split(w, t, work, hi);
+    assert forall|s: int, e: int| t <= s && e <= hi && #[trigger] idle(w, s, e) implies e - s
+        <= limit by {
+        if e > lo {
+            if s < last_work {
+                assert(w(last_work - 1));
+            } else if s < work && e >= work {
+                assert(w(work - 1));
+            }
+        }
+    }
+}
+
+/// A cycle that repeats the one before it moves the walk on by a cycle, if the
+/// walk leaves the one before no further from the last work than it entered it.
+pub proof fn lemma_cycle(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    start: int,
+    start_work: int,
+    start_left: int,
+    lo: int,
+    last_work: int,
+    left: int,
+    hi: int,
+    cycle: int,
+    time: int,
+)
+    requires
+        walked(w, t, d, limit, start, start_work, start_left),
+        walked(w, t, d, limit, lo, last_work, left),
+        lo - last_work <= start - start_work,
+        lo == start + cycle,
+        cycle > 0,
+        time == start_left - left,
+        0 < time < left,
+        repeats_every(w, start, hi, cycle),
+        lo + cycle <= hi,
+    ensures
+        walked(w, t, d, limit, lo + cycle, last_work + cycle, left - time),
+{
+    let next = lo + cycle;
+    let work = last_work + cycle;
+    lemma_found_so_far(w, t, d, limit, start, start_work, start_left);
+    lemma_found_so_far(w, t, d, limit, lo, last_work, left);
+    lemma_split(w, t, start, lo);
+    if last_work <= start {
+        assert forall|x: int| start <= x < lo implies #[trigger] w(x) == false by {}
+        lemma_uniform(w, start, lo, false);
+    }
+    assert(start < last_work);
+    assert(w(last_work - 1));
+    assert(work - 1 == last_work - 1 + cycle);
+    assert(w(work - 1));
+    lemma_shift(w, start, hi, cycle, start, lo);
+    assert(start + cycle == lo && lo + cycle == next);
+    assert forall|x: int| work <= x < next implies #[trigger] w(x) == false by {
+        let earlier = x - cycle;
+        assert(x == earlier + cycle);
+        assert(!w(earlier));
+        assert(w(earlier) == w(x));
+    }
+    lemma_split(w, t, lo, next);
+    lemma_uniform(w, work, next, false);
+    lemma_split(w, t, work, next);
+    assert forall|s: int, e: int| t <= s && e <= next && #[trigger] idle(w, s, e) implies e - s
+        <= limit by {
+        if e > lo {
+            if s < last_work {
+                assert(w(last_work - 1));
+            } else if s < lo {
+                // The stretch goes on into the first cycle as the walk did.
+                assert forall|x: int| start_work <= x < e - cycle implies !#[trigger] w(x) by {
+                    if x >= start {
+                        let later = x + cycle;
+                        assert(!w(later));
+                        assert(w(x) == w(later));
+                    }
+                }
+                assert(idle(w, start_work, e - cycle));
+            } else {
+                assert forall|x: int| s - cycle <= x < e - cycle implies !#[trigger] w(x) by {
+                    let later = x + cycle;
+                    assert(!w(later));
+                    assert(w(x) == w(later));
+                }
+                assert(idle(w, s - cycle, e - cycle));
+            }
+        }
+    }
+}
+
+/// `n` more cycles move the walk on by `n` cycles.
+pub proof fn lemma_more_cycles(
+    w: spec_fn(int) -> bool,
+    t: int,
+    d: int,
+    limit: int,
+    start: int,
+    start_work: int,
+    start_left: int,
+    lo: int,
+    last_work: int,
+    left: int,
+    hi: int,
+    cycle: int,
+    time: int,
+    n: int,
+)
+    requires
+        walked(w, t, d, limit, start, start_work, start_left),
+        walked(w, t, d, limit, lo, last_work, left),
+        lo - last_work <= start - start_work,
+        lo == start + cycle,
+        cycle > 0,
+        time == start_left - left,
+        time > 0,
+        n >= 0,
+        n * time < left,
+        repeats_every(w, start, hi, cycle),
+        lo + n * cycle <= hi,
+    ensures
+        walked(w, t, d, limit, lo + n * cycle, last_work + n * cycle, left - n * time),
+    decreases n,
+{
+    if n == 0 {
+        assert(n * cycle == 0 && n * time == 0) by (nonlinear_arith)
+            requires
+                n == 0,
+        ;
+    } else {
+        let rest = (n - 1) * cycle;
+        let rest_time = (n - 1) * time;
+        assert(n * cycle == rest + cycle) by (nonlinear_arith)
+            requires
+                rest == (n - 1) * cycle,
+        ;
+        assert(n * time == rest_time + time) by (nonlinear_arith)
+            requires
+                rest_time == (n - 1) * time,
+        ;
+        assert(rest >= 0) by (nonlinear_arith)
+            requires
+                rest == (n - 1) * cycle,
+                n >= 1,
+                cycle > 0,
+        ;
+        assert(rest_time >= 0) by (nonlinear_arith)
+            requires
+                rest_time == (n - 1) * time,
+                n >= 1,
+                time > 0,
+        ;
+        lemma_cycle(
+            w,
+            t,
+            d,
+            limit,
+            start,
+            start_work,
+            start_left,
+            lo,
+            last_work,
+            left,
+            hi,
+            cycle,
+            time,
+        );
+        assert(repeats_every(w, lo, hi, cycle));
+        lemma_more_cycles(
+            w,
+            t,
+            d,
+            limit,
+            lo,
+            last_work,
+            left,
+            lo + cycle,
+            last_work + cycle,
+            left - time,
+            hi,
+            cycle,
+            time,
+            n - 1,
+        );
+        assert(lo + cycle + rest == lo + n * cycle);
+        assert(last_work + cycle + rest == last_work + n * cycle);
+        assert(left - time - rest_time == left - n * time);
+    }
+}
+
+/// The number of cycles that a walk skips keeps to both bounds, and leaves
+/// some of `left`. `n` is the smaller of `needed` and `within`.
+pub proof fn lemma_count(
+    needed: int,
+    within: int,
+    n: int,
+    time: int,
+    left: int,
+    reach: int,
+    cycle: int,
+)
+    requires
+        time > 0,
+        cycle > 0,
+        left > 0,
+        n <= needed,
+        n <= within,
+        needed > 0 ==> needed * time <= left,
+        within > 0 ==> within * cycle <= reach,
+    ensures
+        n <= 0 ==> n * time < left,
+        n > 0 ==> n * cycle <= reach && (n - 1) * cycle <= reach && (n - 1) * time < left,
+{
+    if n <= 0 {
+        assert(n * time <= 0) by (nonlinear_arith)
+            requires
+                n <= 0,
+                time > 0,
+        ;
+    } else {
+        assert(n * time <= needed * time) by (nonlinear_arith)
+            requires
+                n <= needed,
+                time > 0,
+        ;
+        assert(n * cycle <= within * cycle) by (nonlinear_arith)
+            requires
+                n <= within,
+                cycle > 0,
+        ;
+        assert((n - 1) * time == n * time - time) by (nonlinear_arith);
+        assert((n - 1) * cycle == n * cycle - cycle) by (nonlinear_arith);
+    }
+}
+
+/// How a walk stands at `lo`, for any set that `source` supplies.
+#[verifier::prophetic]
+pub open spec fn on_way<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    lo: int,
+    last_work: int,
+    left: <S::Time as Instant>::Length,
+) -> bool {
+    forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) ==> walked(
+        w,
+        at(t),
+        size::<S::Time>(d),
+        size::<S::Time>(limit),
+        lo,
+        last_work,
+        size::<S::Time>(left),
+    )
+}
+
+/// Whether `limit`, the longest stretch without working time that a search
+/// crosses, is at least a week. A walk does not check the gap that leads into
+/// a week it reuses.
+///
+/// TRUSTED for the search limit of `Schedule` and `CombinedSchedule`. The
+/// engine's property test `a_search_crosses_at_least_a_week` samples it.
+#[verifier::prophetic]
+pub open spec fn bounded<S: Chunks>(source: &S, limit: <S::Time as Instant>::Length) -> bool {
+    &&& size::<S::Time>(limit) >= 0
+    &&& forall|lo: S::Time, hi: S::Time| #[trigger]
+        call_ensures(S::is_week, (source, lo, hi), true) ==> at(hi) - at(lo) <= size::<S::Time>(
+            limit,
+        )
+}
+
+/// A walk starts with nothing found.
+pub proof fn lemma_begin<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+)
+    requires
+        size::<S::Time>(d) > 0,
+        size::<S::Time>(limit) >= 0,
+    ensures
+        on_way(source, t, d, limit, at(t), at(t), d),
+{
+}
+
+/// A walk that reaches the last supported instant fails.
+pub proof fn lemma_run_out<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    last: S::Time,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+)
+    requires
+        on_way(source, t, d, limit, at(last), at(last_work), left),
+    ensures
+        is_forward(source, t, d, limit, last, Err(Stop::OutOfRange)),
+{
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies answers::<
+        S::Time,
+    >(
+        w,
+        at(t),
+        size::<S::Time>(d),
+        size::<S::Time>(limit),
+        at(last),
+        Err(Stop::OutOfRange),
+    ) by {
+        lemma_found_so_far(
+            w,
+            at(t),
+            size::<S::Time>(d),
+            size::<S::Time>(limit),
+            at(last),
+            at(last_work),
+            size::<S::Time>(left),
+        );
+    }
+}
+
+/// Whether `previous`, if there is one, is the working time of the week before
+/// `lo`, in which `last_work` lies.
+#[verifier::prophetic]
+pub open spec fn preceded<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    lo: S::Time,
+    last_work: S::Time,
+    previous: Option<<S::Time as Instant>::Length>,
+) -> bool {
+    match previous {
+        Some(time) => exists|before: S::Time|
+            {
+                &&& #[trigger] call_ensures(S::is_week, (source, before, lo), true)
+                &&& at(t) <= at(before)
+                &&& is_time(source, before, lo, time)
+                &&& forall|w: spec_fn(int) -> bool| #[trigger]
+                    supplies(source, w) ==> at(before) < at(last_work)
+            },
+        None => true,
+    }
+}
+
+/// A week that repeats the one before it can be reused.
+pub proof fn lemma_reuse<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    lo: S::Time,
+    hi: S::Time,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+    time: <S::Time as Instant>::Length,
+    work: S::Time,
+    rest: <S::Time as Instant>::Length,
+)
+    requires
+        chunked(source),
+        bounded(source, limit),
+        at(t) <= at(lo) < at(hi),
+        on_way(source, t, d, limit, at(lo), at(last_work), left),
+        preceded(source, t, lo, last_work, Some(time)),
+        call_ensures(S::is_week, (source, lo, hi), true),
+        call_ensures(S::repeats, (source, lo), true),
+        size::<S::Time>(time) < size::<S::Time>(left),
+        at(work) == at(last_work) + (at(hi) - at(lo)),
+        size::<S::Time>(rest) == size::<S::Time>(left) - size::<S::Time>(time),
+    ensures
+        on_way(source, t, d, limit, at(hi), at(work), rest),
+        preceded(source, t, hi, work, Some(time)),
+{
+    let before = choose|before: S::Time|
+        {
+            &&& #[trigger] call_ensures(S::is_week, (source, before, lo), true)
+            &&& at(t) <= at(before)
+            &&& is_time(source, before, lo, time)
+            &&& forall|w: spec_fn(int) -> bool| #[trigger]
+                supplies(source, w) ==> at(before) < at(last_work)
+        };
+    assert(at(hi) - at(lo) == at(lo) - at(before));
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies walked(
+        w,
+        at(t),
+        size::<S::Time>(d),
+        size::<S::Time>(limit),
+        at(hi),
+        at(work),
+        size::<S::Time>(rest),
+    ) && working_time(w, at(lo), at(hi)) == size::<S::Time>(time) && at(lo) < at(work) by {
+        assert(repeats_every(w, at(before), at(hi), at(lo) - at(before)));
+        assert(working_time(w, at(before), at(lo)) == size::<S::Time>(time));
+        lemma_week(
+            w,
+            at(t),
+            size::<S::Time>(d),
+            size::<S::Time>(limit),
+            at(before),
+            at(lo),
+            at(hi),
+            at(last_work),
+            size::<S::Time>(left),
+            size::<S::Time>(time),
+        );
+    }
+    assert(is_time(source, lo, hi, time));
+}
+
+/// Whether `cycle`, if there is one, is where a walk stood, and more than one
+/// cycle of `length` repeats from there.
+#[verifier::prophetic]
+pub open spec fn cycling<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    length: <S::Time as Instant>::Length,
+    cycle: Option<Cycle<S::Time, <S::Time as Instant>::Length>>,
+) -> bool {
+    match cycle {
+        Some(entered) => {
+            &&& call_ensures(S::cyclic_after, (source, entered.at), entered.cyclic)
+            &&& size::<S::Time>(entered.cyclic) > size::<S::Time>(length)
+            &&& on_way(
+                source,
+                t,
+                d,
+                limit,
+                at(entered.at),
+                at(entered.at) - size::<S::Time>(entered.gap),
+                entered.left,
+            )
+        },
+        None => true,
+    }
+}
+
+/// A walk that is a whole cycle past `entered` can skip `n` more.
+pub proof fn lemma_skip_ahead<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    length: <S::Time as Instant>::Length,
+    entered: Cycle<S::Time, <S::Time as Instant>::Length>,
+    lo: S::Time,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+    time: int,
+    n: int,
+    next: S::Time,
+    work: S::Time,
+    rest: <S::Time as Instant>::Length,
+)
+    requires
+        call_ensures(S::cycle, (), length),
+        size::<S::Time>(length) > 0,
+        cycling(source, t, d, limit, length, Some(entered)),
+        on_way(source, t, d, limit, at(lo), at(last_work), left),
+        at(lo) == at(entered.at) + size::<S::Time>(length),
+        at(lo) - at(last_work) <= size::<S::Time>(entered.gap),
+        time == size::<S::Time>(entered.left) - size::<S::Time>(left),
+        time > 0,
+        n > 0,
+        n * time < size::<S::Time>(left),
+        n * size::<S::Time>(length) <= size::<S::Time>(entered.cyclic) - size::<S::Time>(length),
+        at(next) == at(lo) + n * size::<S::Time>(length),
+        at(work) == at(last_work) + n * size::<S::Time>(length),
+        size::<S::Time>(rest) == size::<S::Time>(left) - n * time,
+    ensures
+        on_way(source, t, d, limit, at(next), at(work), rest),
+{
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies walked(
+        w,
+        at(t),
+        size::<S::Time>(d),
+        size::<S::Time>(limit),
+        at(next),
+        at(work),
+        size::<S::Time>(rest),
+    ) by {
+        let hi = at(entered.at) + size::<S::Time>(entered.cyclic);
+        assert(repeats_every(w, at(entered.at), hi, size::<S::Time>(length)));
+        lemma_more_cycles(
+            w,
+            at(t),
+            size::<S::Time>(d),
+            size::<S::Time>(limit),
+            at(entered.at),
+            at(entered.at) - size::<S::Time>(entered.gap),
+            size::<S::Time>(entered.left),
+            at(lo),
+            at(last_work),
+            size::<S::Time>(left),
+            hi,
+            size::<S::Time>(length),
+            time,
+            n,
+        );
+    }
+}
+
+/// Where the first `i` of `blocks` end, in a chunk that starts at `lo`.
+#[verifier::prophetic]
+pub open spec fn reached<T: Instant>(blocks: Seq<Span<T>>, i: int, lo: int) -> int {
+    if i <= 0 {
+        lo
+    } else {
+        at(blocks[i - 1].end)
+    }
+}
+
+/// Where the block after the first `i` starts, or the chunk ends at `hi`.
+#[verifier::prophetic]
+pub open spec fn upcoming<T: Instant>(blocks: Seq<Span<T>>, i: int, hi: int) -> int {
+    if i < blocks.len() {
+        at(blocks[i].start)
+    } else {
+        hi
+    }
+}
+
+/// Whether `blocks` are the working time inside `[lo, hi)`, for any set that
+/// `source` supplies.
+#[verifier::prophetic]
+pub open spec fn is_chunk<S: Chunks>(
+    source: &S,
+    blocks: Seq<Span<S::Time>>,
+    lo: S::Time,
+    hi: S::Time,
+) -> bool {
+    &&& at(lo) < at(hi)
+    &&& merged(blocks)
+    &&& forall|w: spec_fn(int) -> bool| #[trigger]
+        supplies(source, w) ==> is_work(blocks, w, at(lo), at(hi))
+}
+
+/// A block of a chunk is working time inside it.
+pub proof fn lemma_block<T: Instant>(
+    blocks: Seq<Span<T>>,
+    w: spec_fn(int) -> bool,
+    lo: int,
+    hi: int,
+    i: int,
+)
+    requires
+        merged(blocks),
+        is_work(blocks, w, lo, hi),
+        0 <= i < blocks.len(),
+    ensures
+        lo <= at(blocks[i].start) < at(blocks[i].end) <= hi,
+        busy(w, at(blocks[i].start), at(blocks[i].end)),
+{
+    let block = blocks[i];
+    assert(at(block.start) < at(block.end));
+    assert(holds(block, at(block.start)));
+    assert(covers(blocks, at(block.start)));
+    assert(holds(block, at(block.end) - 1));
+    assert(covers(blocks, at(block.end) - 1));
+    assert forall|x: int| at(block.start) <= x < at(block.end) implies #[trigger] w(x) by {
+        assert(holds(blocks[i], x));
+        assert(covers(blocks, x));
+    }
+}
+
+/// There is no working time between the blocks of a chunk.
+pub proof fn lemma_between_blocks<T: Instant>(
+    blocks: Seq<Span<T>>,
+    w: spec_fn(int) -> bool,
+    lo: int,
+    hi: int,
+    i: int,
+)
+    requires
+        merged(blocks),
+        is_work(blocks, w, lo, hi),
+        lo <= hi,
+        0 <= i <= blocks.len(),
+    ensures
+        lo <= reached(blocks, i, lo) <= upcoming(blocks, i, hi) <= hi,
+        idle(w, reached(blocks, i, lo), upcoming(blocks, i, hi)),
+{
+    if i > 0 {
+        lemma_block(blocks, w, lo, hi, i - 1);
+    }
+    if i < blocks.len() {
+        lemma_block(blocks, w, lo, hi, i);
+    }
+    let from = reached(blocks, i, lo);
+    let to = upcoming(blocks, i, hi);
+    assert forall|k: int| 0 <= k < i implies at((#[trigger] blocks[k]).end) <= from by {
+        if k < i - 1 {
+            assert(at(blocks[k].end) < at(blocks[i - 1].start));
+            assert(at(blocks[i - 1].start) < at(blocks[i - 1].end));
+        }
+    }
+    if 0 < i < blocks.len() {
+        assert(at(blocks[i - 1].end) < at(blocks[i].start));
+    }
+    lemma_uncovered(blocks, i, from, to);
+    assert forall|x: int| from <= x < to implies !#[trigger] w(x) by {
+        assert(!covers(blocks, x));
+    }
+}
+
+/// How a walk stands after the first `i` blocks of the chunk that starts at
+/// `lo`, which hold the working time `time`.
+#[verifier::prophetic]
+pub open spec fn passed<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    lo: S::Time,
+    blocks: Seq<Span<S::Time>>,
+    i: int,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+    time: <S::Time as Instant>::Length,
+) -> bool {
+    &&& on_way(source, t, d, limit, reached(blocks, i, at(lo)), at(last_work), left)
+    &&& forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w)
+        ==> working_time(w, at(lo), reached(blocks, i, at(lo))) == size::<S::Time>(time)
+    &&& if i > 0 {
+        at(last_work) == at(blocks[i - 1].end) && size::<S::Time>(time) > 0
+    } else {
+        size::<S::Time>(time) == 0
+    }
+}
+
+/// The walk gives up at the block after the first `i`, or at the chunk's end.
+pub proof fn lemma_too_far<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    last: S::Time,
+    lo: S::Time,
+    hi: S::Time,
+    blocks: Seq<Span<S::Time>>,
+    i: int,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+    time: <S::Time as Instant>::Length,
+)
+    requires
+        is_chunk(source, blocks, lo, hi),
+        at(hi) <= at(last),
+        0 <= i <= blocks.len(),
+        passed(source, t, d, limit, lo, blocks, i, last_work, left, time),
+        upcoming(blocks, i, at(hi)) - at(last_work) > size::<S::Time>(limit),
+    ensures
+        is_forward(source, t, d, limit, last, Err(Stop::NoWorkingTime)),
+{
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies answers::<
+        S::Time,
+    >(
+        w,
+        at(t),
+        size::<S::Time>(d),
+        size::<S::Time>(limit),
+        at(last),
+        Err(Stop::NoWorkingTime),
+    ) by {
+        lemma_between_blocks(blocks, w, at(lo), at(hi), i);
+        lemma_gives_up(
+            w,
+            at(t),
+            size::<S::Time>(d),
+            size::<S::Time>(limit),
+            reached(blocks, i, at(lo)),
+            at(last_work),
+            size::<S::Time>(left),
+            upcoming(blocks, i, at(hi)),
+            at(last),
+        );
+    }
+}
+
+/// The walk ends in the block after the first `i`.
+pub proof fn lemma_arrive<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    last: S::Time,
+    lo: S::Time,
+    hi: S::Time,
+    blocks: Seq<Span<S::Time>>,
+    i: int,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+    time: <S::Time as Instant>::Length,
+    x: S::Time,
+)
+    requires
+        is_chunk(source, blocks, lo, hi),
+        at(hi) <= at(last),
+        0 <= i < blocks.len(),
+        passed(source, t, d, limit, lo, blocks, i, last_work, left, time),
+        at(blocks[i].start) - at(last_work) <= size::<S::Time>(limit),
+        size::<S::Time>(left) <= at(blocks[i].end) - at(blocks[i].start),
+        at(x) == at(blocks[i].start) + size::<S::Time>(left),
+    ensures
+        is_forward(source, t, d, limit, last, Ok(x)),
+{
+    let start = at(blocks[i].start);
+    let end = at(blocks[i].end);
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies answers::<
+        S::Time,
+    >(w, at(t), size::<S::Time>(d), size::<S::Time>(limit), at(last), Ok(x)) by {
+        let (d, limit, left) = (
+            size::<S::Time>(d),
+            size::<S::Time>(limit),
+            size::<S::Time>(left),
+        );
+        let from = reached(blocks, i, at(lo));
+        lemma_between_blocks(blocks, w, at(lo), at(hi), i);
+        lemma_block(blocks, w, at(lo), at(hi), i);
+        lemma_wait(w, at(t), d, limit, from, at(last_work), left, start);
+        lemma_done(w, at(t), d, limit, start, at(last_work), left, end, at(last));
+    }
+}
+
+/// The walk passes the block after the first `i`.
+pub proof fn lemma_pass<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    lo: S::Time,
+    hi: S::Time,
+    blocks: Seq<Span<S::Time>>,
+    i: int,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+    time: <S::Time as Instant>::Length,
+    rest: <S::Time as Instant>::Length,
+    sum: <S::Time as Instant>::Length,
+)
+    requires
+        is_chunk(source, blocks, lo, hi),
+        0 <= i < blocks.len(),
+        passed(source, t, d, limit, lo, blocks, i, last_work, left, time),
+        at(blocks[i].start) - at(last_work) <= size::<S::Time>(limit),
+        size::<S::Time>(left) > at(blocks[i].end) - at(blocks[i].start),
+        size::<S::Time>(rest) == size::<S::Time>(left) - (at(blocks[i].end) - at(blocks[i].start)),
+        size::<S::Time>(sum) == size::<S::Time>(time) + (at(blocks[i].end) - at(blocks[i].start)),
+    ensures
+        passed(source, t, d, limit, lo, blocks, i + 1, blocks[i].end, rest, sum),
+{
+    let start = at(blocks[i].start);
+    let end = at(blocks[i].end);
+    assert(start < end);
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies walked(
+        w,
+        at(t),
+        size::<S::Time>(d),
+        size::<S::Time>(limit),
+        end,
+        end,
+        size::<S::Time>(rest),
+    ) && working_time(w, at(lo), end) == size::<S::Time>(sum) by {
+        let (d, limit, left) = (
+            size::<S::Time>(d),
+            size::<S::Time>(limit),
+            size::<S::Time>(left),
+        );
+        let from = reached(blocks, i, at(lo));
+        lemma_between_blocks(blocks, w, at(lo), at(hi), i);
+        lemma_block(blocks, w, at(lo), at(hi), i);
+        lemma_wait(w, at(t), d, limit, from, at(last_work), left, start);
+        lemma_work(w, at(t), d, limit, start, at(last_work), left, end);
+        assert forall|x: int| from <= x < start implies #[trigger] w(x) == false by {}
+        lemma_uniform(w, from, start, false);
+        assert forall|x: int| start <= x < end implies #[trigger] w(x) == true by {}
+        lemma_uniform(w, start, end, true);
+        lemma_split(w, at(lo), from, start);
+        lemma_split(w, at(lo), start, end);
+    }
+    assert(reached(blocks, i + 1, at(lo)) == end);
+}
+
+/// The walk leaves a chunk after its last block, and can remember it if it is a
+/// week with working time.
+pub proof fn lemma_leave<S: Chunks>(
+    source: &S,
+    t: S::Time,
+    d: <S::Time as Instant>::Length,
+    limit: <S::Time as Instant>::Length,
+    lo: S::Time,
+    hi: S::Time,
+    blocks: Seq<Span<S::Time>>,
+    last_work: S::Time,
+    left: <S::Time as Instant>::Length,
+    time: <S::Time as Instant>::Length,
+)
+    requires
+        is_chunk(source, blocks, lo, hi),
+        at(t) <= at(lo),
+        passed(source, t, d, limit, lo, blocks, blocks.len() as int, last_work, left, time),
+        at(hi) - at(last_work) <= size::<S::Time>(limit),
+    ensures
+        on_way(source, t, d, limit, at(hi), at(last_work), left),
+        call_ensures(S::is_week, (source, lo, hi), true) && size::<S::Time>(time) > 0
+            ==> preceded(source, t, hi, last_work, Some(time)),
+{
+    let n = blocks.len() as int;
+    let from = reached(blocks, n, at(lo));
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies walked(
+        w,
+        at(t),
+        size::<S::Time>(d),
+        size::<S::Time>(limit),
+        at(hi),
+        at(last_work),
+        size::<S::Time>(left),
+    ) && working_time(w, at(lo), at(hi)) == size::<S::Time>(time) && (size::<S::Time>(time) > 0
+        ==> at(lo) < at(last_work)) by {
+        lemma_between_blocks(blocks, w, at(lo), at(hi), n);
+        lemma_wait(
+            w,
+            at(t),
+            size::<S::Time>(d),
+            size::<S::Time>(limit),
+            from,
+            at(last_work),
+            size::<S::Time>(left),
+            at(hi),
+        );
+        assert forall|x: int| from <= x < at(hi) implies #[trigger] w(x) == false by {}
+        lemma_uniform(w, from, at(hi), false);
+        lemma_split(w, at(lo), from, at(hi));
+        if n > 0 {
+            lemma_block(blocks, w, at(lo), at(hi), n - 1);
+        }
+    }
+    assert(is_time(source, lo, hi, time));
 }
 
 } // verus!
