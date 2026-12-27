@@ -19,7 +19,7 @@ request how far the walk will go.
 
 ## Decision
 
-Each `workclock_call` has a budget of 2^24 (16,777,216) units. A call that asks
+Each `workclock_call` has a budget of 2^22 (4,194,304) units. A call that asks
 for more returns the existing code `limit_exceeded`.
 
 - **The unit** is about one workday or break rule read on one local date.
@@ -48,10 +48,12 @@ for more returns the existing code `limit_exceeded`.
   reaches it through `workclock::__private`, which is hidden from the
   documentation and is not public API.
 
-The value admits one rule read on every date that jiff can represent, about
-11.5 million units, and a search for an instant up to its bound with 128 rules
-and 8,192 dates, about 11.6 million. The largest case of the shared fixture
-needs about 31,000.
+The value admits 128 rules, the most a document can have, read on every date of
+89 years, and more years where weeks repeat. The largest case of the shared
+fixture needs about 31,000 units. It does not admit every valid request: a
+search up to its bound with 128 rules and 8,192 dates needs about 11.6 million
+and is refused. The value errs on the low side because it can rise after 1.0
+without breaking a caller, but not fall.
 
 Rejected:
 
