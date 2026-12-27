@@ -87,7 +87,8 @@ repository is stored here.
 
 - Every package carries the version in the workspace `Cargo.toml`, and the
   release fails if one differs, as it does for npm today. Release candidates
-  use the spelling each registry accepts.
+  use the spelling each registry accepts. Maven Central has no prereleases,
+  so candidates are not published there.
 - Every package calls `workclock_abi_version()` once, before any other call,
   and raises its language's load error if the result is not 1. The error names
   both versions. A package ships its own library, so a mismatch means that a
@@ -130,7 +131,8 @@ GitHub environment that only the publishing job can read.
 
 ### Order of work
 
-The C and C++ archives come first: `build.yml` calls `c-package.yml`, and the
+The C and C++ archives come first: `build.yml` calls `c-package.yml`
+(since the other packages, through `bindings.yml`, which packs them), and the
 release attaches the archives and an SBOM of the C library. This lands after
 0.5.0 has shipped. The other packages follow, one pull request each.
 

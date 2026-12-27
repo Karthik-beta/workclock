@@ -1,7 +1,11 @@
 # workclock for .NET
 
 A .NET 10 binding of the workclock [C ABI](https://github.com/Karthik-beta/workclock/blob/main/spec/contract-v1.md). It is
-not published to NuGet.
+on NuGet from version 0.6.0:
+
+```sh
+dotnet add package Workclock
+```
 
 The NuGet package carries the native library for `linux-x64`, `linux-arm64`
 (glibc 2.35 or later), `osx-arm64` and `win-x64` (needs the Visual C++ runtime).
