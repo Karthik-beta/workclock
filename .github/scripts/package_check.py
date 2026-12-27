@@ -5,29 +5,54 @@
 
 Usage: python3 .github/scripts/package_check.py DIR
 
-DIR holds every file a release publishes: the wheels, the sdist, the npm
-tarball and the crate. Each must carry its README and license unchanged, the
-workspace's version, and every source file, with nothing left over. Registries
-never let a published version be replaced, so this runs before publishing.
+DIR holds every package a release publishes to a registry: the wheels, the
+sdist, the npm tarball, the crate, the NuGet package, the gems and the files for
+Maven Central. Each must carry its README (the jars have none) and license
+unchanged, the workspace's version, and every source file or native library,
+with nothing left over. Registries never let a published version be replaced,
+so this runs before publishing.
 """
 
+import gzip
 import json
+import re
 import subprocess
 import sys
 import tarfile
 import tomllib
+import xml.etree.ElementTree as ET
 import zipfile
 from email.parser import BytesParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # 7 platforms, each with an abi3 and an abi3t wheel (build.yml).
-COUNTS = {".whl": 14, ".tar.gz": 1, ".tgz": 1, ".crate": 1}
+# Keys are glob patterns: the main jar is the one whose name ends in the version.
+COUNTS = {".whl": 14, ".tar.gz": 1, ".tgz": 1, ".crate": 1, ".nupkg": 1, ".gem": 4}
+COUNTS |= {"[0-9].jar": 1, "-sources.jar": 1, "-javadoc.jar": 1, ".pom": 1}
 INSTALL = {
     "js/README.md": "npm install workclock",
     "python/README.md": "pip install workclock",
     "crates/workclock/README.md": "cargo add workclock",
+    "dotnet/README.md": "dotnet add package Workclock",
+    "java/README.md": "<artifactId>workclock</artifactId>",
+    "ruby/README.md": "gem install workclock",
 }
+# The library c-package.yml builds for each platform, by .NET runtime identifier.
+NATIVE = {
+    "linux-x64": "libworkclock_ffi.so",
+    "linux-arm64": "libworkclock_ffi.so",
+    "osx-arm64": "libworkclock_ffi.dylib",
+    "win-x64": "workclock_ffi.dll",
+}
+GEM_NATIVE = {
+    "x86_64-linux-gnu": "libworkclock_ffi.so",
+    "aarch64-linux-gnu": "libworkclock_ffi.so",
+    "arm64-darwin": "libworkclock_ffi.dylib",
+    "x64-mingw-ucrt": "workclock_ffi.dll",
+}
+# Notices of the Rust code linked into that library.
+NOTICES = ("LICENSE-THIRD-PARTY.txt", "LICENSE-RUST-STD.html")
 WASM = (
     "package.json",
     "workclock.js",
@@ -53,9 +78,19 @@ def tracked(directory: str) -> dict[str, bytes]:
 
 def unpack(path: Path) -> dict[str, bytes]:
     """Read the archive's files. Tarballs lose their single top directory."""
-    if path.suffix == ".whl":
-        with zipfile.ZipFile(path) as wheel:
-            return {n: wheel.read(n) for n in wheel.namelist() if not n.endswith("/")}
+    if path.suffix == ".pom":
+        return {"pom.xml": path.read_bytes()}
+    if path.suffix in (".whl", ".nupkg", ".jar"):
+        with zipfile.ZipFile(path) as package:
+            return {
+                n: package.read(n) for n in package.namelist() if not n.endswith("/")
+            }
+    if path.suffix == ".gem":
+        with tarfile.open(path) as gem:
+            metadata = gzip.decompress(gem.extractfile("metadata.gz").read())
+            with tarfile.open(fileobj=gem.extractfile("data.tar.gz")) as data:
+                files = {m.name: data.extractfile(m).read() for m in data if m.isfile()}
+        return files | {"metadata": metadata}
     with tarfile.open(path) as tar:
         return {
             m.name.split("/", 1)[1]: tar.extractfile(m).read()
@@ -189,6 +224,94 @@ def check_crate(files: dict[str, bytes], version: str) -> list[str]:
     return errors
 
 
+def check_nupkg(files: dict[str, bytes], version: str) -> list[str]:
+    """Check the NuGet package."""
+    expected = {
+        "README.md": (ROOT / "dotnet/README.md").read_bytes(),
+        "LICENSE": (ROOT / "LICENSE").read_bytes(),
+    }
+    generated = {
+        "Workclock.nuspec",
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "lib/net8.0/Workclock.dll",
+    }
+    generated |= {f"runtimes/{p}/native/{n}" for p, n in NATIVE.items()}
+    generated |= {f"licenses/{p}/{n}" for p in NATIVE for n in NOTICES}
+    # Its file name is random.
+    generated |= {n for n in files if n.endswith(".psmdcp")}
+    errors = compare(files, expected, generated)
+    nuspec = ET.fromstring(files.get("Workclock.nuspec") or b"<package />")
+    for field, wanted in (
+        ("id", "Workclock"),
+        ("version", version),
+        ("license", "MIT"),
+        ("readme", "README.md"),
+    ):
+        found = nuspec.findtext(f"{{*}}metadata/{{*}}{field}")
+        if found != wanted:
+            errors.append(f"{field} {found}, not {wanted}")
+    return errors
+
+
+def check_gem(files: dict[str, bytes], version: str) -> list[str]:
+    """Check one platform's gem. `metadata` is its specification, in YAML."""
+    metadata = files.get("metadata", b"").decode()
+    platform = re.search(r"^platform: (\S+)$", metadata, re.MULTILINE)
+    if platform is None or platform[1] not in GEM_NATIVE:
+        return [f"unknown platform {platform and platform[1]}"]
+    expected = {f"lib/{n}": data for n, data in tracked("ruby/lib").items()}
+    expected["README.md"] = (ROOT / "ruby/README.md").read_bytes()
+    expected["LICENSE"] = (ROOT / "LICENSE").read_bytes()
+    native = (GEM_NATIVE[platform[1]], *NOTICES)
+    errors = compare(
+        files, expected, {"metadata"} | {f"native/{platform[1]}/{n}" for n in native}
+    )
+    found = re.search(r"^version: .*\n  version: (\S+)$", metadata, re.MULTILINE)
+    if found is None or found[1] != version.replace("-", "."):
+        errors.append(f"version {found and found[1]}, not {version}")
+    if not re.search(r"^licenses:\n- MIT$", metadata, re.MULTILINE):
+        errors.append("the license is not MIT")
+    return errors
+
+
+def check_jar(files: dict[str, bytes], _version: str) -> list[str]:
+    """Check the jar. Only its file name and the pom hold the version."""
+    package = "io/github/karthikbeta/workclock/"
+    generated = {
+        n.removesuffix(".java") + ".class"
+        for n in tracked("java/src/main/java")
+        if n.endswith(".java")
+    }
+    # Nested classes are compiled to Outer$Inner.class.
+    generated |= {
+        n
+        for n in files
+        if n.endswith(".class") and n.split("$")[0] + ".class" in generated
+    }
+    generated |= {f"{package}native/{p}/{n}" for p, n in NATIVE.items()}
+    generated |= {f"META-INF/licenses/{p}/{n}" for p in NATIVE for n in NOTICES}
+    expected = {"META-INF/LICENSE": (ROOT / "LICENSE").read_bytes()}
+    return compare(files, expected, generated | {"META-INF/MANIFEST.MF"})
+
+
+def check_sources(files: dict[str, bytes], _version: str) -> list[str]:
+    """Check the sources jar."""
+    return compare(files, tracked("java/src/main/java"), {"META-INF/MANIFEST.MF"})
+
+
+def check_javadoc(files: dict[str, bytes], _version: str) -> list[str]:
+    """Check that the javadoc jar has pages; javadoc decides which."""
+    return [] if files.get("index.html") else ["no index.html"]
+
+
+def check_pom(files: dict[str, bytes], version: str) -> list[str]:
+    """Check the pom, the metadata Maven Central shows and requires."""
+    errors = compare(files, {"pom.xml": (ROOT / "java/pom.xml").read_bytes()}, set())
+    found = ET.fromstring(files["pom.xml"]).findtext("{*}version")
+    return errors + ([] if found == version else [f"version {found}, not {version}"])
+
+
 def check_readme(name: str, data: bytes) -> list[str]:
     """Catch a README that was emptied or cut in the repository itself."""
     text = data.decode()
@@ -205,6 +328,12 @@ CHECKS = {
     ".tar.gz": check_sdist,
     ".tgz": check_npm,
     ".crate": check_crate,
+    ".nupkg": check_nupkg,
+    ".gem": check_gem,
+    "[0-9].jar": check_jar,
+    "-sources.jar": check_sources,
+    "-javadoc.jar": check_javadoc,
+    ".pom": check_pom,
 }
 
 

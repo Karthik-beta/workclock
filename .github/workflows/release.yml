@@ -1,10 +1,10 @@
 name: Release
 
-# A `v*` tag publishes to TestPyPI, then to PyPI, npm and crates.io, and then
-# creates the GitHub release with the CHANGELOG section as its notes. Running
-# the workflow by hand is the dry run: it builds and checks every package and
-# publishes to TestPyPI only. Pull requests that change packaging build and
-# check the packages without publishing.
+# A `v*` tag publishes to TestPyPI, then to PyPI, npm, crates.io, NuGet,
+# RubyGems and Maven Central, and then creates the GitHub release with the
+# CHANGELOG section as its notes. Running the workflow by hand is the dry run:
+# it builds and checks every package and publishes to TestPyPI only. Pull
+# requests that change packaging build and check the packages without publishing.
 on:
   push:
     tags: ["v*"]
@@ -13,12 +13,18 @@ on:
     paths:
       - .github/workflows/release.yml
       - .github/workflows/build.yml
+      - .github/workflows/bindings.yml
+      - .github/workflows/c-package.yml
       - .github/scripts/**
       - Cargo.toml
       - Cargo.lock
       - crates/*/Cargo.toml
       - pyproject.toml
       - js/package.json
+      - dotnet/Workclock/Workclock.csproj
+      - ruby/workclock.gemspec
+      - java/pom.xml
+      - java/*.sh
 
 permissions:
   contents: read
@@ -101,9 +107,36 @@ jobs:
     permissions:
       contents: read
 
+  # Every publishing job waits for this one, through testpypi.
+  verify:
+    if: github.event_name != 'pull_request'
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: provenance
+          path: provenance
+      # Each file must carry provenance signed by build.yml from this ref on a
+      # GitHub-hosted runner, the check a user runs with --signer-workflow.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in dist/*; do
+            gh attestation verify "$file" --bundle provenance/provenance.sigstore.json \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build.yml" \
+              --source-ref "$GITHUB_REF" --deny-self-hosted-runners
+          done
+
   testpypi:
     if: github.event_name != 'pull_request'
-    needs: [version, build, mutants]
+    needs: [version, verify, mutants]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -212,6 +245,123 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
+  nuget:
+    if: github.ref_type == 'tag'
+    needs: [version, testpypi-install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/Workclock/${{ needs.version.outputs.version }}
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "8.0.x"
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      # A version with a hyphen, such as 0.6.0-rc.1, is a prerelease on NuGet.
+      - run: dotnet nuget push Workclock.*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+
+  rubygems:
+    if: github.ref_type == 'tag'
+    needs: [version, testpypi-install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: rubygems
+      url: https://rubygems.org/gems/workclock
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          # The numeric account ID, needed only for the gem's first release.
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }}
+      # A version with a letter, such as 0.6.0.rc.1, is a prerelease on RubyGems.
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          version="${VERSION/-/.}"
+          for gem in workclock-"$version"-*.gem; do
+            platform="${gem#"workclock-$version-"}"
+            url="https://rubygems.org/api/v2/rubygems/workclock/versions/$version.json?platform=${platform%.gem}"
+            # Lets a failed job run again after only some of the gems arrived.
+            if published="$(curl -sf "$url" | jq -r .sha)" && [ "$published" = "$(sha256sum "$gem" | cut -d ' ' -f 1)" ]; then
+              echo "$gem is already published"
+              continue
+            fi
+            # In GitHub Actions, `gem push` installs the latest sigstore-cli to
+            # sign the gem. Clearing the variable keeps unpinned code away from
+            # the token; build.yml has already signed the provenance.
+            GITHUB_ACTIONS="" gem push "$gem"
+          done
+
+  # Maven Central has no trusted publishing, so this is the only job that reads
+  # stored secrets, from an environment that no other job uses. It has no
+  # prereleases either: a candidate would be offered as the newest version, and
+  # stay forever, so candidates are not published there.
+  maven-central:
+    if: github.ref_type == 'tag' && !contains(needs.version.outputs.version, '-')
+    needs: [version, testpypi-install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: maven-central
+      url: https://central.sonatype.com/artifact/io.github.karthik-beta/workclock/${{ needs.version.outputs.version }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Sign the files
+        env:
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+        run: |
+          gpg --batch --import <<< "$MAVEN_GPG_KEY"
+          bash java/bundle.sh dist bundle.zip
+      - name: Upload the bundle and wait until Maven Central accepts it
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
+        run: |
+          api=https://central.sonatype.com/api/v1/publisher
+          auth="Authorization: Bearer $(printf %s "$MAVEN_USERNAME:$MAVEN_PASSWORD" | base64 -w 0)"
+          id="$(curl -sS --fail-with-body -H "$auth" -F bundle=@bundle.zip \
+            "$api/upload?name=workclock-$VERSION&publishingType=AUTOMATIC")" || { echo "$id"; exit 1; }
+          echo "deployment $id"
+          for _ in {1..80}; do
+            status="$(curl -sS --fail-with-body --retry 5 -H "$auth" -X POST "$api/status?id=$id")"
+            case "$(jq -r .deploymentState <<< "$status")" in
+              # Validated, so it can no longer be rejected.
+              PUBLISHING | PUBLISHED) exit 0 ;;
+              FAILED) echo "::error::Maven Central rejected the bundle"; jq .errors <<< "$status"; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::deployment $id is still not validated; check it on central.sonatype.com before running this job again"
+          exit 1
+
   pypi-install:
     needs: [version, pypi]
     strategy:
@@ -233,8 +383,15 @@ jobs:
         run: .github/scripts/install-check.sh https://pypi.org/simple/ "$VERSION"
 
   github-release:
-    if: github.ref_type == 'tag'
-    needs: [version, pypi, npm, crates-io]
+    # Spelled out because a skipped job, as Maven Central is for a candidate,
+    # would otherwise skip this one too.
+    if: >-
+      !cancelled() && github.ref_type == 'tag' &&
+      needs.pypi.result == 'success' && needs.npm.result == 'success' &&
+      needs.crates-io.result == 'success' && needs.nuget.result == 'success' &&
+      needs.rubygems.result == 'success' &&
+      needs.maven-central.result == (contains(needs.version.outputs.version, '-') && 'skipped' || 'success')
+    needs: [version, pypi, npm, crates-io, nuget, rubygems, maven-central]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -251,17 +408,6 @@ jobs:
         with:
           name: provenance
           path: provenance
-      # Each file must carry provenance signed by build.yml from this tag on a
-      # GitHub-hosted runner, the check a user runs with --signer-workflow.
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for file in dist/*; do
-            gh attestation verify "$file" --bundle provenance/provenance.sigstore.json \
-              --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build.yml" \
-              --source-ref "$GITHUB_REF" --deny-self-hosted-runners
-          done
       - env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}

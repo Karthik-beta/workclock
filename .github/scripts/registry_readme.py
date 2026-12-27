@@ -5,9 +5,11 @@
 
 Usage: python3 .github/scripts/registry_readme.py [VERSION]
 
-Compares npm and PyPI with the README at the version's tag, and looks for the
-install command on crates.io, which serves rendered HTML only. Without VERSION
-it checks npm's `latest`. Run it from a clone that has the release tags.
+Compares npm, PyPI and NuGet with the README at the version's tag, and looks
+for the install command on crates.io, which serves rendered HTML only. RubyGems
+and Maven Central show no README, so there it checks that every gem arrived and
+that the pom is the tagged one. Without VERSION it checks npm's `latest`. Run it
+from a clone that has the release tags.
 
 npmjs.com refuses scripts and can lag behind its own registry, so this reads
 the registry. If it passes and the page still shows no README, the page is late.
@@ -16,9 +18,12 @@ the registry. If it passes and the page still shows no README, the page is late.
 import json
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+
+from package_check import GEM_NATIVE
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -66,6 +71,51 @@ def check(
     page = fetch(f"https://crates.io/api/v1/crates/workclock/{version}/readme")
     if "cargo add workclock" not in page:
         errors.append("crates.io: the README has no install command")
+    # The first release with the .NET, Ruby and Java packages.
+    if tuple(map(int, version.split("-")[0].split("."))) >= (0, 6, 0):
+        errors += check_languages(version, fetch, committed)
+    return errors
+
+
+def check_languages(
+    version: str, fetch: Callable[[str], str], committed: Callable[[str, str], str]
+) -> list[str]:
+    """Report what NuGet, RubyGems and Maven Central lack."""
+    errors = []
+
+    def get(registry: str, url: str) -> str | None:
+        try:
+            return fetch(url)
+        except urllib.error.HTTPError as error:
+            errors.append(f"{registry}: HTTP {error.code} for {url}")
+            return None
+
+    pages = [
+        (
+            "NuGet",
+            f"https://api.nuget.org/v3-flatcontainer/workclock/{version}/readme",
+            "dotnet/README.md",
+        )
+    ]
+    # release.yml publishes no candidates to Maven Central.
+    if "-" not in version:
+        pages.append(
+            (
+                "Maven Central",
+                "https://repo1.maven.org/maven2/io/github/karthik-beta/workclock/"
+                f"{version}/workclock-{version}.pom",
+                "java/pom.xml",
+            )
+        )
+    for registry, url, path in pages:
+        found = get(registry, url)
+        if found is not None and found.strip() != committed(version, path).strip():
+            errors.append(f"{registry}: {len(found)} characters, not {path}")
+
+    release = version.replace("-", ".")
+    gem = f"https://rubygems.org/api/v2/rubygems/workclock/versions/{release}.json"
+    for platform in GEM_NATIVE:
+        get("RubyGems", f"{gem}?platform={platform}")
     return errors
 
 
