@@ -12,9 +12,13 @@ use crate::engine::{subtract, union, Block};
 
 /// Any instant jiff can represent, both ends included.
 fn any_instant() -> Timestamp {
-    let instant = Timestamp::new(kani::any(), kani::any());
-    kani::assume(instant.is_ok());
-    instant.unwrap()
+    // Unlike `new`, `constant` builds no error, which is costly to model. It
+    // panics on a bad value, so Kani also checks that these ranges are valid.
+    let (second, nanosecond): (i64, i32) = (kani::any(), kani::any());
+    kani::assume(Timestamp::MIN.as_second() <= second);
+    kani::assume(second <= Timestamp::MAX.as_second());
+    kani::assume((0..1_000_000_000).contains(&nanosecond));
+    Timestamp::constant(second, nanosecond)
 }
 
 fn any_block() -> Block {
