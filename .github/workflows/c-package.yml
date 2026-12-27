@@ -1,12 +1,14 @@
 name: C package
 
 # Builds the C and C++ archive for each platform and tests the unpacked
-# archive (ADR 0024). It publishes nothing.
+# archive (ADR 0024). It publishes nothing; build.yml calls it for releases.
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
     paths:
       - .github/workflows/c-package.yml
+      - .github/scripts/licenses*.py
       - crates/workclock-ffi/**
       - Cargo.lock
 
@@ -14,7 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # In a call, github.workflow is the caller's name, so without the prefix this
+  # would be release.yml's own group and deadlock.
+  group: c-package-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -78,6 +82,11 @@ jobs:
           package="dist/$name"
           mkdir -p "$package/include" "$package/lib/pkgconfig"
           cp LICENSE "$package/"
+          python=(uv run --no-project --python 3.13 python)
+          "${python[@]}" .github/scripts/licenses_test.py
+          "${python[@]}" .github/scripts/licenses.py "$TARGET" "$package/LICENSE-THIRD-PARTY.txt"
+          # The library also contains Rust's standard library.
+          cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$package/LICENSE-RUST-STD.html"
           cbindgen --config crates/workclock-ffi/cbindgen.toml --crate workclock-ffi --output "$package/include/workclock.h"
           native="$(cat target/native-static-libs)"
           test -n "$native"
