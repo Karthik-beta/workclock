@@ -1,0 +1,13 @@
+diff --git a/crates/workclock/src/engine.rs b/crates/workclock/src/engine.rs
+index 816df22..adfa6bb 100644
+--- a/crates/workclock/src/engine.rs
++++ b/crates/workclock/src/engine.rs
+@@ -116,7 +116,7 @@ pub(crate) fn subtract(on: &[Block], off: &[Block]) -> Vec<Block> {
+                     end: gap.start,
+                 });
+             }
+-            start = gap.end;
++            start = gap.start;
+             if start >= block.end {
+                 break;
+             }
