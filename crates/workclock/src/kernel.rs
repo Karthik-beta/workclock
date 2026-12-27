@@ -10,8 +10,9 @@
 
 #[cfg(verus_only)]
 use crate::spec::{
-    at, covers, holds, is_work, lemma_lengths, lemma_push, lemma_take, lemma_uncovered, lengths,
-    measured, merged, ordered, size, working_time,
+    at, chunked, covers, holds, is_time, is_work, lemma_adds, lemma_lengths, lemma_ordered,
+    lemma_push, lemma_rank, lemma_remembered, lemma_skip, lemma_take, lemma_uncovered, lengths,
+    measured, merged, ordered, rank, remembered, size, supplies, working_time,
 };
 #[cfg(verus_only)]
 use vstd::prelude::*;
@@ -42,6 +43,36 @@ pub trait Instant: Copy + PartialOrd {
 pub struct Span<T> {
     pub start: T,
     pub end: T,
+}
+
+/// A source of working time, read in chunks.
+///
+/// `chunked` and `supplies` in `verification/src/spec.rs` state what the proof
+/// of `between` assumes of an implementation.
+#[cfg_attr(verus_only, verus_verify)]
+pub trait Chunks {
+    type Time: Instant;
+
+    /// The working time inside `[lo, hi)`, sorted and merged.
+    fn blocks(&self, lo: Self::Time, hi: Self::Time) -> Vec<Span<Self::Time>>;
+
+    /// Where the chunk that starts at `lo` ends, no later than `end`.
+    fn chunk_end(&self, lo: Self::Time, end: Self::Time) -> Self::Time;
+
+    /// Whether `[lo, hi)` is a whole week.
+    fn is_week(&self, lo: Self::Time, hi: Self::Time) -> bool;
+
+    /// Whether the weeks either side of `at` hold the same working time. A
+    /// false answer is always safe.
+    fn repeats(&self, at: Self::Time) -> bool;
+
+    /// The working time from `lo` to a later instant, no later than `end`, and
+    /// that instant, if there are repeating cycles to skip.
+    fn skip(
+        &self,
+        lo: Self::Time,
+        end: Self::Time,
+    ) -> Option<(<Self::Time as Instant>::Length, Self::Time)>;
 }
 
 /// Removes `off` from `on`. Both must be sorted and merged, as
@@ -193,6 +224,91 @@ pub fn total_length<T: Instant>(blocks: &[Span<T>]) -> T::Length {
             implies #[trigger] working_time(w, lo, hi) == size::<T>(total) by {
             lemma_lengths(blocks@, w, lo, hi);
         }
+    }
+    total
+}
+
+/// The working time between `a` and `b`, which must not be before `a`.
+///
+/// Whatever set of instants the source supplies, the result is its working
+/// time in `[a, b)`.
+#[cfg_attr(verus_only, verus_spec(out =>
+    requires
+        measured::<S::Time>(),
+        chunked(source),
+        at(a) <= at(b),
+    ensures
+        forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w)
+            ==> working_time(w, at(a), at(b)) == size::<S::Time>(out),
+))]
+pub fn between<S: Chunks>(source: &S, a: S::Time, b: S::Time) -> <S::Time as Instant>::Length {
+    let mut total = S::Time::zero();
+    let mut previous: Option<<S::Time as Instant>::Length> = None;
+    let mut lo = a;
+    proof! {
+        lemma_ordered::<S::Time>();
+        assert(is_time(source, a, a, total));
+    }
+    #[cfg_attr(verus_only, verus_spec(
+        invariant
+            ordered::<S::Time>(),
+            measured::<S::Time>(),
+            chunked(source),
+            at(a) <= at(lo) <= at(b),
+            is_time(source, a, lo, total),
+            remembered(source, lo, previous),
+        decreases rank(b) - rank(lo),
+    ))]
+    while lo < b {
+        if let Some((time, next)) = source.skip(lo, b) {
+            let sum = S::Time::plus(total, time);
+            proof! {
+                lemma_skip(source, lo, b, time, next);
+                lemma_adds(source, a, lo, next, total, time, sum);
+                lemma_rank(lo, next, b);
+            }
+            total = sum;
+            lo = next;
+            previous = None;
+            continue;
+        }
+        let hi = source.chunk_end(lo, b);
+        let week = source.is_week(lo, hi);
+        let time = match previous {
+            Some(time) if week && source.repeats(lo) => {
+                proof! {
+                    assert(is_time(source, lo, hi, time));
+                }
+                time
+            }
+            _ => {
+                let blocks = source.blocks(lo, hi);
+                proof! {
+                    assert(merged(blocks@));
+                    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w)
+                        implies is_work(blocks@, w, at(lo), at(hi)) by {}
+                }
+                total_length(blocks.as_slice())
+            }
+        };
+        let sum = S::Time::plus(total, time);
+        proof! {
+            assert(is_time(source, lo, hi, time));
+            lemma_adds(source, a, lo, hi, total, time, sum);
+            lemma_rank(lo, hi, b);
+        }
+        total = sum;
+        previous = if week { Some(time) } else { None };
+        proof! {
+            if week {
+                lemma_remembered(source, lo, hi, time);
+            }
+            assert(remembered(source, hi, previous));
+        }
+        lo = hi;
+    }
+    proof! {
+        assert(at(lo) == at(b));
     }
     total
 }

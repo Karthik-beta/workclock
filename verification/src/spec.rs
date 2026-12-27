@@ -13,7 +13,7 @@ use vstd::std_specs::cmp::PartialOrdSpec;
 
 use crate::kernel::Instant;
 #[cfg(verus_only)]
-use crate::kernel::Span;
+use crate::kernel::{Chunks, Span};
 
 verus! {
 
@@ -106,6 +106,45 @@ pub proof fn lemma_measured<T: Instant>(pos: spec_fn(T) -> int, size: spec_fn(T:
         measured::<T>(),
 {
     assert(measures_as::<T>(model::<T>().0, model::<T>().1));
+}
+
+/// Arithmetic that agrees with integers includes comparing as they do.
+pub proof fn lemma_ordered<T: Instant>()
+    requires
+        measured::<T>(),
+    ensures
+        ordered::<T>(),
+{
+    assert(compares_as::<T>(model::<T>().0));
+}
+
+/// Integers in the order of the instants of `T`, if there are any.
+///
+/// Loops over instants count down with these. `at` cannot serve, because it is
+/// prophetic, which Verus does not allow in a `decreases` clause.
+pub open spec fn ranking<T: Instant>() -> spec_fn(T) -> int {
+    choose|pos: spec_fn(T) -> int| #[trigger] compares_as::<T>(pos)
+}
+
+/// The place of the instant `t` in the order of all instants.
+pub open spec fn rank<T: Instant>(t: T) -> int {
+    (ranking::<T>())(t)
+}
+
+/// Moving on from `lo` to `next` leaves less of the way to `end`.
+pub proof fn lemma_rank<T: Instant>(lo: T, next: T, end: T)
+    requires
+        measured::<T>(),
+        at(lo) < at(next) <= at(end),
+    ensures
+        0 <= rank(end) - rank(next) < rank(end) - rank(lo),
+{
+    assert(compares_as::<T>(model::<T>().0));
+    assert(compares_as::<T>(ranking::<T>()));
+    assert(lo.partial_cmp_spec(&next) == Some(compare(at(lo), at(next))));
+    assert(lo.partial_cmp_spec(&next) == Some(compare(rank(lo), rank(next))));
+    assert(next.partial_cmp_spec(&end) == Some(compare(at(next), at(end))));
+    assert(next.partial_cmp_spec(&end) == Some(compare(rank(next), rank(end))));
 }
 
 impl Instant for i128 {
@@ -346,6 +385,182 @@ pub proof fn lemma_lengths<T: Instant>(
 
         lemma_split(w, lo, start, hi);
         lemma_split(w, start, end, hi);
+    }
+}
+
+/// Whether `source` moves forward, stays inside the range it is asked for and
+/// returns sorted and merged blocks.
+///
+/// This speaks only of calls that return, as `measures_as` does.
+///
+/// TRUSTED for `Schedule` and `CombinedSchedule`, whose code Verus does not
+/// check. For the steps, the engine's test
+/// `chunks_and_skips_move_forward_inside_the_range` samples it.
+#[verifier::prophetic]
+pub open spec fn chunked<S: Chunks>(source: &S) -> bool {
+    &&& forall|lo: S::Time, hi: S::Time, blocks: Vec<Span<S::Time>>| #[trigger]
+        call_ensures(S::blocks, (source, lo, hi), blocks) ==> at(lo) < at(hi) ==> merged(blocks@)
+    &&& forall|lo: S::Time, end: S::Time, hi: S::Time| #[trigger]
+        call_ensures(S::chunk_end, (source, lo, end), hi) ==> at(lo) < at(end) ==> at(lo) < at(hi)
+            <= at(end)
+    &&& forall|
+        lo: S::Time,
+        end: S::Time,
+        skipped: Option<(<S::Time as Instant>::Length, S::Time)>,
+    | #[trigger]
+        call_ensures(S::skip, (source, lo, end), skipped) ==> at(lo) < at(end) ==> match skipped {
+            Some((time, next)) => at(lo) < at(next) <= at(end),
+            None => true,
+        }
+}
+
+/// Whether `source` answers from the one set `w` of working instants.
+///
+/// TRUSTED for `Schedule` and `CombinedSchedule`:
+///
+/// - The blocks of `[lo, hi)` are the part of `w` inside it.
+/// - When `repeats` is true, the weeks either side hold as much working time.
+/// - What `skip` returns is the working time up to where it moves. Skipping
+///   cycles is therefore assumed here, not proved: the engine multiplies the
+///   working time of one cycle, and that this is right is still to be shown.
+#[verifier::prophetic]
+pub open spec fn supplies<S: Chunks>(source: &S, w: spec_fn(int) -> bool) -> bool {
+    &&& forall|lo: S::Time, hi: S::Time, blocks: Vec<Span<S::Time>>| #[trigger]
+        call_ensures(S::blocks, (source, lo, hi), blocks) ==> at(lo) < at(hi) ==> is_work(
+            blocks@,
+            w,
+            at(lo),
+            at(hi),
+        )
+    &&& forall|lo: S::Time, mid: S::Time, hi: S::Time|
+        (#[trigger] call_ensures(S::is_week, (source, lo, mid), true)
+            && #[trigger] call_ensures(S::is_week, (source, mid, hi), true)
+            && call_ensures(S::repeats, (source, mid), true))
+            ==> working_time(w, at(lo), at(mid)) == working_time(w, at(mid), at(hi))
+    &&& forall|
+        lo: S::Time,
+        end: S::Time,
+        skipped: Option<(<S::Time as Instant>::Length, S::Time)>,
+    | #[trigger]
+        call_ensures(S::skip, (source, lo, end), skipped) ==> at(lo) < at(end) ==> match skipped {
+            Some((time, next)) => working_time(w, at(lo), at(next)) == size::<S::Time>(time),
+            None => true,
+        }
+}
+
+/// Whether `time` is the working time in `[lo, hi)` of any set that `source`
+/// supplies.
+#[verifier::prophetic]
+pub open spec fn is_time<S: Chunks>(
+    source: &S,
+    lo: S::Time,
+    hi: S::Time,
+    time: <S::Time as Instant>::Length,
+) -> bool {
+    forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w)
+        ==> working_time(w, at(lo), at(hi)) == size::<S::Time>(time)
+}
+
+/// Whether `previous`, if there is one, is the working time of any week from
+/// `lo` that repeats the one before it.
+#[verifier::prophetic]
+pub open spec fn remembered<S: Chunks>(
+    source: &S,
+    lo: S::Time,
+    previous: Option<<S::Time as Instant>::Length>,
+) -> bool {
+    match previous {
+        Some(time) => forall|hi: S::Time| #[trigger]
+            call_ensures(S::is_week, (source, lo, hi), true) ==> call_ensures(
+                S::repeats,
+                (source, lo),
+                true,
+            ) ==> is_time(source, lo, hi, time),
+        None => true,
+    }
+}
+
+/// The working time of a week that was just counted can be remembered.
+pub proof fn lemma_remembered<S: Chunks>(
+    source: &S,
+    before: S::Time,
+    lo: S::Time,
+    time: <S::Time as Instant>::Length,
+)
+    requires
+        call_ensures(S::is_week, (source, before, lo), true),
+        is_time(source, before, lo, time),
+    ensures
+        remembered(source, lo, Some(time)),
+{
+    assert forall|hi: S::Time| #[trigger]
+        call_ensures(S::is_week, (source, lo, hi), true) && call_ensures(
+            S::repeats,
+            (source, lo),
+            true,
+        ) implies is_time(source, lo, hi, time) by {
+        assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies working_time(
+            w,
+            at(lo),
+            at(hi),
+        ) == size::<S::Time>(time) by {
+            assert(working_time(w, at(before), at(lo)) == working_time(w, at(lo), at(hi)));
+            assert(working_time(w, at(before), at(lo)) == size::<S::Time>(time));
+        }
+    }
+}
+
+/// The working times of two ranges that meet add up.
+pub proof fn lemma_adds<S: Chunks>(
+    source: &S,
+    a: S::Time,
+    lo: S::Time,
+    hi: S::Time,
+    total: <S::Time as Instant>::Length,
+    time: <S::Time as Instant>::Length,
+    sum: <S::Time as Instant>::Length,
+)
+    requires
+        at(a) <= at(lo) <= at(hi),
+        is_time(source, a, lo, total),
+        is_time(source, lo, hi, time),
+        size::<S::Time>(sum) == size::<S::Time>(total) + size::<S::Time>(time),
+    ensures
+        is_time(source, a, hi, sum),
+{
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies working_time(
+        w,
+        at(a),
+        at(hi),
+    ) == size::<S::Time>(sum) by {
+        assert(working_time(w, at(a), at(lo)) == size::<S::Time>(total));
+        assert(working_time(w, at(lo), at(hi)) == size::<S::Time>(time));
+        lemma_split(w, at(a), at(lo), at(hi));
+    }
+}
+
+/// What a skip returns, by the assumptions on `skip`.
+pub proof fn lemma_skip<S: Chunks>(
+    source: &S,
+    lo: S::Time,
+    end: S::Time,
+    time: <S::Time as Instant>::Length,
+    next: S::Time,
+)
+    requires
+        chunked(source),
+        at(lo) < at(end),
+        call_ensures(S::skip, (source, lo, end), Some((time, next))),
+    ensures
+        at(lo) < at(next) <= at(end),
+        is_time(source, lo, next, time),
+{
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies working_time(
+        w,
+        at(lo),
+        at(next),
+    ) == size::<S::Time>(time) by {
+        assert(call_ensures(S::skip, (source, lo, end), Some((time, next))));
     }
 }
 

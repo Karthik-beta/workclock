@@ -29,9 +29,11 @@ and gives the same answer more slowly.
 - `HolidayDates::none_near` and `Shifts::steady`: replace with `false`.
 - `Shifts::steady`: replace `>` with `>=` or `==`. Either only calls more
   windows unsteady.
-- `Search::between`: replace the match guard `whole && self.repeats(lo)`
-  with `false`; replace `==` with `!=` in `whole`, after which only the last,
-  partial chunk could be a previous week.
+- `between` in `kernel.rs`: replace the match guard
+  `week && source.repeats(lo)` with `false`.
+- The `kernel::Chunks` implementation in `search.rs`: replace `repeats` or
+  `is_week` with `false`; replace `==` with `!=` in `is_week`, after which only
+  the last, partial chunk could be a previous week.
 - `Schedule::business_days`: replace the match guard
   `week_end.is_some() && self.dates_repeat(start)` with `false`.
 - `Search::forward` and `Search::backward`: replace `==` with `!=` in `whole`.
@@ -151,8 +153,10 @@ crates/workclock/src/schedule.rs: replace < with <= in Schedule::advance
 crates/workclock/src/schedule.rs: replace += with *= in Schedule::advance
 crates/workclock/src/schedule.rs: replace > with < in Schedule::advance
 crates/workclock/src/schedule.rs: replace Schedule::dates_repeat -> bool with false
-crates/workclock/src/search.rs: replace == with != in Search::between
-crates/workclock/src/search.rs: replace match guard whole && self.repeats(lo) with false in Search::between
+crates/workclock/src/kernel.rs: replace match guard week && source.repeats(lo) with false in between
+crates/workclock/src/search.rs: replace <impl kernel::Chunks for S>::is_week -> bool with false
+crates/workclock/src/search.rs: replace == with != in <impl kernel::Chunks for S>::is_week
+crates/workclock/src/search.rs: replace <impl kernel::Chunks for S>::repeats -> bool with false
 crates/workclock/src/search.rs: replace == with != in Search::forward
 crates/workclock/src/search.rs: replace += with -= in Search::forward
 crates/workclock/src/search.rs: replace < with <= in Search::forward

@@ -9,7 +9,7 @@ use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
-pub(crate) use crate::kernel::{subtract, total_length};
+pub(crate) use crate::kernel::subtract;
 use crate::kernel::{Instant, Span};
 
 impl Instant for Timestamp {
@@ -118,7 +118,8 @@ mod tests {
     use jiff::Timestamp;
     use proptest::prelude::*;
 
-    use super::{subtract, total_length, union, Block, Instant};
+    use super::{subtract, union, Block, Instant};
+    use crate::kernel::total_length;
 
     fn block(start: i64, end: i64) -> Block {
         Block {

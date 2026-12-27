@@ -7,8 +7,8 @@ use std::ops::Range;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::engine::{total_length, Block};
-use crate::{CombinedSchedule, Error, Schedule, Status};
+use crate::engine::Block;
+use crate::{kernel, CombinedSchedule, Error, Schedule, Status};
 
 /// How much time is evaluated at once when walking along a schedule.
 pub(crate) const CHUNK: SignedDuration = SignedDuration::from_hours(7 * 24);
@@ -66,7 +66,7 @@ struct Week {
 }
 
 /// A source of working time, and the operations that follow from it.
-pub(crate) trait Search {
+pub(crate) trait Search: Sized {
     /// Working time inside `[lo, hi)`, sorted and merged.
     fn working_time(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block>;
 
@@ -113,28 +113,7 @@ pub(crate) trait Search {
         if b < a {
             return -self.between(b, a);
         }
-        let mut total = SignedDuration::ZERO;
-        let mut previous: Option<SignedDuration> = None;
-        let mut lo = a;
-        while lo < b {
-            let cycles = times(self.cyclic_after(lo).min(b.duration_since(lo)), CYCLE);
-            if cycles > 1 {
-                total += self.between(lo, lo + CYCLE) * cycles;
-                lo += CYCLE * cycles;
-                previous = None;
-                continue;
-            }
-            let hi = lo.checked_add(CHUNK).unwrap_or(Timestamp::MAX).min(b);
-            let whole = hi.duration_since(lo) == CHUNK;
-            let time = match previous {
-                Some(time) if whole && self.repeats(lo) => time,
-                _ => total_length(&self.working_time(lo, hi)),
-            };
-            total += time;
-            previous = whole.then_some(time);
-            lo = hi;
-        }
-        total
+        kernel::between(self, a, b)
     }
 
     /// The earliest instant with working time `d` after `t`.
@@ -401,6 +380,38 @@ pub(crate) trait Search {
     }
 }
 
+// `kernel::Chunks` stays out of scope, as its `repeats` would clash with
+// `Search::repeats` in method calls.
+impl<S: Search> kernel::Chunks for S {
+    type Time = Timestamp;
+
+    #[inline]
+    fn blocks(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block> {
+        self.working_time(lo, hi)
+    }
+
+    #[inline]
+    fn chunk_end(&self, lo: Timestamp, end: Timestamp) -> Timestamp {
+        lo.checked_add(CHUNK).unwrap_or(Timestamp::MAX).min(end)
+    }
+
+    #[inline]
+    fn is_week(&self, lo: Timestamp, hi: Timestamp) -> bool {
+        hi.duration_since(lo) == CHUNK
+    }
+
+    #[inline]
+    fn repeats(&self, at: Timestamp) -> bool {
+        Search::repeats(self, at)
+    }
+
+    #[inline]
+    fn skip(&self, lo: Timestamp, end: Timestamp) -> Option<(SignedDuration, Timestamp)> {
+        let cycles = times(self.cyclic_after(lo).min(end.duration_since(lo)), CYCLE);
+        (cycles > 1).then(|| (self.between(lo, lo + CYCLE) * cycles, lo + CYCLE * cycles))
+    }
+}
+
 /// An iterator over the periods of working time in a range, returned by
 /// [`Schedule::periods`] and [`CombinedSchedule::periods`].
 ///
@@ -616,6 +627,42 @@ mod tests {
 
     fn at(s: &str) -> Timestamp {
         s.parse().unwrap()
+    }
+
+    /// The proof of `between` trusts this (`chunked` in verification/src/spec.rs).
+    #[test]
+    fn chunks_and_skips_move_forward_inside_the_range() {
+        use crate::kernel::Chunks;
+
+        let source = Cyclic::new(at("2200-01-01T00:00:00Z")..at("2301-01-01T00:00:00Z"));
+        let nano = SignedDuration::from_nanos(1);
+        let mut skips = 0;
+        for lo in [
+            Timestamp::MIN,
+            Timestamp::MIN + CHUNK,
+            at("1000-01-01T00:00:00Z"),
+            at("2250-01-01T00:00:00Z"),
+            Timestamp::MAX - CHUNK,
+            Timestamp::MAX - nano,
+        ] {
+            for length in [
+                nano,
+                CHUNK - nano,
+                CHUNK,
+                CHUNK + nano,
+                CYCLE * 2,
+                CYCLE * 3,
+            ] {
+                let end = lo.checked_add(length).unwrap_or(Timestamp::MAX);
+                let hi = source.chunk_end(lo, end);
+                assert!(lo < hi && hi <= end, "chunk of {lo}..{end} ends at {hi}");
+                if let Some((_, next)) = source.skip(lo, end) {
+                    assert!(lo < next && next <= end, "{lo}..{end} skips to {next}");
+                    skips += 1;
+                }
+            }
+        }
+        assert!(skips > 0);
     }
 
     #[test]
