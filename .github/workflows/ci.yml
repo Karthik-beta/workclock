@@ -26,13 +26,17 @@ env:
 jobs:
   # Chooses the jobs below; the rule is the table in ci_jobs.py. The quick checks
   # share its runner and always run. Each has its own step, and a failing one
-  # does not stop the others, but no other job starts until they all pass.
+  # does not stop the others, but no other job starts until they all pass. On a
+  # contributor's fork the other jobs start anyway, so that a slip in formatting
+  # does not hide the test results; ci-ok still fails.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }}
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       legs: ${{ steps.select.outputs.legs }}
+      passed: ${{ steps.passed.outputs.passed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,12 +52,16 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
         run: |
           pattern='((feat|fix|docs|test|refactor|perf|build|ci|chore|style|revert)(\([^()]+\))?!?: [^ ]|Revert ")'
           log="$(git log --format='%h %s' "$BASE..$HEAD")"
           echo "Checking $(git rev-list --count "$BASE..$HEAD") commits in $BASE..$HEAD"
           bad="$(grep -vE "^[0-9a-f]+ ($pattern)" <<< "$log" || true)"
-          if [ -n "$bad" ]; then
+          if [ -n "$bad" ] && [ "$FORK" = true ]; then
+            echo "::notice::Nothing to do: a maintainer rewords these commit titles before merging."
+            echo "$bad"
+          elif [ -n "$bad" ]; then
             echo "::error::These commits do not follow Conventional Commits (see CONTRIBUTING.md):"
             echo "$bad"
             echo "A merge commit from updating the branch fails too; rebase instead."
@@ -149,6 +157,9 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           "$(go env GOPATH)/bin/actionlint"
         if: ${{ !cancelled() }}
+      # With continue-on-error, the job's result is always success.
+      - id: passed
+        run: echo "passed=true" >> "$GITHUB_OUTPUT"
 
   # Checks of the Rust and Python code that take seconds each.
   static:

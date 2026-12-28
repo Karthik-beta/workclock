@@ -214,10 +214,11 @@ def problems(needs: dict[str, dict[str, object]]) -> list[str]:
     if (lint := needs["lint"]["result"]) != "success":
         return [f"lint: {lint}, so no other job started"]
     outputs = needs["lint"]["outputs"]
-    selected = ALWAYS | set(
-        json.loads(outputs.get("jobs") or "[]") if isinstance(outputs, dict) else []
-    )
-    return [
+    assert isinstance(outputs, dict)
+    selected = ALWAYS | set(json.loads(outputs.get("jobs") or "[]"))
+    # On a fork, a failing lint has the result success and no `passed` output.
+    failed = [] if outputs.get("passed") == "true" else ["lint: a check failed"]
+    return failed + [
         f"{job}: {need['result']}, expected "
         + ("success" if job in selected else "skipped")
         for job, need in needs.items()
