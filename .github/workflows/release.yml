@@ -15,7 +15,13 @@ on:
       - .github/workflows/build.yml
       - .github/workflows/bindings.yml
       - .github/workflows/c-package.yml
-      - .github/scripts/**
+      - .github/scripts/full_run.py
+      - .github/scripts/install-check.sh
+      - .github/scripts/licenses*.py
+      - .github/scripts/mutants-gate.py
+      - .github/scripts/npm-install-check.sh
+      - .github/scripts/package_check*.py
+      - .github/scripts/test-gem.sh
       - Cargo.toml
       - Cargo.lock
       - crates/*/Cargo.toml
@@ -40,6 +46,10 @@ jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # full_run.py reads the CI runs of the tag's commit.
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -84,6 +94,12 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Pull requests and pushes run only part of ci.yml's matrix.
+      - name: The commit has a green full CI run
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/full_run.py require
 
   # The release files are built and their provenance signed in a reusable
   # workflow, so the signature names build.yml and steps added here cannot
@@ -99,8 +115,10 @@ jobs:
       id-token: write
       attestations: write
 
-  # ADR 0017: every missed mutant is killed or listed as equivalent.
+  # ADR 0017: every missed mutant is killed or listed as equivalent. It takes
+  # hours, so it waits for the quick checks of the tag.
   mutants:
+    needs: [version]
     if: github.event_name != 'pull_request'
     # actionlint does not accept the $/ form zizmor asks for yet.
     uses: ./.github/workflows/mutants.yml # zizmor: ignore[self-repository]
