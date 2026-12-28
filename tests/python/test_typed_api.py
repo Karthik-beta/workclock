@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import pickle
+import warnings
 from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
 from typing import Any, get_args, get_type_hints
 from zoneinfo import ZoneInfo
@@ -70,10 +71,13 @@ class _DateTime(datetime):
 def test_datetime_subclass_with_its_own_arithmetic(office: Schedule) -> None:
     start = _DateTime(2026, 1, 5, 10, tzinfo=UTC)
     end = _DateTime(2026, 1, 6, 10, tzinfo=UTC)
-    assert office.between(start, end) == timedelta(hours=7)
-    assert office.between_many([start], [end]) == [timedelta(hours=7)]
-    assert office.add(start, _Duration(hours=7)) == utc(6, 10)
-    assert office.is_working(start)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert office.between(start, end) == timedelta(hours=7)
+        assert office.between_many([start], [end]) == [timedelta(hours=7)]
+        assert office.add(start, _Duration(hours=7)) == utc(6, 10)
+        assert office.add_many([start], [_Duration(hours=7)]) == [utc(6, 10)]
+        assert office.is_working(start)
 
 
 def test_between_is_signed(office: Schedule) -> None:
