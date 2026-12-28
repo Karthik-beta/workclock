@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+name: Deflake
+
+# Runs one test up to 50 times in a row on one platform. It succeeds only if
+# every run passes, and keeps the output of the first failure.
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        options: [rust, python, javascript]
+        required: true
+      test:
+        description: The full name, as the suite's test runner prints it
+        type: string
+        required: true
+      platform:
+        type: choice
+        options: [ubuntu-latest, macos-latest, windows-latest]
+        required: true
+      runs:
+        description: From 1 to 50
+        type: string
+        default: "50"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  deflake:
+    runs-on: ${{ inputs.platform }}
+    timeout-minutes: 70
+    env:
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1" # As in ci.yml.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.15"
+          save-cache: false
+      - if: inputs.suite == 'python'
+        run: uv sync --locked
+      - if: inputs.suite == 'javascript'
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: wasm-pack
+      - if: inputs.suite == 'javascript'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - if: inputs.suite == 'javascript'
+        working-directory: js
+        run: |
+          npm ci
+          npm run build
+      - env:
+          SUITE: ${{ inputs.suite }}
+          TEST: ${{ inputs.test }}
+          RUNS: ${{ inputs.runs }}
+        run: uv run --no-project .github/scripts/deflake.py
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deflake-trace
+          path: deflake-trace.txt
+          if-no-files-found: ignore
