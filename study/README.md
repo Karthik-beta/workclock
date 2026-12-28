@@ -25,8 +25,10 @@ and take a few minutes. From the repository root:
 uv run --no-project --python 3.13 --with businesstimedelta==1.0.1 \
   --with business-duration==0.68 --with holidays --with pandas \
   python study/run_python.py
+python3 study/report.py
 python3 .github/scripts/study_test.py
 ```
 
 The runner writes `results_python.json`, with the versions it ran. Do not edit
 that file by hand. A probe with no result after 60 seconds is recorded as such.
+`report.py` turns it and `cases.json` into [RESULTS.md](RESULTS.md).
