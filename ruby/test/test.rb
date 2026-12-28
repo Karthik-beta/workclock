@@ -26,7 +26,25 @@ else
   require_relative "../lib/workclock"
 end
 
-abort "usage: test.rb <stream.jsonl> <transcript.jsonl> [...]" if ARGV.empty? || ARGV.size.odd?
+# Every public constant and method, with the parameters.
+def public_api(mod = Workclock)
+  nested, values = mod.constants(false).sort.map { |name| [name, mod.const_get(name)] }
+                      .partition { |_, value| value.is_a?(Module) }
+  [
+    mod.is_a?(Class) ? "class #{mod} < #{mod.superclass}" : "module #{mod}",
+    *values.map { |name, value| "  #{name} = #{value.inspect}" },
+    *mod.singleton_methods(false).sort.map { |name| "  .#{name} #{mod.method(name).parameters}" },
+    *mod.public_instance_methods(false).sort.map { |name| "  ##{name} #{mod.instance_method(name).parameters}" },
+    *nested.flat_map { |_, value| public_api(value) }
+  ]
+end
+
+if ARGV == ["api"]
+  puts public_api
+  exit
+end
+
+abort "usage: test.rb api | <stream.jsonl> <transcript.jsonl> [...]" if ARGV.empty? || ARGV.size.odd?
 
 OFFICE = '{"spec":1,"schedule":{"type":"rules","zone":"UTC","workdays":' \
          '[{"start":"09:00","end":"17:00","days":["mon","tue","wed","thu","fri"]}]}}'
@@ -265,6 +283,8 @@ def replay(source, target)
   puts "Replayed #{cases} cases from #{source}."
 end
 
+snapshot = File.readlines(File.expand_path("../public-api.txt", __dir__), chomp: true)
+check(public_api == snapshot, "ruby/public-api.txt lists another API")
 error_mapping
 precision
 closing
