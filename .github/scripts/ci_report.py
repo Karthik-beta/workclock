@@ -1,0 +1,679 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+"""Says what failed in CI, where, and how to reproduce it.
+
+`explain <PR>` reports the finished workflow runs of a pull request's head
+commit. `preflight` runs the quick checks here first. Both are optional, and
+print JSON with --json. The ci-ok job runs `ci` when it fails.
+
+Logs, file names and the names of a workflow's steps can come from anyone, so
+they are only ever printed. The commands to run come from CHECKS.
+"""
+
+import argparse
+import contextlib
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections.abc import Iterator
+from datetime import datetime, timedelta
+from fnmatch import fnmatchcase
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from ci_jobs import ALWAYS, diff, jobs_for
+from full_run import api
+
+LOG_LINES = 30
+
+
+class Check(NamedTuple):
+    """A step of ci.yml, or with the step `*` the rest of a job."""
+
+    code: str  # Stable: never reuse or renumber one.
+    kind: str
+    job: str
+    step: str
+    reproduce: str
+    fix: str
+    docs: str
+    quick: bool = False  # Whether preflight runs it: seconds, and no build.
+
+
+TESTS = "Fix the code, or the test if DESIGN.md says otherwise."
+# The first match wins.
+CHECKS = [
+    Check(
+        "TITLE-001",
+        "rule",
+        "lint",
+        "Commit subjects follow Conventional Commits",
+        ".github/scripts/commits-check.sh titles",
+        "Reword the commits. From a fork there is nothing to do: a maintainer does it.",
+        "workflow",
+        quick=True,
+    ),
+    Check(
+        "DCO-001",
+        "rule",
+        "lint",
+        "Commits are signed off under the DCO",
+        ".github/scripts/commits-check.sh sign-off",
+        "git rebase --signoff origin/main",
+        "sign-off",
+        quick=True,
+    ),
+    Check(
+        "SPDX-001",
+        "rule",
+        "lint",
+        "*spdx-check.sh",
+        ".github/scripts/spdx-check.sh",
+        "Start each listed file with the two SPDX comment lines.",
+        "standards",
+        quick=True,
+    ),
+    Check(
+        "CHANGELOG-001",
+        "rule",
+        "lint",
+        "*changelog.py check",
+        "python3 .github/scripts/changelog.py check",
+        "Correct the fragment as changelog.d/README.md shows.",
+        "workflow",
+        quick=True,
+    ),
+    Check(
+        "SCRIPT-001",
+        "test",
+        "lint",
+        "Script tests",
+        'for test in .github/scripts/*_test.py; do python3 "$test"; done',
+        "Fix the script, or the workflow its test reads.",
+        "which-checks-run",
+    ),
+    Check(
+        "OSV-001",
+        "rule",
+        "lint",
+        "*osv-scanner*",
+        "osv-scanner scan --recursive ./",
+        "Update the dependency that has the vulnerability.",
+        "dependencies",
+    ),
+    Check(
+        "FMT-001",
+        "rule",
+        "lint",
+        "*cargo fmt*",
+        "cargo fmt --all --check",
+        "cargo fmt --all",
+        "rust",
+        quick=True,
+    ),
+    Check(
+        "DENY-001",
+        "rule",
+        "lint",
+        "*cargo deny*",
+        "cargo deny check",
+        "Replace or update the crate it names.",
+        "dependencies",
+    ),
+    Check(
+        "MACHETE-001",
+        "rule",
+        "lint",
+        "*cargo machete*",
+        "cargo machete",
+        "Remove the unused dependency.",
+        "rust",
+    ),
+    Check(
+        "RUFF-001",
+        "rule",
+        "lint",
+        "*ruff check*",
+        "uv run --no-sync ruff check",
+        "uv run --no-sync ruff check --fix",
+        "python",
+        quick=True,
+    ),
+    Check(
+        "RUFF-002",
+        "rule",
+        "lint",
+        "*ruff format*",
+        "uv run --no-sync ruff format --check",
+        "uv run --no-sync ruff format",
+        "python",
+        quick=True,
+    ),
+    Check(
+        "REUSE-001",
+        "rule",
+        "lint",
+        "*reuse lint",
+        'uvx --from "reuse[charset-normalizer]==6.3.0" reuse lint',
+        "Add an SPDX header, or an entry in REUSE.toml.",
+        "standards",
+    ),
+    Check(
+        "ZIZMOR-001",
+        "rule",
+        "lint",
+        "*zizmor*",
+        "zizmor .github/",
+        "Change the workflow as the finding says.",
+        "workflows",
+    ),
+    Check(
+        "POSTURE-001",
+        "rule",
+        "lint",
+        "*posture-check.py",
+        "python3 .github/scripts/posture-check.py",
+        "Change the file as the message says.",
+        "workflows",
+        quick=True,
+    ),
+    # The step's name is the first line of its script.
+    Check(
+        "ACTIONLINT-001",
+        "rule",
+        "lint",
+        "*actionlint*",
+        "actionlint",
+        "Change the workflow as the message says.",
+        "workflows",
+    ),
+    Check(
+        "CLIPPY-001",
+        "rule",
+        "static",
+        "*cargo clippy*",
+        "cargo clippy --workspace --locked --all-targets --all-features"
+        " -- -D warnings -W clippy::pedantic",
+        "Change the code as the lint says.",
+        "rust",
+    ),
+    Check(
+        "RUSTDOC-001",
+        "rule",
+        "static",
+        "*cargo doc*",
+        'RUSTDOCFLAGS="-D warnings"'
+        " cargo doc --workspace --locked --no-deps --all-features",
+        "Correct the documentation comment.",
+        "rust",
+    ),
+    Check(
+        "MYPY-001",
+        "rule",
+        "static",
+        "*uv run mypy",
+        "uv run --no-sync mypy",
+        "Correct the types.",
+        "python",
+        quick=True,
+    ),
+    Check(
+        "STUBTEST-001",
+        "rule",
+        "static",
+        "*mypy.stubtest*",
+        "uv run python -m mypy.stubtest workclock._workclock",
+        "Make _workclock.pyi match the extension.",
+        "python",
+    ),
+    Check(
+        "MSRV-001",
+        "rule",
+        "static",
+        "*cargo check*",
+        "cargo +1.85 check -p workclock --locked --all-features",
+        "Avoid what Rust 1.85 does not have.",
+        "rust",
+    ),
+    Check(
+        "COVERAGE-001",
+        "rule",
+        "coverage",
+        "*llvm-cov report*",
+        "cargo llvm-cov -p workclock --locked --all-features"
+        " --fail-under-lines 90 --fail-under-regions 98",
+        "Test the lines that no test reaches.",
+        "rust",
+    ),
+    Check(
+        "LINK-001",
+        "rule",
+        "website",
+        "*lychee*",
+        "",
+        "Correct the links the log lists.",
+        "website",
+    ),
+    Check(
+        "RUST-001",
+        "test",
+        "coverage",
+        "*",
+        "cargo test --workspace --locked --all-features",
+        TESTS,
+        "rust",
+    ),
+    Check(
+        "RUST-001",
+        "test",
+        "test*",
+        "*",
+        "cargo test --workspace --locked --all-features",
+        TESTS,
+        "rust",
+    ),
+    Check(
+        "FFI-001",
+        "test",
+        "ffi",
+        "*",
+        "cargo test -p workclock-ffi --locked --all-features",
+        TESTS,
+        "rust",
+    ),
+    Check(
+        "COUNT-001",
+        "rule",
+        "instructions",
+        "*",
+        "cargo bench -p workclock --bench instructions",
+        "Make the slower case cheaper; the job summary has the counts.",
+        "instruction-counts",
+    ),
+    Check(
+        "FUZZ-001",
+        "test",
+        "fuzz",
+        "*",
+        "cargo +nightly fuzz run <target> <the input the log saved>",
+        "Fix the crash, and add its input to a test.",
+        "fuzzing",
+    ),
+    Check("PYTHON-001", "test", "python-*", "*", "uv run pytest", TESTS, "python"),
+    Check(
+        "JS-001",
+        "test",
+        "wasm",
+        "*",
+        "cd js && npm ci && npm run build && npm run typecheck && npm test",
+        TESTS,
+        "javascript",
+    ),
+    Check(
+        "EXAMPLE-001",
+        "test",
+        "doc-examples",
+        "*",
+        "cargo test -p workclock --locked --all-features --doc",
+        "Correct the example in the document.",
+        "development",
+    ),
+    Check(
+        "WEBSITE-001",
+        "test",
+        "website",
+        "*",
+        "cd website && npm ci && npm run types:check && npm run build",
+        TESTS,
+        "website",
+    ),
+]
+
+
+def check_for(job: str, step: str) -> Check:
+    """Return the check of a step, or a general one if CHECKS has none."""
+    found = next(
+        (c for c in CHECKS if fnmatchcase(job, c.job) and fnmatchcase(step, c.step)),
+        None,
+    )
+    if found and found.step != "*":
+        return found
+    # A step that runs an action or the runner's own work, unless listed above.
+    if not step or re.match(r"(Run [\w.-]+/\S+@|Set up |Post |Complete )", step):
+        return Check("INFRA-001", "infrastructure", job, step, "", "Rerun the job.", "")
+    if found:
+        return found
+    code = re.sub(r"\W+", "-", job.split(" ")[0]).upper()
+    return Check(f"{code}-000", "test", job, step, "", TESTS, "development")
+
+
+def clean(text: str) -> str:
+    """Leave out terminal codes and other characters that do not print."""
+    text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text).replace("\t", "    ")
+    return "".join(c for c in text if c.isprintable())[:300]
+
+
+def step_log(log: str, step: dict[str, Any]) -> list[str]:
+    """Return what one step wrote to the log of its job."""
+    start = datetime.fromisoformat(step["started_at"])
+    # The API leaves out fractions of a second, which the log has.
+    end = datetime.fromisoformat(step["completed_at"]) + timedelta(seconds=1)
+    lines = []
+    for line in log.lstrip("\ufeff").splitlines():
+        stamp, _, text = line.partition(" ")
+        if not re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:]{8}\.\d+Z", stamp):
+            continue
+        if start <= datetime.fromisoformat(stamp[:19] + "Z") < end:
+            lines.append(clean(text))
+    # The first and last second can hold lines of the steps beside it.
+    ends = [i for i, x in enumerate(lines) if x.startswith("##[error]Process compl")]
+    lines = lines[: ends[-1]] if ends else lines
+    heads = [i for i, x in enumerate(lines) if x.startswith("##[group]Run ")]
+    lines = lines[heads[-1] :] if heads else lines
+    if heads and "##[endgroup]" in lines:
+        lines = lines[lines.index("##[endgroup]") + 1 :]
+    return lines
+
+
+def from_failure(lines: list[str]) -> list[str]:
+    """Return the lines from the first sign of a failure on, or the last ones."""
+    signs = (
+        r"^=+ short test summary",
+        r"^\W*error\b|: error\b|##\[(error|warning)\]|::error|\bERROR\b|\bFAILED\b"
+        r"|^failures:|panicked at|^\W*FAIL\b|^Diff in |known vulnerabilit|egressed",
+    )
+    lines = [line for line in lines if line.strip()]
+    for sign in signs:
+        for i, line in enumerate(lines):
+            if re.search(sign, line):
+                return lines[i:]
+    return lines[-LOG_LINES:]
+
+
+def where(lines: list[str]) -> str | None:
+    """Return the first file and line, or else commit, that the log names."""
+    for line in lines:
+        line = line.replace("\\", "/")
+        for path, number in re.findall(r"([\w@./-]+\.[a-z]{1,4})[:(](\d+)", line):
+            path = path.split("/work/workclock/workclock/")[-1].removeprefix("./")
+            if re.search(r"^/|node_modules|site-packages|\.venv", path):
+                continue
+            # Some tools name files from their own directory.
+            folders = ("", "js/", "website/", ".github/workflows/")
+            roots = [r for r in folders if Path(r + path).is_file()]
+            return f"{roots[0] if roots else ''}{path}:{number}"
+    commits = (re.match(r"([0-9a-f]{7,40}) ", line) for line in lines)
+    return next((found[1] for found in commits if found), None)
+
+
+def failure(check: Check, job: str, step: str, lines: list[str]) -> dict[str, Any]:
+    """Return one entry of the report's `failures`."""
+    return {
+        "code": check.code,
+        "job": clean(job),
+        "step": clean(step),
+        "kind": check.kind,
+        # The end of a test's output names the test, and only the rest the line.
+        "where": where(from_failure(lines)) or where(lines),
+        "log": from_failure(lines)[:LOG_LINES],
+        "reproduce": check.reproduce or None,
+        "fix": check.fix,
+        "docs": f"CONTRIBUTING.md#{check.docs}" if check.docs else None,
+    }
+
+
+def job_log(job: int) -> str:
+    """Return the log of a job, or nothing if GitHub does not have it."""
+    path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job}/logs"
+    out = subprocess.run(["gh", "api", path], capture_output=True, check=False)
+    return "" if out.returncode else out.stdout.decode(errors="replace")
+
+
+def run_failures(run: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the failures of a workflow run's latest attempt."""
+    attempts = [
+        api(f"actions/runs/{run['id']}/attempts/{n}/jobs?per_page=100")["jobs"]
+        for n in range(1, run["run_attempt"] + 1)
+    ]
+    passed = {
+        job["name"]
+        for jobs in attempts[:-1]
+        for job in jobs
+        if job["conclusion"] == "success"
+    }
+    # A job that ran out of time counts as cancelled, and so do the jobs that
+    # stopped because of a failure. ci-ok only repeats what the others say.
+    failed: list[dict[str, Any]] = []
+    for conclusions in (("failure", "timed_out"), ("cancelled",)):
+        failed = failed or [
+            job
+            for job in attempts[-1]
+            if job["conclusion"] in conclusions and job["name"] != "ci-ok"
+        ]
+    if not failed:
+        failed = [job for job in attempts[-1] if job["name"] == "ci-ok"]
+
+    found = []
+    for job in failed:
+        log = job_log(job["id"])
+        steps = [s for s in job["steps"] if s["conclusion"] in ("failure", "cancelled")]
+        for step in steps or [{"name": "", "started_at": None}]:
+            timed = step["started_at"] and step.get("completed_at")
+            lines = step_log(log, step) if timed else []
+            check = check_for(job["name"], step["name"])
+            if job["conclusion"] == "cancelled":
+                check = check_for(job["name"], "")
+            if "/ci.yml" not in run["path"]:
+                name = Path(run["path"].split("@")[0]).stem
+                proof = "proof" if name in ("kani", "verus") else "test"
+                if check.kind != "infrastructure":
+                    check = Check(f"{name.upper()}-000", proof, "", "", "", TESTS, "")
+            elif job["name"] == "ci-ok":
+                check = check._replace(fix="Read ci-ok: a job was skipped or unknown.")
+            # The fuzz job starts from a new seed each time, so its finds are real.
+            if check.kind == "test" and job["name"] in passed and job["name"] != "fuzz":
+                check = check._replace(kind="flaky", fix="Rerun it, and fix the test.")
+            found.append(failure(check, job["name"], step["name"], lines))
+    return found
+
+
+def pages(path: str) -> Iterator[dict[str, Any]]:
+    """Return every item of a list that the API splits into pages."""
+    page = 1
+    while items := api(f"{path}?per_page=100&page={page}"):
+        yield from items
+        page += 1
+
+
+def files(number: int) -> set[str]:
+    """Return the files a pull request changes."""
+    return {file["filename"] for file in pages(f"pulls/{number}/files")}
+
+
+def report(runs: list[dict[str, Any]], head: str, number: int | None) -> dict[str, Any]:
+    """Return the report about workflow runs of the commit ``head``."""
+    behind = conflicts = None
+    overlaps = []
+    if number:
+        behind = api(f"compare/main...{head}")["behind_by"]
+        mergeable = api(f"pulls/{number}")["mergeable"]
+        conflicts = None if mergeable is None else not mergeable
+        ours = files(number)
+        for other in pages("pulls"):
+            if other["number"] != number and (both := ours & files(other["number"])):
+                overlaps.append(
+                    {"pr": other["number"], "files": sorted(map(clean, both))}
+                )
+    return {
+        "schema": 1,
+        "head": head,
+        "behind_main": behind,
+        "conflicts": conflicts,
+        "failures": [found for run in runs for found in run_failures(run)],
+        "overlaps": overlaps,
+    }
+
+
+def text(facts: dict[str, Any]) -> str:
+    """Return the report for a terminal or a job summary."""
+    lines = [f"head: {facts['head']}"]
+    lines += [
+        f"{key}: {json.dumps(facts[key])}"
+        for key in ("behind_main", "conflicts")
+        if facts[key] is not None
+    ]
+    for found in facts["failures"]:
+        lines += ["", f"{found['code']} ({found['kind']}) {found['job']}"]
+        lines += [
+            f"  {key}: {found[key]}"
+            for key in ("step", "where", "reproduce", "fix", "docs")
+            if found[key]
+        ]
+        lines += [f"  | {line}" for line in found["log"]]
+    lines += ["", *(["no failures"] if not facts["failures"] else [])]
+    for other in facts["overlaps"]:
+        lines.append(f"#{other['pr']} also changes {', '.join(other['files'])}")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def ci() -> None:
+    """Report the current run, from its last job."""
+    run = api(f"actions/runs/{os.environ['GITHUB_RUN_ID']}")
+    number = int(os.environ["PR"]) if os.environ.get("PR") else None
+    facts = report([run], run["head_sha"], number)
+    Path("report.json").write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+        summary.write(f"<pre>\n{html.escape(text(facts))}</pre>\n")
+
+
+def explain(number: int) -> dict[str, Any]:
+    """Report the latest runs of a pull request's head commit."""
+    head = api(f"pulls/{number}")["head"]["sha"]
+    runs = api(f"actions/runs?head_sha={head}&event=pull_request&per_page=100")
+    latest: dict[str, dict[str, Any]] = {}
+    for run in runs["workflow_runs"]:  # Newest first.
+        latest.setdefault(run["path"], run)
+    unfinished = {"action_required": "waits for approval", "cancelled": "was cancelled"}
+    for path, run in latest.items():
+        if run["status"] != "completed" or run["conclusion"] in unfinished:
+            state = unfinished.get(run["conclusion"], run["status"])
+            print(f"{clean(path)}: {state}", file=sys.stderr)
+    if not latest:
+        print("no run yet; CI does not start with conflicts", file=sys.stderr)
+    failed = [r for r in latest.values() if r["conclusion"] in ("failure", "timed_out")]
+    return report(failed, head, number)
+
+
+def git(*args: str) -> str:
+    """Return what a git command prints, or nothing if it fails."""
+    out = subprocess.run(
+        ["git", *args], capture_output=True, check=False, encoding="utf-8"
+    )
+    return "" if out.returncode else out.stdout
+
+
+def missing(command: list[str]) -> str:
+    """Return why a check cannot run here, or ''."""
+    if command[0] == "uv" and not Path(".venv").exists():
+        return "there is no .venv; `uv sync --locked` makes one"
+    if command[0] in ("cargo", "uv") and not shutil.which(command[0]):
+        return f"{command[0]} is not installed"
+    return ""
+
+
+def preflight() -> dict[str, Any]:
+    """Run the quick checks that the changes on this branch need."""
+    # In a clone of a fork, upstream is the usual name for this repository.
+    names = ("upstream/main", "origin/main", "main")
+    main = next((n for n in names if git("rev-parse", "--verify", "--quiet", n)), None)
+    if main is None:
+        sys.exit("this clone has no main branch to compare with")
+    base = git("merge-base", main, "HEAD").strip()
+    new = git("ls-files", "--others", "--exclude-standard", "-z").split("\0")[:-1]
+    with contextlib.redirect_stdout(sys.stderr):
+        jobs = ALWAYS | jobs_for(diff(base) + [("A", path) for path in new])
+    env = os.environ | {"BASE": base, "HEAD": "HEAD", "PYTHONUTF8": "1"}
+    failures, later = [], []
+    for check in CHECKS:
+        if not any(fnmatchcase(job, check.job) for job in jobs):
+            continue
+        if not check.quick:
+            later.append(f"{check.code}: {check.reproduce or check.job}")
+            continue
+        command = check.reproduce.split()
+        if reason := missing(command):
+            print(f"skipped {check.code}: {reason}", file=sys.stderr)
+            continue
+        if command[0] == "python3":
+            command[0] = sys.executable
+        elif command[0].endswith(".sh"):
+            # Git brings its own bash; on Windows `bash` can be another system's.
+            command = ["git", "-c", "alias.bash=!bash", "bash", *command]
+        out = subprocess.run(
+            command,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+        print(
+            f"{'failed' if out.returncode else 'passed'} {check.code}", file=sys.stderr
+        )
+        if out.returncode:
+            lines = [clean(x) for x in out.stdout.decode(errors="replace").splitlines()]
+            failures.append(failure(check, check.job, check.reproduce, lines))
+    print("left to CI:", *later, sep="\n  ", file=sys.stderr)
+    return {
+        "schema": 1,
+        "head": git("rev-parse", "HEAD").strip(),
+        "behind_main": int(git("rev-list", "--count", f"HEAD..{main}")),
+        "conflicts": None,
+        "failures": failures,
+        "overlaps": [],
+    }
+
+
+def command_line() -> int:
+    """Run the command that the arguments name."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("ci")
+    for name in ("explain", "preflight"):
+        command = commands.add_parser(name)
+        command.add_argument("--json", action="store_true")
+        if name == "explain":
+            command.add_argument("pr", type=int)
+    args = parser.parse_args()
+    if args.command == "ci":
+        ci()
+        return 0
+    if args.command == "explain":
+        view = [
+            "gh",
+            "repo",
+            "view",
+            "--json",
+            "nameWithOwner",
+            "--jq",
+            ".nameWithOwner",
+        ]
+        if "GITHUB_REPOSITORY" not in os.environ:
+            out = subprocess.run(
+                view, stdout=subprocess.PIPE, check=True, encoding="utf-8"
+            )
+            os.environ["GITHUB_REPOSITORY"] = out.stdout.strip()
+        facts = explain(args.pr)
+    else:
+        facts = preflight()
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(json.dumps(facts, indent=2) if args.json else text(facts), end="")
+    return 1 if facts["failures"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(command_line())

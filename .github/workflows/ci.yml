@@ -70,7 +70,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          for test in cache_check changelog ci_jobs full_run package_check registry_readme study; do
+          for test in cache_check changelog ci_jobs ci_report full_run package_check registry_readme study; do
             python3 ".github/scripts/${test}_test.py" || status=1
           done
           exit "$status"
@@ -881,6 +881,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/cache_check.py
+      # What failed and how to reproduce it, in the job summary and report.json.
+      - name: Report the failures
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/ci_report.py ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        continue-on-error: true
+        with:
+          name: report
+          path: report.json
 
   # Opens an issue, or updates the open one, when a full run fails on main.
   report:

@@ -97,7 +97,7 @@ TABLE: list[tuple[str, str]] = [
     (".github/workflows/conformance.yml .github/workflows/fuzz.yml", ""),
     (".github/workflows/links.yml .github/scripts/full_run*.py", ""),
     (".github/scripts/cache_check*.py", ""),
-    (".github/scripts/commits-check.sh", ""),
+    (".github/scripts/ci_report*.py .github/scripts/commits-check.sh", ""),
     (".github/workflows/deep-properties.yml .github/workflows/kani.yml", ""),
     (".github/workflows/mutants.yml .github/workflows/registry-check.yml", ""),
     (".github/workflows/release.yml .github/workflows/scorecard.yml", ""),
@@ -180,6 +180,17 @@ def without_repeats(jobs: set[str]) -> set[str]:
     return jobs - {"doc-examples"} if jobs >= SUITES else jobs
 
 
+def diff(*revisions: str) -> list[tuple[str, str]]:
+    """Return the (git status letter, path) pairs of a git diff."""
+    # Without rename detection, a rename is a deletion and an addition.
+    command = ["git", "diff", "--name-status", "--no-renames", "-z", *revisions]
+    out = subprocess.run(
+        command, capture_output=True, check=True, encoding="utf-8"
+    ).stdout
+    fields = out.split("\0")[:-1]
+    return list(zip(fields[::2], fields[1::2], strict=True))
+
+
 def changed_files() -> list[tuple[str, str]]:
     """Return what the checked-out commit changes on the base branch."""
     base = os.environ.get("BEFORE")
@@ -189,13 +200,9 @@ def changed_files() -> list[tuple[str, str]]:
         base = "HEAD^1"
     # A push that creates the branch has no commit before it, only zeros.
     subprocess.run(["git", "rev-parse", "--verify", f"{base}^{{commit}}"], check=True)
-    # Without rename detection, a rename is a deletion and an addition.
-    diff = ["git", "diff", "--name-status", "--no-renames", "-z", f"{base}", "HEAD"]
-    out = subprocess.run(diff, capture_output=True, check=True, encoding="utf-8").stdout
-    fields = out.split("\0")[:-1]
-    if not fields:
-        raise ValueError("no files change")
-    return list(zip(fields[::2], fields[1::2], strict=True))
+    if changes := diff(f"{base}", "HEAD"):
+        return changes
+    raise ValueError("no files change")
 
 
 def select() -> tuple[set[str], dict[str, list[object]]]:
