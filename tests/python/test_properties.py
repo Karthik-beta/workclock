@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta
 from typing import TypeVar
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 from support.fixture import ScheduleSpec
 from support.oracle import MINUTE, Oracle, OracleError
@@ -23,6 +23,10 @@ from support.typed import build, error_kind
 from workclock import NoWorkingTimeError, Roll, Schedule, WorkclockError
 
 _T = TypeVar("_T")
+
+
+def test_deep_profile_tries_new_examples_each_run() -> None:
+    assert not settings.get_profile("deep").derandomize
 
 
 def both(spec: ScheduleSpec) -> tuple[Schedule, Oracle] | None:
