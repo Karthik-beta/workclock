@@ -14,7 +14,6 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 import pytest
-from support.warned import points_at
 from workclock import CombinedSchedule, OutOfRangeError, Schedule, WorkDay
 
 LONDON = "Europe/London"
@@ -194,18 +193,21 @@ assert "pandas" not in sys.modules
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-def test_object_series_are_still_sequences(
+def test_object_series_are_rejected(
     office: Schedule | CombinedSchedule,
 ) -> None:
     starts = column("2026-01-05 10:00").astype(object)
     end = [starts.iloc[0] + HOUR]
-    with pytest.warns(DeprecationWarning, match="reading a Series as a sequence"):
-        assert office.between_many(starts, end) == [HOUR]  # type: ignore[call-overload]
-    with pytest.warns(DeprecationWarning, match="reading a Series as a sequence"):
-        assert office.add_many(starts, HOUR) == end
+    match = r"do not take a Series; pass list\(values\)"
+    with pytest.raises(TypeError, match=match):
+        office.between_many(starts, end)  # type: ignore[call-overload]
+    with pytest.raises(TypeError, match=match):
+        office.add_many(starts, HOUR)
+    assert office.between_many(list(starts), end) == [HOUR]
+    assert office.add_many(list(starts), HOUR) == end
 
 
-def test_other_array_types_are_deprecated_sequences(
+def test_other_array_types_are_rejected(
     office: Schedule | CombinedSchedule,
 ) -> None:
     starts: Any = column("2026-01-05 10:00")
@@ -217,39 +219,42 @@ def test_other_array_types_are_deprecated_sequences(
         lambda: office.between_many(index, [starts.iloc[0]]),
     ]
     for call in calls:
-        with pytest.warns(DeprecationWarning, match=r"pass list\(values\)") as caught:
-            assert isinstance(call(), list)
-        assert points_at(caught[0], __file__)
+        with pytest.raises(TypeError, match=r"pass list\(values\)"):
+            call()
 
 
-def test_series_of_dates_are_deprecated_sequences() -> None:
+def test_series_of_dates_are_rejected() -> None:
     office = Schedule([WorkDay(time(9), time(17))])
     day = datetime(2026, 1, 5).date()
     days = pd.Series([day])
-    calls: list[tuple[Callable[[], object], object]] = [
-        (lambda: office.is_business_day_many(days), [True]),  # type: ignore[call-overload]
-        (lambda: office.business_days_many(days, [day]), [0]),  # type: ignore[call-overload]
-        (lambda: office.add_business_days_many(days, 0), [day]),  # type: ignore[call-overload]
+    calls: list[Callable[[], object]] = [
+        lambda: office.is_business_day_many(days),  # type: ignore[call-overload]
+        lambda: office.business_days_many(days, [day]),  # type: ignore[call-overload]
+        lambda: office.add_business_days_many(days, 0),  # type: ignore[call-overload]
     ]
-    for call, expected in calls:
-        with pytest.warns(DeprecationWarning, match="reading a Series as a sequence"):
-            assert call() == expected
+    for call in calls:
+        with pytest.raises(TypeError, match="do not take a Series"):
+            call()
+    assert office.is_business_day_many(list(days)) == [True]
+    assert office.business_days_many(list(days), [day]) == [0]
+    assert office.add_business_days_many(list(days), 0) == [day]
 
 
-def test_dropping_digits_below_a_microsecond_is_deprecated(
+def test_single_values_below_a_microsecond_are_rejected(
     office: Schedule | CombinedSchedule,
 ) -> None:
     fine = pd.Timestamp("2026-01-05T10:00:00.000000999Z")
     end = datetime(2026, 1, 5, 12, tzinfo=UTC)
     nanos = pd.Timedelta(1999, unit="ns")
-    match = "digits below a microsecond, which are dropped"
-    with pytest.warns(DeprecationWarning, match=match) as caught:
-        assert office.between(fine, end) == 2 * HOUR
-    assert points_at(caught[0], __file__)
-    with pytest.warns(DeprecationWarning, match=match):
-        assert office.between_many([fine], [end]) == [2 * HOUR]
-    with pytest.warns(DeprecationWarning, match=match):
-        assert office.add(end, nanos) == end + timedelta(microseconds=1)
+    match = "digits below a microsecond"
+    with pytest.raises(ValueError, match=match):
+        office.between(fine, end)
+    with pytest.raises(ValueError, match=rf"^item 0: .*{match}"):
+        office.between_many([fine], [end])
+    with pytest.raises(ValueError, match=match):
+        office.add(end, nanos)
+    assert office.between(fine.floor("us"), end) == 2 * HOUR
+    assert office.add(end, nanos.floor("us")) == end + timedelta(microseconds=1)
 
 
 def test_arrays_read_series_and_timestamps_exactly(

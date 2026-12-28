@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
-from support.warned import points_at
 from workclock import (
     Holidays,
     OutOfRangeError,
@@ -306,14 +305,18 @@ def test_arrays_take_aware_datetimes_without_a_warning(nights: Schedule) -> None
         assert nights.between_many(mixed, starts).tolist() == [timedelta(0)] * 2
 
 
-def test_values_read_as_utc_beside_arrays_are_deprecated(nights: Schedule) -> None:
+def test_values_without_a_zone_are_rejected_beside_arrays(nights: Schedule) -> None:
     starts = np.array(["2026-01-05T22"], dtype="datetime64[us]")
-    for end in ("2026-01-06T00:00", datetime(2026, 1, 6), date(2026, 1, 6)):
-        with pytest.warns(DeprecationWarning, match="as UTC with a NumPy array") as w:
-            worked = nights.between_many(starts, end)  # type: ignore[call-overload]
-        assert worked.tolist() == [timedelta(hours=2)]
-        assert points_at(w[0], __file__)
-    with pytest.warns(DeprecationWarning, match="as UTC with a NumPy array"):
+    for end, error, match in (
+        ("2026-01-06T00:00", TypeError, "expected a datetime, got '2026"),
+        (datetime(2026, 1, 6), ValueError, "is naive"),
+        (date(2026, 1, 6), TypeError, r"expected a datetime, got datetime\.date"),
+        (np.str_("2026-01-06"), TypeError, "expected a datetime, got"),
+    ):
+        for given in (end, np.array([end], dtype=object)):
+            with pytest.raises(error, match=rf"^item 0: .*{match}"):
+                nights.between_many(starts, given)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match=r"^item 0: expected a datetime, got"):
         nights.next_change_many(np.array(["2026-01-05T22"]))
 
 

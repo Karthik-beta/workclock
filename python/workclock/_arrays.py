@@ -9,8 +9,6 @@ naive, so they are read and returned as UTC.
 
 from __future__ import annotations
 
-import sys
-import warnings
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Literal, TypeGuard
 
@@ -32,26 +30,14 @@ def is_array(value: object) -> TypeGuard[NDArray[Any]]:
     return kind.__module__ == "numpy" and kind.__name__ == "ndarray"
 
 
-def warn_deprecated(message: str) -> None:
-    """Emit a ``DeprecationWarning`` at the line that called workclock."""
-    frame, level = sys._getframe(1), 2
-    while (
-        frame.f_back
-        and frame.f_globals.get("__name__", "").split(".")[0] == "workclock"
-    ):
-        frame, level = frame.f_back, level + 1
-    warnings.warn(message, DeprecationWarning, stacklevel=level)
-
-
-def warn_array_like(values: object) -> None:
-    """Warn if ``values``, which is read as a sequence, is another array type.
+def reject_array_like(values: object) -> None:
+    """Raise ``TypeError`` if ``values`` is another array type.
 
     A pandas Series or Index and a Polars Series all have ``__array__``.
     """
     if hasattr(values, "__array__") and hasattr(values, "__iter__"):
-        warn_deprecated(
-            f"reading a {type(values).__name__} as a sequence is deprecated and "
-            "will raise TypeError in workclock 1.0; pass list(values)"
+        raise TypeError(
+            f"batch methods do not take a {type(values).__name__}; pass list(values)"
         )
 
 

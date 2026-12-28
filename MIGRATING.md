@@ -48,3 +48,14 @@ both upstream bug fixes and other differences that can affect a migration.
 | Rule time zone argument | Defaults to `pytz.utc` and uses pytz's `localize()` to resolve boundaries. | Defaults to `datetime.timezone.utc`. Accepts IANA names, `zoneinfo.ZoneInfo`, pytz zones and `datetime.timezone.utc`. A fixed-offset `tzinfo` without an IANA name raises `TypeError`. | [Rule time zones](tests/python/test_calendar_differentials.py#L335) |
 | Delta operators with unrelated operands | Equality can raise `AttributeError`. Subtraction returns `None` for an unsupported type. | Equality with an ordinary unrelated object is false. Subtraction raises `TypeError` for an unsupported type. | [Delta operands](tests/python/test_calendar_differentials.py#L349) |
 | Errors reported by the calendar engine | Uses built-in exceptions. | Engine errors inherit from `WorkclockError`. `NoWorkingTimeError` and `UnknownZoneError` also inherit from `ValueError`, and `OutOfRangeError` from `OverflowError`. | [Error hierarchy](tests/python/test_calendar_differentials.py#L361), [holiday rule errors](tests/python/test_compat.py#L183) |
+
+## Upgrading from 0.7 to 1.0
+
+In Python, what 0.7 reported with a `DeprecationWarning` now raises. Run 0.7
+with `python -W default::DeprecationWarning` to find these calls first.
+
+| Input | 1.0 raises | Instead |
+|---|---|---|
+| An unsupported array type as the first argument of a batch method, such as a pandas `Index`, or a `Series` given to `status_many` | `TypeError` | `list(values)` |
+| A string, naive `datetime` or `date` in or beside a NumPy array of instants | The error a list gives: `ValueError` for a naive `datetime`, `TypeError` for the others | A `datetime64` value or an aware `datetime` |
+| A pandas `Timestamp` or `Timedelta` with digits below a microsecond, in `workclock.compat` too | `ValueError` | `value.floor("us")` |
