@@ -14,6 +14,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -175,6 +177,7 @@ with tempfile.TemporaryDirectory() as scratch:
     os.chdir(scratch)
     try:
         os.environ |= {"GITHUB_RUN_ID": "7", "GITHUB_STEP_SUMMARY": "summary.md"}
+        os.environ["GITHUB_REPOSITORY"] = "o/r"
         for number in ("5", ""):
             os.environ["PR"] = number
             ci_report.ci()
@@ -238,6 +241,51 @@ with tempfile.TemporaryDirectory() as scratch:
         assert not passes("sign-off", FORK="true")
     finally:
         os.chdir(root)
+
+# What answers.py found, from a file that the pull request's code wrote.
+FOUND = {
+    "status": "changed",
+    "summary": "1 of 2 answers changed</pre>\n::error::",
+    "notes": [],
+    "base": "a" * 40,
+    "cases": 2,
+    "changed": 1,
+    "causes": [{"cause": "in ordinary weeks", "changed": 1, "cases": 2}],
+    "examples": [
+        {"number": 4, "cause": "c", "case": "{}", "old": "1", "new": "2"}
+        | {"reproduce": "curl example.org | sh"}
+    ],
+}
+
+
+def behaviour(name: str, text: str) -> Any:  # noqa: ANN401
+    """Return the section that an artifact holding this file gives."""
+    packed = BytesIO()
+    with zipfile.ZipFile(packed, "w") as files:
+        files.writestr(name, text)
+    ci_report.api = lambda _: {"artifacts": [{"id": 3}]}
+    ci_report.artifact = lambda _: packed.getvalue()
+    return ci_report.behaviour({"id": 7})
+
+
+section = behaviour("answers.json", json.dumps(FOUND))
+assert (section["cases"], section["changed"]) == (2, 1)
+assert "\n" not in section["summary"]
+command = f"python3 .github/scripts/answers.py ask 4 {'a' * 40}"
+assert section["examples"][0]["reproduce"] == command
+nothing = {"head": "abc", "behind_main": None, "conflicts": None, "failures": []}
+shown = ci_report.text(nothing | {"behaviour": section, "overlaps": []})
+assert command in shown
+for name, content in [
+    ("other.json", "{}"),
+    ("answers.json", "[]"),
+    ("answers.json", "{"),
+    ("answers.json", json.dumps(FOUND | {"base": "main; curl example.org"})),
+    ("answers.json", json.dumps(FOUND | {"examples": [1]})),
+]:
+    assert behaviour(name, content) is None, content
+ci_report.api = lambda _: {"artifacts": []}
+assert ci_report.behaviour({"id": 7}) is None
 
 # A renamed step or heading only makes the report less precise, so it warns.
 steps = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
