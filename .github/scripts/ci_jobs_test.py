@@ -125,7 +125,7 @@ for patterns in [patterns for patterns, _ in TABLE] + [READ_BY_NAME]:
         assert any(matches(path, pattern) for path in tracked), f"{pattern}: no file"
 
 # ci-ok: only the selected jobs may, and must, have passed.
-OUTPUTS = {"jobs": json.dumps(["wasm"])}
+OUTPUTS = {"jobs": json.dumps(["wasm"]), "passed": "true"}
 
 
 def results(**changed: str) -> dict[str, dict[str, object]]:
@@ -147,6 +147,10 @@ for result in ("success", "failure", "cancelled"):
 no_outputs = results()
 no_outputs["lint"]["outputs"] = {}
 assert problems(no_outputs)
+# On a fork the other jobs run when lint fails, which ci-ok still reports.
+on_fork = results()
+on_fork["lint"]["outputs"] = {"jobs": OUTPUTS["jobs"]}
+assert problems(on_fork) == ["lint: a check failed"]
 # When lint fails, the jobs it held back are not reported as well.
 assert len(problems(results(lint="failure", wasm="skipped"))) == 1
 
