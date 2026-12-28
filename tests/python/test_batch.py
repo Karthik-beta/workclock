@@ -533,3 +533,53 @@ def test_business_day_errors_name_the_failing_item(office: Schedule) -> None:
 def test_numpy_scalars_are_not_arrays(office: Schedule) -> None:
     with pytest.raises(TypeError, match="not iterable"):
         office.is_business_day_many(np.datetime64("2026-01-05"))  # type: ignore[call-overload]
+
+
+def test_lists_and_tuples_give_no_deprecation_warning(nights: Schedule) -> None:
+    starts, ends = [utc(5, 22)], [utc(6, 0)]
+    day = date(2026, 1, 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for kind in (list, tuple):
+            nights.between_many(kind(starts), kind(ends))
+            nights.add_many(kind(starts), kind([timedelta(hours=1)]))
+            nights.status_many(kind(starts))
+            nights.next_change_many(kind(starts))
+            nights.previous_change_many(kind(starts))
+            nights.is_business_day_many(kind([day]))
+            nights.business_days_many(kind([day]), kind([day]))
+            nights.add_business_days_many(kind([day]), 1)
+
+
+def test_missing_values_beside_an_array_are_nat(nights: Schedule) -> None:
+    starts = np.array(["2026-01-05T22", "2026-01-05T23"], dtype="datetime64[us]")
+    for missing in (None, float("nan"), np.datetime64("NaT", "us")):
+        ends = np.array([utc(6, 0), missing], dtype=object)
+        with pytest.raises(
+            ValueError, match=r"^item 1: batch inputs must not contain NaT$"
+        ):
+            nights.between_many(starts, ends)
+    amounts = np.array([timedelta(hours=1), None], dtype=object)
+    with pytest.raises(
+        ValueError, match=r"^item 1: batch inputs must not contain NaT$"
+    ):
+        nights.add_many(starts, amounts)
+
+
+def test_objects_broadcast_and_errors_name_the_item_of_the_result(
+    nights: Schedule,
+) -> None:
+    starts = np.array([["2026-01-05T22"], ["2026-01-05T23"]], dtype="datetime64[us]")
+    ends = np.array([utc(6, 0), utc(6, 1)], dtype=object)
+    hours = [[2, 3], [1, 2]]
+    assert nights.between_many(starts, ends).tolist() == [
+        [timedelta(hours=n) for n in row] for row in hours
+    ]
+    grid = np.array([[utc(6, 0), utc(6, 1)], [utc(6, 1), utc(6, 2)]], dtype=object)
+    assert nights.between_many(starts, grid).tolist() == [
+        [timedelta(hours=n) for n in row] for row in [[2, 3], [2, 3]]
+    ]
+    column = np.array([[utc(6, 0)], [5]], dtype=object)
+    wide = np.array(["2026-01-05T22", "2026-01-05T23"], dtype="datetime64[us]")
+    with pytest.raises(TypeError, match=r"^item 2: expected a datetime, got 5"):
+        nights.between_many(wide, column)
