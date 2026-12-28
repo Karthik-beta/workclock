@@ -14,7 +14,8 @@ IMPLEMENTATIONS = ["businesstimedelta", "workclock.compat"]
 # The oracle is slow, so the default run is light; use
 # `pytest --hypothesis-profile=deep` for a thorough one.
 settings.register_profile("default", max_examples=40, deadline=None)
-settings.register_profile("deep", max_examples=500, deadline=None)
+# On CI, Hypothesis repeats the same examples unless a profile says otherwise.
+settings.register_profile("deep", max_examples=500, deadline=None, derandomize=False)
 
 
 def pytest_configure(config: pytest.Config) -> None:
