@@ -6,6 +6,8 @@
 Run from the repository root: python3 .github/scripts/ci_report_test.py
 """
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -69,6 +71,38 @@ LOG = "\n".join(
         (7, "error: of the step after"),
     ]
 )
+
+
+def fetch(*answers: tuple[int, bytes, bytes]) -> tuple[str, str, list[list[str]]]:
+    """Return what job_log gives, prints and runs when gh answers like this."""
+    ran: list[list[str]] = []
+    left = list(answers)
+
+    def run(command: list[str], **_: Any) -> Any:  # noqa: ANN401
+        ran.append(command)
+        return subprocess.CompletedProcess(command, *left.pop(0))
+
+    real, subprocess.run = subprocess.run, run
+    try:
+        with contextlib.redirect_stderr(io.StringIO()) as printed:
+            log = ci_report.job_log(1)
+    finally:
+        subprocess.run = real
+    return log, printed.getvalue(), ran
+
+
+# A log has colour codes, which gh 2.97 and later gives only when asked to.
+os.environ.setdefault("GITHUB_REPOSITORY", "o/r")
+log, printed, ran = fetch((0, b"\x1b[1mlog", b""))
+assert (log, printed, len(ran)) == ("\x1b[1mlog", "", 1)
+assert "--allow-escape-sequences" in ran[0]
+# An older gh does not know the flag, and needs none.
+log, _, ran = fetch((1, b"", b"unknown flag: --allow"), (0, b"log", b""))
+assert (log, "--allow-escape-sequences" in ran[1]) == ("log", False)
+# Any other error is shown, and leaves no log.
+log, printed, ran = fetch((1, b"", b"gh: Not Found (HTTP 404)\n"))
+assert (log, len(ran)) == ("", 1)
+assert "HTTP 404" in printed
 
 
 def failures(*attempts: list[Any], path: str = "ci.yml") -> list[dict[str, Any]]:
