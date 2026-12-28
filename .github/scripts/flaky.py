@@ -96,10 +96,15 @@ def code(text: str) -> str:
     return f"`{clean(text).replace('`', chr(39))}`"
 
 
+def times(count: int) -> str:
+    """Return the number with "time" or "times"."""
+    return f"{count} time{'' if count == 1 else 's'}"
+
+
 def body(runs: list[dict[str, Any]], today: date) -> tuple[str, bool]:
     """Return the text of the issue, and whether it is worth opening one."""
     flaky: dict[str, dict[str, Any]] = {}
-    finds, outside = [], []
+    finds, outside, unread = [], [], []
     for run, bad, passed in mixed_jobs(runs):
         counted = set()
         for job in bad:
@@ -112,12 +117,17 @@ def body(runs: list[dict[str, Any]], today: date) -> tuple[str, bool]:
                         shown = "\n".join(f"      {line}" for line in found["input"])
                         finds.append(f"- {link} {place}\n\n{shown}")
                     continue
+                elsewhere = (
+                    found["kind"] == "infrastructure" or found["code"] in OUTSIDE
+                )
+                # Without its log, a failure can be a flaky test or a real one.
+                if not found["log"] and not elsewhere:
+                    unread.append(f"- {link} {place}: {code(found['step'])}")
+                    continue
                 if not passed:
                     continue
-                if (
-                    found["kind"] == "infrastructure"
-                    or found["code"] in OUTSIDE
-                    or (not found["tests"] and re.search(NETWORK, str(found["log"])))
+                if elsewhere or (
+                    not found["tests"] and re.search(NETWORK, str(found["log"]))
                 ):
                     outside.append(f"- {link} {place}: {code(found['step'])}")
                     continue
@@ -132,8 +142,8 @@ def body(runs: list[dict[str, Any]], today: date) -> tuple[str, bool]:
             flaky[name]["passed"] += passed
     # ci_report.py reads the names back from these lines.
     listed = [
-        f"- {code(name)}: failed {len(entry['links'])} times and passed"
-        f" {entry['passed']} times, in {', '.join(sorted(entry['places']))}."
+        f"- {code(name)}: failed {times(len(entry['links']))} and passed"
+        f" {times(entry['passed'])}, in {', '.join(sorted(entry['places']))}."
         f" Failures: {', '.join(sorted(entry['links']))}"
         for name, entry in sorted(flaky.items())
     ]
@@ -149,8 +159,11 @@ def body(runs: list[dict[str, Any]], today: date) -> tuple[str, bool]:
         "## Failures of a runner, the network or another site",
         "These passed on the same commit, and are not flaky tests.\n",
         "\n".join(sorted(outside) or nothing),
+        "## Failures whose log could not be read",
+        "Nobody has judged these. The output of the run says why.\n",
+        "\n".join(sorted(unread) or nothing),
     ]
-    return "\n".join(text) + "\n", bool(listed or finds)
+    return "\n".join(text) + "\n", bool(listed or finds or unread)
 
 
 def main() -> None:

@@ -239,7 +239,8 @@ report of a failed run marks the tests in it as `flaky`; the run still fails.
 
 Failures of a runner, the network or another site have their own list. So have
 random inputs that made a test fail, because those are real failures: fix the
-code, and add the input to the fuzzing corpus or as a test of its own.
+code, and add the input to the fuzzing corpus or as a test of its own. A
+failure whose log could not be read is listed apart and is not counted as flaky.
 
 To measure a test, or to prove a fix on its branch, the maintainer runs it up to
 50 times in a row on one platform:

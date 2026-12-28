@@ -95,7 +95,8 @@ def main() -> int:
                 note = "The first failure has a random input: a real case, not flaky.\n"
         failed += not passed
 
-    result = f"{failed} of {done} runs failed ({failed / done:.0%})"
+    runs_word = "run" if done == 1 else "runs"
+    result = f"{failed} of {done} {runs_word} failed ({failed / done:.0%})"
     if done < int(runs):
         result += f"; the time ran out before the other {int(runs) - done}"
     print(result)
