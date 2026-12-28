@@ -30,12 +30,13 @@ rules ([0021](docs/adr/0021-recurring-holiday-rules.md)), combined schedules
 ([0022](docs/adr/0022-combined-schedules.md)) and `status`
 ([0023](docs/adr/0023-status-and-next-change.md)).
 
-0.5 is planned as the highest-quality release so far, and it is released only
-when these hold, several of them 1.0 gates pulled forward:
+0.5.0 was released on 2026-12-27. These were its release gates, several of them
+1.0 gates pulled forward:
 
 - A release candidate on crates.io, PyPI and npm, installed and tested from
-  the registries at least a week before 0.5.0. The week is counted from
-  0.5.0-rc.1, published on 2026-12-20.
+  the registries at least a week before 0.5.0. 0.5.0-rc.1 was published on
+  2026-12-20, so the wait was about 6 days 14 hours, accepted as an exception
+  ([#314](https://github.com/Karthik-beta/workclock/issues/314)).
 - 24 CPU hours of fuzzing per target on the candidate
   ([ADR 0018](docs/adr/0018-fuzzing-limits-and-release-hours.md)), and no
   open crash or hang. Coverage was still rising in three targets,
@@ -46,45 +47,44 @@ when these hold, several of them 1.0 gates pulled forward:
 - Every drop-in passes its original's test suite, or each difference is
   documented with the original's issue link.
 - No existing operation slower than in 0.4.1, and a written security review
-  of the new JSON input and C ABI.
+  of the new JSON input and C ABI. A single JavaScript `between` was still a
+  few percent slower ([#311](https://github.com/Karthik-beta/workclock/issues/311)).
 - Release files with SLSA Build Level 3 provenance: signed by the reusable
   `build.yml`, verified with `--signer-workflow` before publishing, and
-  checked first on the release candidate. The README badge moves to SLSA 3
-  once 0.5.0 verifies.
-
-If the C ABI misses a gate, it moves to 0.6, which needs it first; the gate
-stays.
+  checked first on the release candidate. The README badge is at SLSA 3.
 
 ## 0.6: languages
 
-workclock in the languages where business-hours code is written today.
-Every package wraps the C ABI and passes the full conformance stream on
-Linux (x86_64 and arm64), macOS (arm64) and Windows (x86_64).
+0.6.0 was released on 2026-12-28: workclock in the languages where
+business-hours code is written today. Every package released from this
+repository for these languages wraps the C ABI and passes the full conformance
+stream on Linux (x86_64 and arm64), macOS (arm64) and Windows (x86_64).
 
 - C and C++: header, static and shared libraries and a pkg-config file,
   on GitHub Releases.
-- .NET on NuGet, Java and Kotlin on Maven Central, Ruby on RubyGems and
-  PHP on Packagist.
-- Go from a separate workclock-go repository, so that no binaries enter
-  this one.
+- .NET on NuGet, Java and Kotlin on Maven Central and Ruby on RubyGems.
+- PHP and Go from separate repositories,
+  [workclock-php](https://github.com/Karthik-beta/workclock-php) and
+  [workclock-go](https://github.com/Karthik-beta/workclock-go), so that no
+  binaries enter this one. Neither is released yet.
 - Every package carries the core's version number, and checks the C ABI
   version when it loads.
-- Machine-checked proofs of the engine's block arithmetic with Kani, for
-  inputs up to a stated size. Proofs with Verus that skipping weeks and
-  400-year cycles never changes an answer ship here only if they are
-  complete; otherwise they move to a later release
-  ([ADR 0025](docs/adr/0025-machine-checked-proofs.md)).
+- Machine-checked proofs: Kani for block arithmetic, for inputs up to a stated
+  size, and Verus, including that skipping weeks and 400-year cycles never
+  changes an answer. [VERIFICATION.md](VERIFICATION.md) says what is and is not
+  proved ([ADR 0025](docs/adr/0025-machine-checked-proofs.md)).
 
 ## 0.7: release candidate
 
 Settle everything that cannot change after 1.0. No new features.
 
-- Final JavaScript return types (Temporal) and Python array handling.
-- Remove everything deprecated in 0.x and audit the public API for
-  extensibility (`#[non_exhaustive]`, stub and `.d.ts` snapshots).
+- Final JavaScript return types (`Date`s and numbers) and Python array handling.
+- Audit the public API for extensibility (`#[non_exhaustive]`, stub and `.d.ts`
+  snapshots). What 0.7 deprecates is removed in 1.0.0.
 - Written support policies: Rust MSRV, the minimum version for every
   language, deprecation.
-- 1.0 release candidates on every registry.
+- 1.0 release candidates on every registry except Maven Central, which gets no
+  prereleases ([ADR 0024](docs/adr/0024-language-packages.md)).
 
 ## 1.0
 
@@ -96,9 +96,10 @@ byte in every language.
 ## After 1.0
 
 New features in 1.x minor releases, starting with an `Sla` clock (pauses,
-remaining time, breach) and a Polars plugin, then `explain` and the
-schedule algebra operations. R, Swift, Elixir and Dart bindings follow in
-1.x releases.
+remaining time, breach), then `explain` and the schedule algebra operations. The
+Polars plugin is in its own repository,
+[workclock-polars](https://github.com/Karthik-beta/workclock-polars), and is not
+released yet. R, Swift, Elixir and Dart bindings follow in 1.x releases.
 
 ## Not planned
 

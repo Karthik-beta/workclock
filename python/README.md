@@ -242,7 +242,11 @@ published as plain text for agents at
 
 The same engine ships as the [`workclock`](https://crates.io/crates/workclock)
 crate and the [`workclock`](https://www.npmjs.com/package/workclock) npm
-package, with the same results in every language.
+package, with the same results in every language. It also has packages for
+[.NET](https://workclock.karthik.nz/docs/languages/dotnet/) on NuGet,
+[Java and Kotlin](https://workclock.karthik.nz/docs/languages/java/) on Maven Central,
+[Ruby](https://workclock.karthik.nz/docs/languages/ruby/) on RubyGems, and a
+[C library](https://workclock.karthik.nz/docs/languages/c/).
 
 ## Prior art & credits
 
