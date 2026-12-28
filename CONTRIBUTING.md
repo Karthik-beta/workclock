@@ -133,6 +133,26 @@ change by a maintainer is reviewed by another maintainer where there is one;
 while there is a single maintainer, that maintainer reviews their own pull
 request against this list before merging.
 
+### Landing pull requests
+
+This is for the maintainer. After the review,
+[`.github/scripts/land.py`](.github/scripts/land.py) merges one pull request, or
+two to five of the maintainer's own with a single CI run. It needs the
+[GitHub CLI](https://cli.github.com) and Git 2.40 or later:
+
+```sh
+python3 .github/scripts/land.py <number>... --dry-run
+python3 .github/scripts/land.py <number>... --admin
+```
+
+The dry run prints which pull requests fit in a batch, and why the others don't.
+A pull request from anyone else always merges on its own, so that GitHub shows
+it as merged. A batch keeps every commit with its author and sign-off, is tested
+on the current `main` and is merged with *Rebase and merge*; the originals are
+then closed with "Landed in #N". `--admin` merges the maintainer's own without
+the approving review that nobody can give their own pull request, and skips no
+other check. If the command stops, run it again and it continues.
+
 ## Repository layout
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the pieces fit together,
