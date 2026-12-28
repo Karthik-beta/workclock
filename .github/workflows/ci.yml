@@ -895,6 +895,7 @@ jobs:
         with:
           name: report
           path: report.json
+          if-no-files-found: ignore
 
   # Opens an issue, or updates the open one, when a full run fails on main.
   report:

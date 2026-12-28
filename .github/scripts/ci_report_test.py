@@ -153,6 +153,31 @@ with tempfile.TemporaryDirectory() as scratch:
         assert not re.search("^::", summary, re.MULTILINE)
         assert "<b>" not in summary
 
+        # Without a permission it says so, and reports what it can read.
+        def deny(*denied: str) -> str:
+            """Return the summary when GitHub refuses these paths and the logs."""
+
+            def api(path: str) -> Any:  # noqa: ANN401
+                if path.startswith(denied):
+                    raise subprocess.CalledProcessError(1, "gh")
+                return ANSWERS.get(path, [])
+
+            ci_report.api, ci_report.job_log = api, lambda _: ""
+            os.environ["PR"] = "5"
+            for name in ("summary.md", "report.json"):
+                Path(name).unlink(missing_ok=True)
+            ci_report.ci()
+            return Path("summary.md").read_text(encoding="utf-8")
+
+        summary = deny("pulls")
+        assert "PYTHON-001" in summary
+        assert "no log here" in summary
+        assert "other open pull requests could not be read" in summary
+        facts = json.loads(Path("report.json").read_text(encoding="utf-8"))
+        assert facts["overlaps"] is None
+        assert "could not be read" in deny("actions")
+        assert not Path("report.json").exists()
+
         # The rules on commits, in a repository with one commit on a branch.
         def git(*args: str) -> None:
             """Run git with a fixed identity."""

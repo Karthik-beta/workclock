@@ -498,17 +498,21 @@ def files(number: int) -> set[str]:
 def report(runs: list[dict[str, Any]], head: str, number: int | None) -> dict[str, Any]:
     """Return the report about workflow runs of the commit ``head``."""
     behind = conflicts = None
-    overlaps = []
+    overlaps: list[dict[str, Any]] | None = []
     if number:
-        behind = api(f"compare/main...{head}")["behind_by"]
-        mergeable = api(f"pulls/{number}")["mergeable"]
-        conflicts = None if mergeable is None else not mergeable
-        ours = files(number)
-        for other in pages("pulls"):
-            if other["number"] != number and (both := ours & files(other["number"])):
-                overlaps.append(
-                    {"pr": other["number"], "files": sorted(map(clean, both))}
-                )
+        # Extras: without the permission to read them, they stay unknown.
+        try:
+            behind = api(f"compare/main...{head}")["behind_by"]
+            mergeable = api(f"pulls/{number}")["mergeable"]
+            conflicts = None if mergeable is None else not mergeable
+            ours = files(number)
+            overlaps = [
+                {"pr": other["number"], "files": sorted(map(clean, both))}
+                for other in pages("pulls")
+                if other["number"] != number and (both := ours & files(other["number"]))
+            ]
+        except subprocess.CalledProcessError:
+            overlaps = None
     return {
         "schema": 1,
         "head": head,
@@ -534,21 +538,30 @@ def text(facts: dict[str, Any]) -> str:
             for key in ("step", "where", "reproduce", "fix", "docs")
             if found[key]
         ]
-        lines += [f"  | {line}" for line in found["log"]]
+        log = found["log"] or ["(no log here; open the job on GitHub)"]
+        lines += [f"  | {line}" for line in log]
     lines += ["", *(["no failures"] if not facts["failures"] else [])]
-    for other in facts["overlaps"]:
+    if facts["overlaps"] is None:
+        lines.append("The other open pull requests could not be read.")
+    for other in facts["overlaps"] or []:
         lines.append(f"#{other['pr']} also changes {', '.join(other['files'])}")
     return "\n".join(lines).rstrip() + "\n"
 
 
 def ci() -> None:
     """Report the current run, from its last job."""
-    run = api(f"actions/runs/{os.environ['GITHUB_RUN_ID']}")
     number = int(os.environ["PR"]) if os.environ.get("PR") else None
-    facts = report([run], run["head_sha"], number)
-    Path("report.json").write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
+    try:
+        run = api(f"actions/runs/{os.environ['GITHUB_RUN_ID']}")
+        facts = report([run], run["head_sha"], number)
+    except subprocess.CalledProcessError:
+        shown = "This run could not be read. Open its failed jobs for the reason.\n"
+    else:
+        shown = f"<pre>\n{html.escape(text(facts))}</pre>\n"
+        report_json = json.dumps(facts, indent=2) + "\n"
+        Path("report.json").write_text(report_json, encoding="utf-8")
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-        summary.write(f"<pre>\n{html.escape(text(facts))}</pre>\n")
+        summary.write(shown)
 
 
 def explain(number: int) -> dict[str, Any]:
