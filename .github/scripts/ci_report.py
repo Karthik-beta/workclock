@@ -434,7 +434,7 @@ def job_log(job: int) -> str:
     return "" if out.returncode else out.stdout.decode(errors="replace")
 
 
-def run_failures(run: dict[str, Any]) -> list[dict[str, Any]]:
+def run_failures(run: dict[str, Any], *, logs: bool = True) -> list[dict[str, Any]]:
     """Return the failures of a workflow run's latest attempt."""
     attempts = [
         api(f"actions/runs/{run['id']}/attempts/{n}/jobs?per_page=100")["jobs"]
@@ -460,7 +460,7 @@ def run_failures(run: dict[str, Any]) -> list[dict[str, Any]]:
 
     found = []
     for job in failed:
-        log = job_log(job["id"])
+        log = job_log(job["id"]) if logs else ""
         steps = [s for s in job["steps"] if s["conclusion"] in ("failure", "cancelled")]
         for step in steps or [{"name": "", "started_at": None}]:
             timed = step["started_at"] and step.get("completed_at")
@@ -485,7 +485,8 @@ def run_failures(run: dict[str, Any]) -> list[dict[str, Any]]:
 def pages(path: str) -> Iterator[dict[str, Any]]:
     """Return every item of a list that the API splits into pages."""
     page = 1
-    while items := api(f"{path}?per_page=100&page={page}"):
+    path += "&" if "?" in path else "?"
+    while items := api(f"{path}per_page=100&page={page}"):
         yield from items
         page += 1
 
