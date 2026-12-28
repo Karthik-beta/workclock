@@ -36,7 +36,9 @@ find "$java/src/main/java" -name '*.java' -exec javadoc -quiet -Xdoclint:all,-mi
 
 mkdir -p "$output"
 name="$output/workclock-$version"
-jar --create --file "$name.jar" -C "$classes" .
+# Without a name, Java takes the module's from the file name.
+echo "Automatic-Module-Name: io.github.karthikbeta.workclock" > "$build/manifest"
+jar --create --file "$name.jar" --manifest "$build/manifest" -C "$classes" .
 jar --create --file "$name-sources.jar" -C "$java/src/main/java" .
 jar --create --file "$name-javadoc.jar" -C "$build/javadoc" .
 cp "$java/pom.xml" "$name.pom"
