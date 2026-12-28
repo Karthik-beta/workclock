@@ -1,9 +1,15 @@
 name: CI
 
+# A pull request and a push to main run the jobs that their files can affect, on
+# a few platforms. The schedule and a manual run are full runs: every job on
+# every platform. release.yml refuses a tag whose commit has no green full run.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "23 1 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,39 +24,27 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Chooses the jobs below from the files a pull request changes; every push
-  # to main runs them all. The rule is the table in ci_jobs.py.
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      jobs: ${{ steps.select.outputs.jobs }}
-      fuzz-targets: ${{ steps.fuzz-targets.outputs.targets }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # A pull request's merge commit and its two parents.
-          fetch-depth: 2
-      - id: select
-        run: python3 .github/scripts/ci_jobs.py select
-      - id: fuzz-targets
-        run: |
-          targets=$(python3 fuzz/seed_corpus.py --list-targets)
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
-
-  # The quick checks share one runner and always run. Each has its own step, and
-  # a failing one does not stop the others.
+  # Chooses the jobs below; the rule is the table in ci_jobs.py. The quick checks
+  # share its runner and always run. Each has its own step, and a failing one
+  # does not stop the others, but no other job starts until they all pass.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      jobs: ${{ steps.select.outputs.jobs }}
+      legs: ${{ steps.select.outputs.legs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Choose the jobs
+        id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 .github/scripts/ci_jobs.py select
       - name: Commit subjects follow Conventional Commits
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
@@ -99,7 +93,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          for test in changelog ci_jobs package_check registry_readme study; do
+          for test in changelog ci_jobs full_run package_check registry_readme study; do
             python3 ".github/scripts/${test}_test.py" || status=1
           done
           exit "$status"
@@ -156,9 +150,10 @@ jobs:
           "$(go env GOPATH)/bin/actionlint"
         if: ${{ !cancelled() }}
 
-  clippy:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'clippy')
+  # Checks of the Rust and Python code that take seconds each.
+  static:
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'static')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -172,11 +167,44 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.15"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --locked --all-targets --all-features -- -D warnings -W clippy::pedantic
+      - run: cargo doc --workspace --locked --no-deps --all-features
+        if: ${{ !cancelled() }}
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: uv sync --locked
+        if: ${{ !cancelled() }}
+      - run: uv run mypy
+        if: ${{ !cancelled() }}
+      # Checks that the extension's stub matches the compiled module.
+      - run: uv run python -m mypy.stubtest workclock._workclock
+        if: ${{ !cancelled() }}
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        with:
+          tool: cargo-semver-checks@0.51.0
+      # Advisory while the crate is 0.x; it becomes blocking at 1.0.
+      - run: cargo semver-checks -p workclock
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+      # Last, because it changes the default toolchain.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        if: ${{ !cancelled() }}
+        with:
+          toolchain: "1.85"
+      - name: Check the minimum supported Rust version
+        if: ${{ !cancelled() }}
+        run: cargo check -p workclock --locked --all-features
 
+  # Only in full runs. On a pull request, `coverage` runs these tests on Linux,
+  # and `python-test` and `bindings` run the engine on macOS and Windows.
   test:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'test')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'test')
     strategy:
       fail-fast: false
       matrix:
@@ -199,9 +227,10 @@ jobs:
         env:
           CARGO_PROFILE_TEST_OPT_LEVEL: "1"
 
+  # Runs the core crate's tests with coverage, then the rest of the workspace's.
   coverage:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'coverage')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'coverage')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -231,14 +260,22 @@ jobs:
         with:
           name: lcov
           path: lcov.info
-      # The gate runs last so the summary and artifact exist when it fails.
+      # The gate comes after them so the summary and artifact exist when it fails.
       - run: cargo llvm-cov report -p workclock --fail-under-lines 90 --fail-under-regions 98
+      - run: cargo test --workspace --exclude workclock --locked --all-features
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      # cargo llvm-cov leaves out the documentation tests.
+      - run: cargo test -p workclock --locked --all-features --doc
+        if: ${{ !cancelled() }}
 
-  ffi-c:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'ffi-c')
+  # The C ABI: C clients, then Miri and AddressSanitizer, which need nightly.
+  ffi:
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'ffi')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -268,38 +305,16 @@ jobs:
           target/ffi-c-replay-static "$stream" target/conformance/c-static.jsonl
           python3 tests/fixtures/conformance.py check "$stream" \
             target/conformance/c-shared.jsonl target/conformance/c-static.jsonl
-
-  ffi-miri:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'ffi-miri')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        if: ${{ !cancelled() }}
         with:
           toolchain: nightly-2026-11-01
           components: miri, rust-src
       # Jiff skips system time zone databases under Miri.
       - run: cargo miri test -p workclock-ffi --locked --features jiff/tzdb-bundle-always --lib abi::tests
-
-  ffi-asan:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'ffi-asan')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: nightly-2026-11-01
-          components: rust-src
-      - run: cargo install --locked cbindgen@0.29.4
+        if: ${{ !cancelled() }}
       - name: Run the instrumented C clients and Rust library
+        if: ${{ !cancelled() }}
         env:
           RUSTFLAGS: -Zsanitizer=address -Zexternal-clangrt
           ASAN_OPTIONS: detect_leaks=1
@@ -323,8 +338,8 @@ jobs:
   # request, base and head run in this one job with one toolchain, and more
   # than 3% extra instructions in a gated case fails it.
   instructions:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'instructions')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'instructions')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -426,74 +441,13 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-  docs:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'docs')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      RUSTDOCFLAGS: -D warnings
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo doc --workspace --locked --no-deps --all-features
-
-  msrv:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'msrv')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: "1.85"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo check -p workclock --locked --all-features
-
-  # Advisory while the crate is 0.x; it becomes blocking at 1.0.
-  semver:
-    needs: changes
-    if: github.event_name == 'pull_request' && contains(fromJSON(needs.changes.outputs.jobs), 'semver')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-semver-checks@0.51.0
-      - run: cargo semver-checks -p workclock
-
-  # A minute per target; fuzz.yml runs them longer every night.
+  # A minute per target, all at once on the runner's four cores; fuzz.yml runs
+  # them longer every night.
   fuzz:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'fuzz')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'fuzz')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.changes.outputs.fuzz-targets) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -505,55 +459,60 @@ jobs:
         with:
           workspaces: fuzz
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The corpora that fuzz.yml saves, each under its own key.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: fuzz/evolved/${{ matrix.target }}
-          key: fuzz-corpus-v1-${{ runner.os }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: fuzz-corpus-v1-${{ runner.os }}-${{ matrix.target }}-
+          path: fuzz/evolved/operations
+          key: fuzz-corpus-v1-${{ runner.os }}-operations-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-v1-${{ runner.os }}-operations-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/evolved/business_days
+          key: fuzz-corpus-v1-${{ runner.os }}-business_days-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-v1-${{ runner.os }}-business_days-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/evolved/schedule_build
+          key: fuzz-corpus-v1-${{ runner.os }}-schedule_build-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-v1-${{ runner.os }}-schedule_build-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/evolved/ffi_requests
+          key: fuzz-corpus-v1-${{ runner.os }}-ffi_requests-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-v1-${{ runner.os }}-ffi_requests-
       - run: python3 fuzz/seed_corpus.py
       - run: cargo install --locked cargo-fuzz@0.13.2
-      - env:
-          TARGET: ${{ matrix.target }}
-        run: bash fuzz/run.sh "$TARGET" 60
+      - run: cargo fuzz build --target x86_64-unknown-linux-gnu --target-dir fuzz/target
+      - name: Fuzz every target
+        run: |
+          mapfile -t targets < <(python3 fuzz/seed_corpus.py --list-targets | jq -r '.[]')
+          pids=()
+          for target in "${targets[@]}"; do
+            bash fuzz/run.sh "$target" 60 > "$RUNNER_TEMP/$target.log" 2>&1 &
+            pids+=($!)
+          done
+          status=0
+          for i in "${!targets[@]}"; do
+            wait "${pids[$i]}" || { status=1; echo "::error::${targets[$i]} failed"; }
+            echo "::group::${targets[$i]}"
+            cat "$RUNNER_TEMP/${targets[$i]}.log"
+            echo "::endgroup::"
+          done
+          exit "$status"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fuzz-findings-${{ matrix.target }}
-          path: fuzz/artifacts/${{ matrix.target }}/
+          name: fuzz-findings
+          path: fuzz/artifacts/
           if-no-files-found: ignore
 
-  python-lint:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'python-lint')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: "3.15"
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
-      - run: uv sync --locked
-      - run: uv run mypy
-      # Checks that the extension's stub matches the compiled module.
-      - run: uv run python -m mypy.stubtest workclock._workclock
-
   python-test:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'python-test')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'python-test')
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.11", "3.15"]
+        include: ${{ fromJSON(needs.lint.outputs.legs).python-test }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -628,10 +587,10 @@ jobs:
 
   # The free-threaded build of CPython: the test suite on a version-specific
   # build, then the abi3t wheel the release publishes (ADR 0013), imported
-  # into fresh free-threaded and GIL environments.
+  # into fresh free-threaded and GIL environments. Only in full runs.
   python-free-threaded:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'python-free-threaded')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'python-free-threaded')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -664,54 +623,17 @@ jobs:
           done
           uv run --no-project --python venv-3.15t python -c 'import sys, workclock; assert not sys._is_gil_enabled()'
 
+  # The npm package on every supported Node.js, and the replay that checks that
+  # every binding gives the same answers to the fixture and to generated cases;
+  # conformance.yml replays more cases every night.
   wasm:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'wasm')
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ["22", "24", "26"]
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'wasm')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
         working-directory: js
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: wasm-pack
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-          cache-dependency-path: js/package-lock.json
-      - run: npm ci
-      - run: npm run build
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm pack
-      - run: ../.github/scripts/npm-install-check.sh workclock-*.tgz
-      - name: Test host time zones and locales
-        if: matrix.node == '24'
-        run: bash ../.github/scripts/run-host-matrix.sh npm test
-
-  # Every binding gives the same answers to the fixture and to generated cases;
-  # conformance.yml replays more cases every night.
-  replay:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'replay')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -733,26 +655,55 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-          package-manager-cache: false
-      - run: npm run build:node -- -- --locked
-        working-directory: js
+          cache: npm
+          cache-dependency-path: js/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm pack
+      - run: ../.github/scripts/npm-install-check.sh workclock-*.tgz
       - name: Replay the shared fixture and generated cases
+        if: ${{ !cancelled() }}
+        id: replay
+        working-directory: .
         env:
           CONFORMANCE_COUNT: "64"
           CONFORMANCE_SEED: "1"
         run: bash .github/scripts/replay-conformance.sh
-      - if: failure()
+      - if: ${{ !cancelled() && steps.replay.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: conformance-failure
           path: ${{ runner.temp }}/conformance/
           if-no-files-found: ignore
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm test
+        if: ${{ !cancelled() }}
+      - run: ../.github/scripts/npm-install-check.sh workclock-*.tgz
+        if: ${{ !cancelled() }}
+      - name: Test host time zones and locales
+        if: ${{ !cancelled() }}
+        run: bash ../.github/scripts/run-host-matrix.sh npm test
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - run: npm test
+        if: ${{ !cancelled() }}
+      - run: ../.github/scripts/npm-install-check.sh workclock-*.tgz
+        if: ${{ !cancelled() }}
 
   # The tests that read documentation. The full suites run them too; this job
   # is what a change to the documentation alone runs.
   doc-examples:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'doc-examples')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'doc-examples')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -792,8 +743,8 @@ jobs:
   # Builds the website against the package in js/ and checks it, without
   # deploying, so a broken site fails the pull request instead of the deploy.
   website:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'website')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'website')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -831,32 +782,28 @@ jobs:
       - run: npm run test:a11y
         working-directory: website
       # lychee checks links to files on main against the checkout, so that a
-      # pull request can link to files it adds and github.com does not answer
-      # 503, and the site's own links against out/. It skips Next.js'
-      # __next.*.txt prefetch files, which repeat each page's links, the
-      # CHANGELOG's release links, which exist only once the tag is pushed,
-      # and npmjs.com, which answers automated requests with 403.
+      # pull request can link to files it adds, and the site's own links against
+      # out/. Offline, it skips every other link; links.yml checks those weekly.
+      # It also skips Next.js' __next.*.txt prefetch files, which repeat each
+      # page's links.
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
             --no-progress
-            --max-concurrency 8
-            --max-retries 5
-            --retry-wait-time 10
+            --offline
             --exclude-path '/__next\.'
             --root-dir ${{ github.workspace }}/website/out
             --index-files index.html
             --remap '^https://github\.com/Karthik-beta/workclock/blob/main/(.+)$ file://${{ github.workspace }}/$1'
             --remap 'https://workclock\.karthik\.nz/(.*) file://${{ github.workspace }}/website/out/$1'
-            --exclude '^https://(claude\.ai|chatgpt\.com|www\.npmjs\.com)/'
-            --exclude '^https://github\.com/Karthik-beta/workclock/(compare|releases/tag)/'
             'website/out/**/*.html' 'website/out/**/*.md' 'website/out/**/*.txt'
           fail: true
 
-  # Builds the wheel twice from clean and requires identical bytes.
+  # Builds the wheel twice from clean and requires identical bytes. Only in full
+  # runs.
   reproducible:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'reproducible')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'reproducible')
     strategy:
       fail-fast: false
       matrix:
@@ -885,19 +832,19 @@ jobs:
 
   # The packages built on the C ABI, for .NET, Ruby and Java.
   bindings:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.jobs), 'bindings')
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'bindings')
     # actionlint does not accept the $/ form zizmor asks for yet.
     uses: ./.github/workflows/bindings.yml # zizmor: ignore[self-repository]
     with:
-      jobs: ${{ needs.changes.outputs.jobs }}
+      test-on: ${{ toJSON(fromJSON(needs.lint.outputs.legs).bindings) }}
 
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.
   ci-ok:
     # A skipped required check counts as passed, so this one always runs.
     if: always()
-    needs: [changes, lint, clippy, test, coverage, ffi-c, ffi-miri, ffi-asan, instructions, docs, msrv, fuzz, python-lint, python-test, python-free-threaded, wasm, replay, doc-examples, website, reproducible, bindings]
+    needs: [lint, static, test, coverage, ffi, instructions, fuzz, python-test, python-free-threaded, wasm, doc-examples, website, reproducible, bindings]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -907,3 +854,21 @@ jobs:
       - env:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 .github/scripts/ci_jobs.py check
+
+  # Opens an issue, or updates the open one, when a full run fails on main.
+  report:
+    needs: ci-ok
+    if: ${{ !cancelled() && needs.ci-ok.result == 'failure' && github.ref == 'refs/heads/main' && github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/full_run.py report

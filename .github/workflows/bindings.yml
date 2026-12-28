@@ -8,9 +8,9 @@ name: Bindings
 on:
   workflow_call:
     inputs:
-      jobs:
-        description: A JSON list of ci_jobs.py's jobs, naming the packages to build.
-        default: '["dotnet-package", "ruby-package", "java-package"]'
+      test-on:
+        description: A JSON list of the runners that test the packages.
+        required: true
         type: string
 
 permissions:
@@ -26,46 +26,29 @@ jobs:
     # actionlint does not accept the $/ form zizmor asks for yet.
     uses: ./.github/workflows/c-package.yml # zizmor: ignore[self-repository]
 
-  # Apart from the package jobs, whose files a release publishes: they use no
-  # cache, and nothing else gets into their artifacts.
-  cases:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Generate conformance cases
-        env:
-          CONFORMANCE_SEED: ${{ github.run_id }}
-        run: |
-          CONFORMANCE_OUTPUT="$RUNNER_TEMP/generated.jsonl" \
-            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: generated-cases
-          path: ${{ runner.temp }}/generated.jsonl
-          if-no-files-found: error
-
-  dotnet-package:
+  # A release publishes the files of this job, so it uses no cache, and nothing
+  # else gets into its artifacts.
+  packages:
     needs: [archives]
-    if: contains(fromJSON(inputs.jobs), 'dotnet-package')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: c-*
+          path: ${{ runner.temp }}/archives
+          merge-multiple: true
+      - name: Unpack the archives
+        run: |
+          mkdir "$RUNNER_TEMP/native"
+          for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP/native"; done
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
-      - name: Check the package version
+      - name: Check the .NET package version
         run: |
           version="$(awk -F'"' '/^\[workspace.package\]/ {f = 1; next} /^\[/ {f = 0} f && /^version/ {print $2; exit}' Cargo.toml)"
           package_version="$(dotnet msbuild dotnet/Workclock/Workclock.csproj -getProperty:Version)"
@@ -73,17 +56,10 @@ jobs:
             echo "::error::dotnet/Workclock has $package_version, Cargo.toml has $version"
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: c-*
-          path: ${{ runner.temp }}/archives
-          merge-multiple: true
-      - name: Pack
+      - name: Pack the .NET package
         shell: bash
         run: |
           native="$RUNNER_TEMP/native"
-          mkdir "$native"
-          for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$native"; done
           pack=(dotnet pack dotnet/Workclock/Workclock.csproj "-p:NativeDirectory=$native" --output "$RUNNER_TEMP/nuget")
 
           # Packing without one of the libraries must fail.
@@ -102,64 +78,9 @@ jobs:
           name: nuget
           path: ${{ runner.temp }}/nuget
           if-no-files-found: error
-
-  dotnet-test:
-    needs: [dotnet-package, cases]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: "10.0.x"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: nuget
-          path: ${{ runner.temp }}/nuget
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: generated-cases
-          path: ${{ runner.temp }}
-      - name: Test the package and replay the shared fixture and generated cases
-        shell: bash
-        env:
-          WORKCLOCK_FEED: ${{ runner.temp }}/nuget
-        run: |
-          python="$(command -v python3 || command -v python)"
-          directory="$RUNNER_TEMP/conformance"
-          fixed="$directory/workclock-conformance.jsonl"
-          generated="$RUNNER_TEMP/generated.jsonl"
-          "$python" tests/fixtures/conformance.py flatten "$directory"
-          dotnet run --project dotnet/Workclock.Consumer -- \
-            "$fixed" "$directory/fixed.dotnet.jsonl" \
-            "$generated" "$directory/generated.dotnet.jsonl"
-          "$python" tests/fixtures/conformance.py check "$fixed" "$directory/fixed.dotnet.jsonl"
-          "$python" tests/fixtures/conformance.py check "$generated" "$directory/generated.dotnet.jsonl" \
-            --count "$CONFORMANCE_COUNT"
-
-  ruby-package:
-    needs: [archives]
-    if: contains(fromJSON(inputs.jobs), 'ruby-package')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "4.0"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: c-*
-          path: ${{ runner.temp }}/archives
-          merge-multiple: true
       - name: Build the gems
         shell: bash
         run: |
@@ -167,8 +88,7 @@ jobs:
           # RubyGems spells the prerelease 0.5.0-rc.2 as 0.5.0.rc.2.
           gem_version="${version/-/.}"
           native="$RUNNER_TEMP/native"
-          mkdir "$native" "$RUNNER_TEMP/gems"
-          for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$native"; done
+          mkdir "$RUNNER_TEMP/gems"
 
           platforms=(x86_64-linux-gnu aarch64-linux-gnu arm64-darwin x64-mingw-ucrt)
           libraries=(
@@ -209,73 +129,11 @@ jobs:
           name: gems
           path: ${{ runner.temp }}/gems
           if-no-files-found: error
-
-  ruby-test:
-    needs: [ruby-package, cases]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, ruby: "3.3", platform: x86_64-linux-gnu }
-          - { os: ubuntu-latest, ruby: "4.0", platform: x86_64-linux-gnu }
-          - { os: ubuntu-24.04-arm, ruby: "4.0", platform: aarch64-linux-gnu }
-          - { os: macos-latest, ruby: "4.0", platform: arm64-darwin }
-          - { os: windows-latest, ruby: "4.0", platform: x64-mingw-ucrt }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
-        with:
-          ruby-version: ${{ matrix.ruby }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: gems
-          path: ${{ runner.temp }}/gems
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: generated-cases
-          path: ${{ runner.temp }}
-      - name: Install the gem
-        shell: bash
-        working-directory: ${{ runner.temp }}/gems
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: | # zizmor: ignore[adhoc-packages] the gem built above, from a local file
-          gem install --local ./workclock-*-"$PLATFORM".gem
-      - name: Test the installed gem and replay the shared fixture and generated cases
-        shell: bash
-        env:
-          WORKCLOCK_INSTALLED: "1"
-        run: |
-          python="$(command -v python3 || command -v python)"
-          directory="$RUNNER_TEMP/conformance"
-          fixed="$directory/workclock-conformance.jsonl"
-          generated="$RUNNER_TEMP/generated.jsonl"
-          "$python" tests/fixtures/conformance.py flatten "$directory"
-          ruby ruby/test/test.rb \
-            "$fixed" "$directory/fixed.ruby.jsonl" \
-            "$generated" "$directory/generated.ruby.jsonl"
-          "$python" tests/fixtures/conformance.py check "$fixed" "$directory/fixed.ruby.jsonl"
-          "$python" tests/fixtures/conformance.py check "$generated" "$directory/generated.ruby.jsonl" \
-            --count "$CONFORMANCE_COUNT"
-
-  java-package:
-    needs: [archives]
-    if: contains(fromJSON(inputs.jobs), 'java-package')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
-      - name: Check the package version
+      - name: Check the Java package version
         run: |
           version="$(awk -F'"' '/^\[workspace.package\]/ {f = 1; next} /^\[/ {f = 0} f && /^version/ {print $2; exit}' Cargo.toml)"
           package_version="$(sed -n 's|^  <version>\(.*\)</version>.*|\1|p' java/pom.xml)"
@@ -283,17 +141,10 @@ jobs:
             echo "::error::java/pom.xml has $package_version, Cargo.toml has $version"
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: c-*
-          path: ${{ runner.temp }}/archives
-          merge-multiple: true
-      - name: Pack
+      - name: Pack the Java package
         shell: bash
         run: |
           native="$RUNNER_TEMP/native"
-          mkdir "$native"
-          for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$native"; done
           pack=(bash java/package.sh "$native" "$RUNNER_TEMP/jar")
 
           # Packing without one of the libraries must fail.
@@ -328,38 +179,61 @@ jobs:
           path: ${{ runner.temp }}/jar
           if-no-files-found: error
 
-  java-test:
-    needs: [java-package, cases]
+  # Every package on one runner per platform: each takes seconds to test. Each
+  # replays the shared fixture and the generated cases.
+  test:
+    needs: [packages]
+    if: inputs.test-on != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.test-on) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{nuget,gems,jar,generated-cases}"
+          path: ${{ runner.temp }}
+      - name: Flatten the shared fixture
+        shell: bash
+        run: |
+          python="$(command -v python3 || command -v python)"
+          "$python" tests/fixtures/conformance.py flatten "$RUNNER_TEMP/conformance"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: Test the .NET package
+        shell: bash
+        env:
+          WORKCLOCK_FEED: ${{ runner.temp }}/nuget
+        run: |
+          python="$(command -v python3 || command -v python)"
+          directory="$RUNNER_TEMP/conformance"
+          fixed="$directory/workclock-conformance.jsonl"
+          generated="$RUNNER_TEMP/generated-cases/generated.jsonl"
+          dotnet run --project dotnet/Workclock.Consumer -- \
+            "$fixed" "$directory/fixed.dotnet.jsonl" \
+            "$generated" "$directory/generated.dotnet.jsonl"
+          "$python" tests/fixtures/conformance.py check "$fixed" "$directory/fixed.dotnet.jsonl"
+          "$python" tests/fixtures/conformance.py check "$generated" "$directory/generated.dotnet.jsonl" \
+            --count "$CONFORMANCE_COUNT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: ${{ !cancelled() }}
         with:
           distribution: temurin
           java-version: "25"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: jar
-          path: ${{ runner.temp }}/jar
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: generated-cases
-          path: ${{ runner.temp }}
-      - name: Test the package and replay the shared fixture and generated cases
+      - name: Test the Java package
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           python="$(command -v python3 || command -v python)"
           directory="$RUNNER_TEMP/conformance"
           fixed="$directory/workclock-conformance.jsonl"
-          generated="$RUNNER_TEMP/generated.jsonl"
-          "$python" tests/fixtures/conformance.py flatten "$directory"
+          generated="$RUNNER_TEMP/generated-cases/generated.jsonl"
 
           jar="$(find "$RUNNER_TEMP/jar" -name 'workclock-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')"
           classes="$RUNNER_TEMP/test-classes"
@@ -382,3 +256,18 @@ jobs:
           "$python" tests/fixtures/conformance.py check "$fixed" "$directory/fixed.java.jsonl"
           "$python" tests/fixtures/conformance.py check "$generated" "$directory/generated.java.jsonl" \
             --count "$CONFORMANCE_COUNT"
+      # Linux covers the oldest supported Ruby too.
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        with:
+          ruby-version: "3.3"
+      - run: bash .github/scripts/test-gem.sh "$RUNNER_TEMP/gems" "$RUNNER_TEMP/generated-cases/generated.jsonl"
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        shell: bash
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        if: ${{ !cancelled() }}
+        with:
+          ruby-version: "4.0"
+      - run: bash .github/scripts/test-gem.sh "$RUNNER_TEMP/gems" "$RUNNER_TEMP/generated-cases/generated.jsonl"
+        if: ${{ !cancelled() }}
+        shell: bash

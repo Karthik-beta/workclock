@@ -17,9 +17,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from ci_jobs import (
     ALWAYS,
-    BINDINGS,
+    ENGINE,
     EVERYTHING,
+    FULL_ONLY,
     GROUPS,
+    LEGS,
     READ_BY_NAME,
     TABLE,
     groups_for,
@@ -29,8 +31,10 @@ from ci_jobs import (
     select,
 )
 
-ALL_JOBS = set().union(*GROUPS.values())
-HEAVY = ALL_JOBS - {"doc-examples", "website"}
+TABLE_JOBS = set().union(*GROUPS.values())
+# coverage, python-test and wasm run the tests of doc-examples too.
+ALL_JOBS = TABLE_JOBS - {"doc-examples"}
+HEAVY = ALL_JOBS - {"website"}
 
 # One changed file for each kind of change, and exactly the groups it runs.
 CASES = {
@@ -50,29 +54,29 @@ CASES = {
     "website/content/docs/faq.mdx": "website",
     "website/content/docs/guides/open-now.mdx": "examples website",
     "website/app/docs/[[...slug]]/page.tsx": "website",
-    "crates/workclock/src/engine.rs": EVERYTHING,
-    "crates/workclock/tests/engine.rs": "rust core",
-    "crates/workclock/tests/support/oracle.rs": EVERYTHING,
+    "crates/workclock/src/engine.rs": ENGINE,
+    "crates/workclock/tests/engine.rs": "rust",
+    "crates/workclock/tests/support/oracle.rs": ENGINE,
     "crates/workclock/benches/instructions.rs": "rust counts",
     "crates/workclock/examples/sla.rs": "rust",
-    "tests/fixtures/design_examples.json": EVERYTHING,
-    "Cargo.lock": EVERYTHING,
+    "tests/fixtures/design_examples.json": ENGINE,
+    "Cargo.lock": ENGINE,
     "fuzz/fuzz_targets/operations.rs": "fuzz",
-    "crates/workclock-ffi/src/abi.rs": f"rust ffi fuzz replay {BINDINGS}",
+    "crates/workclock-ffi/src/abi.rs": "rust ffi fuzz replay bindings",
     "crates/workclock-ffi/benches/c_abi.c": "rust",
-    "dotnet/Workclock/Workclock.csproj": "dotnet",
-    "ruby/lib/workclock.rb": "ruby",
-    "java/package.sh": "java",
-    "crates/workclock-py/src/lib.rs": "rust types python wheel counts replay",
-    "python/workclock/compat/__init__.py": "types python wheel counts replay",
-    "uv.lock": "types python wheel counts replay",
+    "dotnet/Workclock/Workclock.csproj": "bindings",
+    "ruby/lib/workclock.rb": "bindings",
+    "java/package.sh": "bindings",
+    "crates/workclock-py/src/lib.rs": "rust types python counts replay",
+    "python/workclock/compat/__init__.py": "types python counts replay",
+    "uv.lock": "types python counts replay",
     "tests/python/test_smoke.py": "types python",
     "benchmarks/python/count.py": "types python counts",
     "crates/workclock-wasm/src/lib.rs": "rust js website replay",
     "js/package-lock.json": "js website replay",
     "js/test/smoke.test.ts": "js",
     "js/test/support/fixture.ts": "js replay",
-    ".github/workflows/bindings.yml": BINDINGS,
+    ".github/workflows/bindings.yml": "bindings",
     ".github/scripts/run-host-matrix.sh": "js python",
     # No row matches these, so they run everything.
     ".github/workflows/ci.yml": EVERYTHING,
@@ -94,8 +98,15 @@ assert not jobs_for([("M", "README.md"), ("M", "website/app/page.tsx")]) & HEAVY
 
 # Mixed changes run the union, and one unknown file runs everything.
 mixed = jobs_for([("M", "docs/a.md"), ("M", "ruby/lib/a.rb"), ("A", "js/test/a.ts")])
-assert mixed == {"bindings", "ruby-package", "wasm"}
+assert mixed == {"bindings", "wasm"}
 assert jobs_for([("M", "docs/a.md"), ("A", "unknown.txt")]) == ALL_JOBS
+
+# The tests that read documentation run once: alone, or in the full suites.
+assert jobs_for([("M", "README.md"), ("M", "ruby/a.rb")]) == {
+    "bindings",
+    "doc-examples",
+}
+assert "doc-examples" not in jobs_for([("M", "README.md"), ("M", "Cargo.lock")])
 
 # A deleted file also needs the website's link check, and one that a build
 # opens by name needs everything.
@@ -119,23 +130,25 @@ OUTPUTS = {"jobs": json.dumps(["wasm"])}
 
 def results(**changed: str) -> dict[str, dict[str, object]]:
     """Return the results ci-ok reads when only the wasm job was selected."""
-    found = {"changes": "success", "lint": "success", "wasm": "success"}
+    found = {"lint": "success", "wasm": "success"}
     found |= {"fuzz": "skipped"} | changed
     return {
-        job: {"result": result, "outputs": OUTPUTS if job == "changes" else {}}
+        job: {"result": result, "outputs": OUTPUTS if job == "lint" else {}}
         for job, result in found.items()
     }
 
 
 assert problems(results()) == []
-for job in ("changes", "lint", "wasm"):
+for job in ("lint", "wasm"):
     for result in ("failure", "cancelled", "skipped"):
         assert problems(results(**{job: result})), f"{job} {result}"
 for result in ("success", "failure", "cancelled"):
     assert problems(results(fuzz=result)), f"fuzz {result}"
-no_outputs = results(changes="failure", wasm="skipped")
-no_outputs["changes"]["outputs"] = {}
+no_outputs = results()
+no_outputs["lint"]["outputs"] = {}
 assert problems(no_outputs)
+# When lint fails, the jobs it held back are not reported as well.
+assert len(problems(results(lint="failure", wasm="skipped"))) == 1
 
 
 def git(*args: str) -> None:
@@ -144,8 +157,10 @@ def git(*args: str) -> None:
     subprocess.run(["git", *identity, *args], check=True, capture_output=True)
 
 
-# The changed files come from the merge commit, with a rename as two changes.
-# Pushes, and checkouts that are not a merge commit, run everything.
+# The changed files come from the merge commit or the push, with a rename as two
+# changes. If git cannot tell them, every job runs; a full run also has the
+# FULL_ONLY jobs and every leg.
+FEW = {job: legs for job, (legs, _) in LEGS.items()}
 root = Path.cwd()
 # The developer's own git settings, such as signing or hooks, do not apply.
 os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
@@ -162,16 +177,29 @@ with tempfile.TemporaryDirectory() as scratch:
         git("mv", "ruby/a.rb", "docs/a.md")
         git("commit", "--message=change")
         os.environ["GITHUB_EVENT_NAME"] = "pull_request"
-        assert select() == ALL_JOBS
+        assert select() == (ALL_JOBS, FEW)
         git("switch", "main")
         Path("java").mkdir()
         Path("java/base-only.java").write_text("base", encoding="utf-8")
         git("add", ".")
         git("commit", "--message=later change on the base")
         git("merge", "--no-ff", "--message=merge", "change")
-        assert select() == {"bindings", "ruby-package", "website"}
+        assert select() == ({"bindings", "website"}, FEW)
         os.environ["GITHUB_EVENT_NAME"] = "push"
-        assert select() == ALL_JOBS
+        # A push of several commits counts them all, from the commit before it.
+        os.environ["BEFORE"] = "HEAD^1^1"
+        assert select() == ({"bindings", "website"}, FEW)
+        for unknown in ("", "0" * 40):
+            os.environ["BEFORE"] = unknown
+            assert select() == (ALL_JOBS, FEW)
+        for event in ("schedule", "workflow_dispatch"):
+            os.environ["GITHUB_EVENT_NAME"] = event
+            jobs, legs = select()
+            assert jobs == ALL_JOBS | FULL_ONLY
+            assert {job: len(found) for job, found in legs.items()} == {
+                "python-test": 6,
+                "bindings": 4,
+            }
     finally:
         os.chdir(root)
 
@@ -183,29 +211,50 @@ def workflow_jobs(name: str) -> dict[str, str]:
     return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
-# Every job runs on exactly the condition that the table decides.
+# Every job runs on exactly the condition that the table decides, once lint passed.
 ci = workflow_jobs("ci.yml")
-bindings = workflow_jobs("bindings.yml")
-in_bindings = {job for job in ALL_JOBS if job.endswith("-package")}
-assert set(ci) == ALL_JOBS - in_bindings | ALWAYS | {"ci-ok"}
-for job in ALL_JOBS - in_bindings:
-    condition = f"contains(fromJSON(needs.changes.outputs.jobs), '{job}')"
-    if job == "semver":
-        condition = f"github.event_name == 'pull_request' && {condition}"
+assert set(ci) == TABLE_JOBS | FULL_ONLY | ALWAYS | {"ci-ok", "report"}
+for job in TABLE_JOBS | FULL_ONLY:
+    condition = f"contains(fromJSON(needs.lint.outputs.jobs), '{job}')"
     assert f"    if: {condition}\n" in ci[job], f"{job}: wrong condition"
-    assert "    needs: changes\n" in ci[job], f"{job}: must need only changes"
+    assert "    needs: lint\n" in ci[job], f"{job}: must need only lint"
 for job in ALWAYS:
     assert not re.search(r"^    (if|needs):", ci[job], re.MULTILINE), f"{job}: skipped"
-for job in in_bindings:
-    condition = f"    if: contains(fromJSON(inputs.jobs), '{job}')\n"
-    assert condition in bindings[job], f"{job}: wrong condition"
-for job in set(bindings) - in_bindings:
-    assert "\n    if:" not in f"\n{bindings[job]}", f"{job}: has its own condition"
+for job in LEGS:
+    assert f"fromJSON(needs.lint.outputs.legs).{job}" in ci[job], f"{job}: own legs"
 
-# ci-ok waits for all of them but semver, which is advisory.
+# ci-ok waits for all of them.
 needed = re.search(r"^    needs: \[(.*)\]$", ci["ci-ok"], re.MULTILINE)
 assert needed is not None
-assert set(needed[1].split(", ")) == set(ci) - {"ci-ok", "semver"}
+assert set(needed[1].split(", ")) == set(ci) - {"ci-ok", "report"}
 assert "    if: always()\n" in ci["ci-ok"]
+
+# The account runs 20 jobs at once, so a change to the engine takes no more:
+# lint, ci-ok, the chosen jobs with their legs, and in bindings.yml an archive
+# for each platform and the packages.
+archives = workflow_jobs("c-package.yml")["package"].count("            target: ")
+runners = 2 + archives + 1
+runners += sum(len(FEW.get(job, [job])) for job in jobs_for([("M", "Cargo.lock")]))
+assert (archives, runners) == (4, 20), f"{runners} jobs for a change to the engine"
+
+# The fuzz job restores the corpus of every target.
+targets = subprocess.run(
+    [sys.executable, "fuzz/seed_corpus.py", "--list-targets"],
+    capture_output=True,
+    check=True,
+    encoding="utf-8",
+).stdout
+restored = re.findall(r"path: fuzz/evolved/(\w+)\n", ci["fuzz"])
+assert sorted(restored) == sorted(json.loads(targets))
+
+# A pull request that changes a script of the release starts release.yml.
+workflows = {
+    name: Path(".github/workflows", name).read_text(encoding="utf-8")
+    for name in ("release.yml", "build.yml", "bindings.yml", "c-package.yml")
+}
+paths = re.findall(r"^      - (\.github/scripts/.*)$", workflows["release.yml"], re.M)
+for name, text in workflows.items():
+    for script in re.findall(r"\.github/scripts/[\w.-]+", text.split("\njobs:\n")[1]):
+        assert matches(script, " ".join(paths)), f"{name}: {script} is not in paths"
 
 print(f"ci jobs: {len(CASES)} paths ok")
