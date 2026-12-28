@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+name: Pull request bot
+
+# Keeps one comment on each pull request from an outside contributor. It asks the
+# API what to say, so it needs no event of a pull request and never sees its code.
+# It writes only from the day in the repository variable BOT_SINCE (YYYY-MM-DD)
+# on. Without one, a run by hand shows what it would write, and none is scheduled.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  comment:
+    if: github.ref == 'refs/heads/main' && (vars.BOT_SINCE != '' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BOT_SINCE: ${{ vars.BOT_SINCE }}
+        run: python3 .github/scripts/pr_bot.py

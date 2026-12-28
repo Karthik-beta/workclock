@@ -98,6 +98,7 @@ TABLE: list[tuple[str, str]] = [
     (".github/workflows/links.yml .github/scripts/full_run*.py", ""),
     (".github/scripts/cache_check*.py", ""),
     (".github/scripts/ci_report*.py .github/scripts/commits-check.sh", ""),
+    (".github/workflows/pr-bot.yml .github/scripts/pr_bot*.py", ""),
     (".github/workflows/deep-properties.yml .github/workflows/kani.yml", ""),
     (".github/workflows/mutants.yml .github/workflows/registry-check.yml", ""),
     (".github/workflows/release.yml .github/workflows/scorecard.yml", ""),
