@@ -1,6 +1,6 @@
 # 0024. Language packages on the C ABI
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
 
 ## Context
