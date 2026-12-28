@@ -11,10 +11,10 @@ and has one maintainer.
 | Rust | 1.85 | 1.85 (core crate only), stable | crates.io |
 | Python | CPython 3.11 | 3.11, 3.15, free-threaded 3.15 | PyPI |
 | JavaScript | Node.js 22 | 22, 24, 26 | npm |
-| C and C++ | C ABI 1 | C11 | not yet |
-| .NET | .NET 10 | 10 | not yet |
-| Java and Kotlin | JDK 25 | 25 | not yet |
-| Ruby | Ruby 3.3 | 3.3, 4.0 | not yet |
+| C and C++ | C ABI 1 | C11 | GitHub releases |
+| .NET | .NET 10 | 10 | NuGet |
+| Java and Kotlin | JDK 25 | 25 | Maven Central |
+| Ruby | Ruby 3.3 | 3.3, 4.0 | RubyGems |
 | PHP ([workclock-php](https://github.com/Karthik-beta/workclock-php)) | PHP 8.3 | 8.3, 8.6 | not yet |
 | Go ([workclock-go](https://github.com/Karthik-beta/workclock-go)) | Go 1.26 | 1.26, 1.27 | not yet |
 
