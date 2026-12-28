@@ -3,15 +3,23 @@ title: C and C++
 description: Call workclock from C or C++ through its C ABI, with JSON requests and results.
 ---
 
-<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
-
 The C ABI is the native library itself: you give it a schedule document and requests as JSON, and it returns JSON. The [.NET](/docs/languages/dotnet/), [Java](/docs/languages/java/), [Ruby](/docs/languages/ruby/), [Go](/docs/languages/go/) and [PHP](/docs/languages/php/) bindings are wrappers around it.
 
 ## Requirements
 
-A C11 or C++11 compiler, and Rust 1.85 or later to build from source. The planned archives cover Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
+A C11 or C++11 compiler. The archives, from version 0.6.0, cover Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
 
-## Build
+## Install
+
+Each [release](https://github.com/Karthik-beta/workclock/releases) has an archive per platform, `workclock-c-<version>-<target>.tar.gz`, with the header in `include/`, the shared and static libraries in `lib/` (the DLL in `bin/`) and a pkg-config file. On Linux x86_64:
+
+```sh
+curl -LO https://github.com/Karthik-beta/workclock/releases/download/v0.6.0/workclock-c-0.6.0-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf workclock-c-0.6.0-x86_64-unknown-linux-gnu.tar.gz
+mv workclock-c-0.6.0-x86_64-unknown-linux-gnu workclock-c
+```
+
+On other platforms, build from source with Rust 1.85 or later:
 
 ```sh
 git clone https://github.com/Karthik-beta/workclock
@@ -69,7 +77,7 @@ int main(void) {
 On Linux:
 
 ```sh
-cc sla.c -Iworkclock/target -Lworkclock/target/release -lworkclock_ffi -Wl,-rpath,"$PWD/workclock/target/release" -o sla
+cc sla.c -Iworkclock-c/include -Lworkclock-c/lib -lworkclock_ffi -Wl,-rpath,"$PWD/workclock-c/lib" -o sla
 ./sla
 ```
 

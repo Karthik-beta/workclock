@@ -46,7 +46,7 @@ Not supported: converting a duration into business days or weeks ([DESIGN.md: Sc
 
 ## Languages
 
-All three bindings share one Rust core, so they give the same answer for the same inputs.
+All bindings share one Rust core, so they give the same answer for the same inputs.
 
 <Cards>
   <Card title="Rust" href="/docs/quickstart/rust/">
@@ -59,6 +59,8 @@ All three bindings share one Rust core, so they give the same answer for the sam
     Node.js 22 or later, bundlers and browsers. Types included.
   </Card>
 </Cards>
+
+From 0.6, workclock is also a native library with packages for [.NET](/docs/languages/dotnet/), [Java and Kotlin](/docs/languages/java/), [Ruby](/docs/languages/ruby/) and [C and C++](/docs/languages/c/). They take the schedule as a JSON document.
 
 Python code written for businesstimedelta can switch with `import workclock.compat as businesstimedelta`; most of it runs unchanged. The [migration guide](/docs/guides/migrating-from-businesstimedelta/) lists where it differs.
 

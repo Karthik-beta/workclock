@@ -3,9 +3,7 @@ title: Integrations
 description: Use workclock with pandas and Polars columns, Airflow schedules, DuckDB SQL and AI assistants over MCP.
 ---
 
-<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
-
-pandas support is part of the Python package. The others are separate packages, each in its own repository.
+pandas support is part of the Python package. The others are separate packages, each in its own repository, and are not released yet: install them from source as shown.
 
 | Tool | What you get |
 |---|---|
@@ -19,10 +17,8 @@ pandas support is part of the Python package. The others are separate packages, 
 
 `between_many`, `add_many` and `sub_many` take a `Series` of zone-aware datetimes, from pandas 2.3. New in 0.6.
 
-Until 0.6 is released, install the package from source, which needs a Rust toolchain:
-
 ```sh
-pip install pandas git+https://github.com/Karthik-beta/workclock
+pip install pandas 'workclock>=0.6'
 ```
 
 ```python
