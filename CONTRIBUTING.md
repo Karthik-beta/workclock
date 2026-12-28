@@ -196,6 +196,17 @@ tag:
 gh workflow run ci.yml --ref <branch or tag>
 ```
 
+When a run fails, the summary of its `ci-ok` job says what failed and, where
+there is one, the command that reproduces it. Two optional commands help too. The
+first runs the quick checks on your branch in a few seconds, builds nothing and
+skips any tool you don't have. The second prints that report for a pull request,
+and needs the [GitHub CLI](https://cli.github.com):
+
+```sh
+python3 .github/scripts/ci_report.py preflight
+python3 .github/scripts/ci_report.py explain <number>
+```
+
 A release needs a green full run of its commit, and stops with the command to
 run if there is none.
 
