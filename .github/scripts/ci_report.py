@@ -89,6 +89,16 @@ CHECKS = [
         quick=True,
     ),
     Check(
+        "API-001",
+        "rule",
+        "lint",
+        "*public_api.py check",
+        "python3 .github/scripts/public_api.py check",
+        "If the API change is intended: python3 .github/scripts/public_api.py write",
+        "rust",
+        quick=True,
+    ),
+    Check(
         "SCRIPT-001",
         "test",
         "lint",
