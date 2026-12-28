@@ -102,6 +102,7 @@ TABLE: list[tuple[str, str]] = [
     (".github/workflows/pr-bot.yml .github/scripts/pr_bot*.py", ""),
     (".github/scripts/land*.py", ""),
     (".github/workflows/flaky.yml .github/scripts/flaky*.py", ""),
+    (".github/workflows/deflake.yml .github/scripts/deflake*.py", ""),
     (".github/workflows/deep-properties.yml .github/workflows/kani.yml", ""),
     (".github/workflows/mutants.yml .github/workflows/registry-check.yml", ""),
     (".github/workflows/release.yml .github/workflows/scorecard.yml", ""),
