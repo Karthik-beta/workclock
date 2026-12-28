@@ -14,12 +14,14 @@ they are only ever printed. The commands to run come from CHECKS.
 import argparse
 import contextlib
 import html
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from fnmatch import fnmatchcase
@@ -307,6 +309,15 @@ CHECKS = [
         "instruction-counts",
     ),
     Check(
+        "ANSWER-001",
+        "rule",
+        "answers",
+        "Compare the answers*",
+        "python3 .github/scripts/answers.py compare origin/main",
+        "Fix the code, or say in a changelog fragment which answers change.",
+        "changed-answers",
+    ),
+    Check(
         "FUZZ-001",
         "test",
         "fuzz",
@@ -363,10 +374,10 @@ def check_for(job: str, step: str) -> Check:
     return Check(f"{code}-000", "test", job, step, "", TESTS, "development")
 
 
-def clean(text: str) -> str:
+def clean(text: str, limit: int = 300) -> str:
     """Leave out terminal codes and other characters that do not print."""
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text).replace("\t", "    ")
-    return "".join(c for c in text if c.isprintable())[:300]
+    return "".join(c for c in text if c.isprintable())[:limit]
 
 
 def step_log(log: str, step: dict[str, Any]) -> list[str]:
@@ -574,7 +585,59 @@ def files(number: int) -> set[str]:
     return {file["filename"] for file in pages(f"pulls/{number}/files")}
 
 
-def report(runs: list[dict[str, Any]], head: str, number: int | None) -> dict[str, Any]:
+def artifact(number: int) -> bytes:
+    """Return the zip file of an artifact."""
+    path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{number}/zip"
+    return subprocess.run(["gh", "api", path], capture_output=True, check=True).stdout
+
+
+def ask_command(case: int, base: str) -> str:
+    """Return the command that prints a case of answers.py."""
+    return f"python3 .github/scripts/answers.py ask {case} {base}"
+
+
+def behaviour(run: dict[str, Any]) -> dict[str, Any] | None:
+    """Return which answers changed in a run of ci.yml, if it compared them.
+
+    The pull request's own code wrote the file, so it is checked like a log.
+    """
+    try:
+        found = api(f"actions/runs/{run['id']}/artifacts?name=answers")["artifacts"]
+        with zipfile.ZipFile(io.BytesIO(artifact(found[0]["id"]))) as files:
+            facts = json.loads(files.open("answers.json").read(1_000_000))
+        base = re.fullmatch("[0-9a-f]{40}", facts["base"])[0]
+        return {
+            "status": clean(facts["status"]),
+            "summary": clean(facts["summary"], 2000),
+            "notes": [clean(note) for note in facts["notes"]],
+            "cases": int(facts["cases"]),
+            "changed": int(facts["changed"]),
+            "causes": [
+                {
+                    "cause": clean(row["cause"]),
+                    "changed": int(row["changed"]),
+                    "cases": int(row["cases"]),
+                }
+                for row in facts["causes"]
+            ],
+            "examples": [
+                {k: clean(example[k], 4000) for k in ("cause", "case", "old", "new")}
+                | {"reproduce": ask_command(int(example["number"]), base)}
+                for example in facts["examples"][:10]
+            ],
+        }
+    except (subprocess.CalledProcessError, zipfile.BadZipFile):
+        return None
+    except (LookupError, RuntimeError, TypeError, ValueError):
+        return None
+
+
+def report(
+    runs: list[dict[str, Any]],
+    head: str,
+    number: int | None,
+    ci_run: dict[str, Any] | None,
+) -> dict[str, Any]:
     """Return the report about workflow runs of the commit ``head``."""
     behind = conflicts = None
     overlaps: list[dict[str, Any]] | None = []
@@ -598,6 +661,7 @@ def report(runs: list[dict[str, Any]], head: str, number: int | None) -> dict[st
         "behind_main": behind,
         "conflicts": conflicts,
         "failures": [found for run in runs for found in run_failures(run)],
+        "behaviour": behaviour(ci_run) if ci_run else None,
         "overlaps": overlaps,
     }
 
@@ -620,6 +684,10 @@ def text(facts: dict[str, Any]) -> str:
         log = found["log"] or ["(no log here; open the job on GitHub)"]
         lines += [f"  | {line}" for line in log]
     lines += ["", *(["no failures"] if not facts["failures"] else [])]
+    if found := facts["behaviour"]:
+        lines += [found["summary"], *[f"  {note}" for note in found["notes"]]]
+        for example in found["examples"]:
+            lines += [f"  {key}: {value}" for key, value in example.items()] + [""]
     if facts["overlaps"] is None:
         lines.append("The other open pull requests could not be read.")
     for other in facts["overlaps"] or []:
@@ -632,7 +700,7 @@ def ci() -> None:
     number = int(os.environ["PR"]) if os.environ.get("PR") else None
     try:
         run = api(f"actions/runs/{os.environ['GITHUB_RUN_ID']}")
-        facts = report([run], run["head_sha"], number)
+        facts = report([run], run["head_sha"], number, run)
     except subprocess.CalledProcessError:
         shown = "This run could not be read. Open its failed jobs for the reason.\n"
     else:
@@ -664,7 +732,8 @@ def explain(number: int) -> dict[str, Any]:
     if not latest:
         print("no run yet; CI does not start with conflicts", file=sys.stderr)
     failed = [r for r in latest.values() if r["conclusion"] in ("failure", "timed_out")]
-    return report(failed, head, number)
+    ci_run = next((r for path, r in latest.items() if "/ci.yml" in path), None)
+    return report(failed, head, number, ci_run)
 
 
 def git(*args: str) -> str:
@@ -732,6 +801,7 @@ def preflight() -> dict[str, Any]:
         "behind_main": int(git("rev-list", "--count", f"HEAD..{main}")),
         "conflicts": None,
         "failures": failures,
+        "behaviour": None,
         "overlaps": [],
     }
 

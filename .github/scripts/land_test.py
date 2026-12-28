@@ -245,6 +245,8 @@ class GitHub:
         if found := re.fullmatch(r"actions/runs/(\w+)/attempts/1/jobs.*", path):
             job = {"id": found[1], "name": "python-test", "conclusion": "failure"}
             return {"jobs": [job | {"steps": [STEP]}]}
+        if re.fullmatch(r"actions/runs/(\w+)/artifacts.*", path):
+            return {"artifacts": []}
         if found := re.fullmatch(r"commits/(\w+)/check-runs\?.*page=(\d+)", path):
             head, page = found.groups()
             codeql = [
