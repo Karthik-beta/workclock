@@ -7,6 +7,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0-rc.1] - 2026-12-28
+
+### Added
+
+- A written [support policy](docs/support-policy.md): minimum versions,
+  platforms, deprecation, breaking changes, security fixes and what stays fixed
+  from 1.0.
+
+### Changed
+
+- Rust: `Error::UnknownZone` and `Error::InvalidHolidayRule` are
+  `#[non_exhaustive]`, so that a later release can add fields. Patterns that name
+  the fields need `..`, as in `Error::UnknownZone { name, .. }`, and other crates
+  can no longer construct these variants.
+- JavaScript: **breaking.** `instanceof WorkclockError` and its subclasses
+  check an error's `name` as well as its `kind`, so another library's `Error`
+  with `kind: "unknown"` no longer matches. Errors thrown by workclock match
+  as before.
+- JavaScript: **breaking.** `new Schedule` and `new HolidayRules` throw a
+  `TypeError` for a field they do not take, in the options, a rule or a
+  holiday. A misspelt `timezone` was ignored before and gave a schedule in
+  UTC. Correct the name or remove the field; one that is `undefined` still
+  counts as absent.
+- JavaScript: **breaking for TypeScript.** `init` and `initSync` of
+  `workclock/web` are typed to take only an options object and to return
+  nothing, and the `InitOutput` type is gone. Write
+  `init({ module_or_path: url })` for `init(url)`, and
+  `initSync({ module: bytes })` for `initSync(bytes)`.
+- Python: calling `RecurringHoliday(...)` raises `TypeError`. Its arguments were
+  private and unchecked; use a class method, such as
+  `RecurringHoliday.fixed(12, 25)`.
+- Rust: `RecurringHoliday` is no longer `Copy`, so that a later release can give
+  a holiday a name. Call `.clone()` where a value is used more than once.
+
+### Deprecated
+
+- Python: batch methods still read an array type they do not support, such as a
+  pandas `Index`, a `Series` of Python objects or a Polars `Series`, as a
+  sequence and return a list, now with a `DeprecationWarning`. From 1.0 they
+  raise `TypeError`; pass `list(values)`. This includes every pandas `Series`
+  passed to `status_many`, the change methods and the business-day methods.
+- Python: strings, naive `datetime`s and `date`s in or beside a NumPy array in
+  `between_many`, `add_many`, `sub_many`, `status_many` and the change methods
+  are still read as UTC, now with a `DeprecationWarning`. From 1.0 they raise
+  an error, as they do in lists; pass `datetime64` values or aware `datetime`s.
+- Python: a pandas `Timestamp` or `Timedelta` with digits below a microsecond,
+  passed on its own or in a list, still loses them, now with a
+  `DeprecationWarning`. From 1.0 it raises `ValueError`; round it first, for
+  example with `.floor("us")`.
+
+### Fixed
+
+- JavaScript: the type declarations compile in a project whose `lib` does not
+  include `esnext.disposable`, without `skipLibCheck`.
+- Python: with a NumPy array, batch methods no longer give an answer for input
+  that has none. Numbers in an object array, numeric strings as amounts,
+  `timedelta64` values in months, years or without a unit, and `timedelta64`
+  passed as `datetime64` or the reverse raise `TypeError`. Masked values, whose
+  mask was ignored, and pandas `Timestamp`s and `Timedelta`s with digits below
+  a microsecond, which were dropped, raise `ValueError`.
+- Python: an aware `datetime` in or beside a NumPy array no longer emits
+  NumPy's `UserWarning` about time zones.
+- Python: an array value too large for 64-bit microseconds raises
+  `OutOfRangeError`. It raised a plain `OverflowError` with NumPy 2.5 and
+  wrapped around to a wrong instant or amount with NumPy 2.4.
+- Python: the types of `between_many`, `add_many` and `sub_many` allow a single
+  `datetime64`, aware `datetime` or `timedelta64` with an array.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added
@@ -326,7 +394,8 @@ A release candidate for 0.5.0. Its changes are listed under [0.5.0].
 - Examples in Rust, Python and JavaScript: when a support ticket is due and
   how much of its SLA has been used.
 
-[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.7.0-rc.1...HEAD
+[0.7.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.7.0-rc.1
 [0.6.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.6.0
 [0.6.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.6.0-rc.1
 [0.5.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0
