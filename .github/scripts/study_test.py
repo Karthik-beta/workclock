@@ -7,6 +7,7 @@ Run from anywhere: python3 .github/scripts/study_test.py
 """
 
 import json
+import runpy
 from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
@@ -43,5 +44,9 @@ for name in {result["case"] for result in results}:
     verdict = by_id[name]["verdict"]
     allowed = {"fixed since"} if matches else {"bug", "documented choice"}
     assert verdict in allowed, f"{name}: verdict {verdict!r} disagrees with results"
+
+page = runpy.run_path(str(ROOT / "study/report.py"))["render"]()
+written = (ROOT / "study/RESULTS.md").read_text(encoding="utf-8")
+assert written == page, "study/RESULTS.md is stale: run python study/report.py"
 
 print(f"study cases: {len(cases)} ok")
