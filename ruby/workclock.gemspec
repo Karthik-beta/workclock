@@ -20,6 +20,8 @@ Gem::Specification.new do |spec|
   spec.platform = platform
   spec.authors = ["Karthik P"]
   spec.summary = "Business-time arithmetic through the workclock C ABI"
+  spec.description = "Business-time arithmetic: working hours, breaks, holidays and time zones, " \
+                     "on the workclock engine."
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.3"
   # The first RubyGems that tells a -gnu platform from a -musl one.
@@ -27,7 +29,9 @@ Gem::Specification.new do |spec|
   spec.files = ["LICENSE", "README.md", *native, *Dir["lib/**/*.rb", base: __dir__]]
   spec.homepage = "https://workclock.karthik.nz/"
   spec.metadata = {
+    "documentation_uri" => "https://workclock.karthik.nz/docs/languages/ruby/",
     "source_code_uri" => "https://github.com/Karthik-beta/workclock",
+    "bug_tracker_uri" => "https://github.com/Karthik-beta/workclock/issues",
     "changelog_uri" => "https://github.com/Karthik-beta/workclock/blob/main/CHANGELOG.md",
     "rubygems_mfa_required" => "true"
   }
