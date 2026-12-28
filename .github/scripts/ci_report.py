@@ -492,11 +492,14 @@ def run_failures(run: dict[str, Any], *, logs: bool = True) -> list[dict[str, An
     return found
 
 
-def pages(path: str) -> Iterator[dict[str, Any]]:
-    """Return every item of a list that the API splits into pages."""
+def pages(path: str, key: str = "") -> Iterator[dict[str, Any]]:
+    """Return every item of a list, or the list in ``key``, that has pages."""
     page = 1
     path += "&" if "?" in path else "?"
-    while items := api(f"{path}per_page=100&page={page}"):
+    while found := api(f"{path}per_page=100&page={page}"):
+        items = found[key] if key else found
+        if not items:
+            return
         yield from items
         page += 1
 
@@ -575,13 +578,19 @@ def ci() -> None:
         summary.write(shown)
 
 
-def explain(number: int) -> dict[str, Any]:
-    """Report the latest runs of a pull request's head commit."""
-    head = api(f"pulls/{number}")["head"]["sha"]
+def latest_runs(head: str) -> dict[str, dict[str, Any]]:
+    """Return the newest pull request run of each workflow for a commit."""
     runs = api(f"actions/runs?head_sha={head}&event=pull_request&per_page=100")
     latest: dict[str, dict[str, Any]] = {}
     for run in runs["workflow_runs"]:  # Newest first.
         latest.setdefault(run["path"], run)
+    return latest
+
+
+def explain(number: int) -> dict[str, Any]:
+    """Report the latest runs of a pull request's head commit."""
+    head = api(f"pulls/{number}")["head"]["sha"]
+    latest = latest_runs(head)
     unfinished = {"action_required": "waits for approval", "cancelled": "was cancelled"}
     for path, run in latest.items():
         if run["status"] != "completed" or run["conclusion"] in unfinished:
@@ -662,6 +671,15 @@ def preflight() -> dict[str, Any]:
     }
 
 
+def find_repository() -> None:
+    """Set GITHUB_REPOSITORY, which `api` reads, outside GitHub Actions."""
+    if "GITHUB_REPOSITORY" in os.environ:
+        return
+    view = ["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]
+    out = subprocess.run(view, stdout=subprocess.PIPE, check=True, encoding="utf-8")
+    os.environ["GITHUB_REPOSITORY"] = out.stdout.strip()
+
+
 def command_line() -> int:
     """Run the command that the arguments name."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -677,20 +695,7 @@ def command_line() -> int:
         ci()
         return 0
     if args.command == "explain":
-        view = [
-            "gh",
-            "repo",
-            "view",
-            "--json",
-            "nameWithOwner",
-            "--jq",
-            ".nameWithOwner",
-        ]
-        if "GITHUB_REPOSITORY" not in os.environ:
-            out = subprocess.run(
-                view, stdout=subprocess.PIPE, check=True, encoding="utf-8"
-            )
-            os.environ["GITHUB_REPOSITORY"] = out.stdout.strip()
+        find_repository()
         facts = explain(args.pr)
     else:
         facts = preflight()
