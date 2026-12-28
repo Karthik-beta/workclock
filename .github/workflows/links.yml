@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+name: External links
+
+# Checks the website's links to other sites, which can break or answer slowly
+# without a change here. The `website` job of ci.yml checks the internal links
+# on pull requests. Run it by hand on a branch that adds links to a release.
+on:
+  schedule:
+    - cron: "41 5 * * 3"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/links.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: npm run build:web
+        working-directory: js
+      - run: npm ci
+        working-directory: website
+      - run: npm run build
+        working-directory: website
+      - run: python3 tests/fixtures/conformance.py flatten website/out/conformance
+      # The remaps and the prefetch files are explained in ci.yml. This skips the
+      # CHANGELOG's release links, which exist only once the tag is pushed, and
+      # npmjs.com, which answers automated requests with 403.
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: >-
+            --no-progress
+            --max-concurrency 8
+            --max-retries 5
+            --retry-wait-time 10
+            --exclude-path '/__next\.'
+            --root-dir ${{ github.workspace }}/website/out
+            --index-files index.html
+            --remap '^https://github\.com/Karthik-beta/workclock/blob/main/(.+)$ file://${{ github.workspace }}/$1'
+            --remap 'https://workclock\.karthik\.nz/(.*) file://${{ github.workspace }}/website/out/$1'
+            --exclude '^https://(claude\.ai|chatgpt\.com|www\.npmjs\.com)/'
+            --exclude '^https://github\.com/Karthik-beta/workclock/(compare|releases/tag)/'
+            'website/out/**/*.html' 'website/out/**/*.md' 'website/out/**/*.txt'
+          fail: true
