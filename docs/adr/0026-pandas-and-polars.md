@@ -1,6 +1,6 @@
 # 0026. pandas and Polars columns
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context
