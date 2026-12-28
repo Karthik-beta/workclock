@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+name: Flaky tests
+
+# Lists the tests that passed and failed on the same commit in the last 7 days,
+# in one issue.
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  report:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # The runs, their jobs and logs.
+      issues: write # The one issue.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/flaky.py

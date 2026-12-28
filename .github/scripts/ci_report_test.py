@@ -79,6 +79,7 @@ def failures(*attempts: list[Any], path: str = "ci.yml") -> list[dict[str, Any]]
     }
     ci_report.api = by_path.__getitem__
     ci_report.job_log = lambda _: LOG
+    ci_report.open_issue = lambda _: None
     run = {"id": 7, "run_attempt": len(attempts), "path": f".github/workflows/{path}"}
     return run_failures(run)
 

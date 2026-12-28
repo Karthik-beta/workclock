@@ -27,9 +27,10 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from ci_jobs import ALWAYS, diff, jobs_for
-from full_run import api
+from full_run import api, open_issue
 
 LOG_LINES = 30
+FLAKY_TITLE = "ci: flaky tests"  # The issue that flaky.py writes.
 
 
 class Check(NamedTuple):
@@ -421,6 +422,30 @@ def where(lines: list[str]) -> str | None:
     return next((found[1] for found in commits if found), None)
 
 
+def failed_tests(lines: list[str]) -> list[str]:
+    """Return the tests that the log of a test runner says failed."""
+    signs = (
+        r"test (.+?)(?: - should panic)? \.\.\. FAILED$",  # cargo test
+        r"(?:FAILED|ERROR) (\S+::.+?)(?: - .*)?$",  # pytest
+        r"\s*FAIL\s+(?:\S+\s+)?(\S+\.test\.ts(?: > .+)?)",  # Vitest
+        r"\s*\d+\) (\[\w+\] \S .+?)[ ─]*$",  # Playwright, with the browser
+    )
+    found = (re.match(sign, line) for line in lines for sign in signs)
+    return list(dict.fromkeys(match[1] for match in found if match))
+
+
+def failing_input(lines: list[str]) -> list[str]:
+    """Return the input that made a property test or a fuzz target fail."""
+    signs = (
+        r"minimal failing input: "  # proptest
+        r"|(Failing test case|Falsifying example): "  # Hypothesis
+        r"|Counterexample: "  # fast-check
+        r"|Test unit written to \S*/(crash|leak|oom|timeout)-"  # libFuzzer
+    )
+    start = next((i for i, x in enumerate(lines) if re.search(signs, x)), len(lines))
+    return lines[start : start + 6]
+
+
 def failure(check: Check, job: str, step: str, lines: list[str]) -> dict[str, Any]:
     """Return one entry of the report's `failures`."""
     return {
@@ -430,6 +455,8 @@ def failure(check: Check, job: str, step: str, lines: list[str]) -> dict[str, An
         "kind": check.kind,
         # The end of a test's output names the test, and only the rest the line.
         "where": where(from_failure(lines)) or where(lines),
+        "tests": failed_tests(lines),
+        "input": failing_input(lines),
         "log": from_failure(lines)[:LOG_LINES],
         "reproduce": check.reproduce or None,
         "fix": check.fix,
@@ -442,6 +469,39 @@ def job_log(job: int) -> str:
     path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job}/logs"
     out = subprocess.run(["gh", "api", path], capture_output=True, check=False)
     return "" if out.returncode else out.stdout.decode(errors="replace")
+
+
+def job_failures(
+    job: dict[str, Any], workflow: str, *, logs: bool = True
+) -> list[dict[str, Any]]:
+    """Return the failures of one job of the workflow with this path."""
+    found = []
+    log = job_log(job["id"]) if logs else ""
+    steps = [s for s in job["steps"] if s["conclusion"] in ("failure", "cancelled")]
+    for step in steps or [{"name": "", "started_at": None}]:
+        timed = step["started_at"] and step.get("completed_at")
+        lines = step_log(log, step) if timed else []
+        check = check_for(job["name"], step["name"])
+        if job["conclusion"] == "cancelled":
+            check = check_for(job["name"], "")
+        if "/ci.yml" not in workflow:
+            name = Path(workflow.split("@")[0]).stem
+            proof = "proof" if name in ("kani", "verus") else "test"
+            if check.kind != "infrastructure":
+                check = Check(f"{name.upper()}-000", proof, "", "", "", TESTS, "")
+        elif job["name"] == "ci-ok":
+            check = check._replace(fix="Read ci-ok: a job was skipped or unknown.")
+        found.append(failure(check, job["name"], step["name"], lines))
+    return found
+
+
+def known_flaky() -> set[str]:
+    """Return the tests that the open issue about flaky tests lists."""
+    try:
+        issue = open_issue(FLAKY_TITLE)
+    except subprocess.CalledProcessError:
+        return set()  # An extra: the report works without it.
+    return set(re.findall(r"^- `([^`]+)`", (issue or {}).get("body") or "", re.M))
 
 
 def run_failures(run: dict[str, Any], *, logs: bool = True) -> list[dict[str, Any]]:
@@ -468,28 +528,22 @@ def run_failures(run: dict[str, Any], *, logs: bool = True) -> list[dict[str, An
     if not failed:
         failed = [job for job in attempts[-1] if job["name"] == "ci-ok"]
 
-    found = []
-    for job in failed:
-        log = job_log(job["id"]) if logs else ""
-        steps = [s for s in job["steps"] if s["conclusion"] in ("failure", "cancelled")]
-        for step in steps or [{"name": "", "started_at": None}]:
-            timed = step["started_at"] and step.get("completed_at")
-            lines = step_log(log, step) if timed else []
-            check = check_for(job["name"], step["name"])
-            if job["conclusion"] == "cancelled":
-                check = check_for(job["name"], "")
-            if "/ci.yml" not in run["path"]:
-                name = Path(run["path"].split("@")[0]).stem
-                proof = "proof" if name in ("kani", "verus") else "test"
-                if check.kind != "infrastructure":
-                    check = Check(f"{name.upper()}-000", proof, "", "", "", TESTS, "")
-            elif job["name"] == "ci-ok":
-                check = check._replace(fix="Read ci-ok: a job was skipped or unknown.")
-            # The fuzz job starts from a new seed each time, so its finds are real.
-            if check.kind == "test" and job["name"] in passed and job["name"] != "fuzz":
-                check = check._replace(kind="flaky", fix="Rerun it, and fix the test.")
-            found.append(failure(check, job["name"], step["name"], lines))
-    return found
+    failures = [
+        found for job in failed for found in job_failures(job, run["path"], logs=logs)
+    ]
+    tests = [found for found in failures if found["kind"] == "test"]
+    known = known_flaky() if any(found["tests"] for found in tests) else set()
+    for found in tests:
+        # Random inputs differ in each run, so what they find is real.
+        if found["input"]:
+            found["fix"] = "Fix the code, and add the input in the log to a test."
+        elif found["tests"] and known.issuperset(found["tests"]):
+            found["kind"] = "flaky"
+            found["fix"] = f'Rerun it. The issue "{FLAKY_TITLE}" lists this test.'
+        elif found["job"] in passed and found["job"] != "fuzz":
+            found["kind"] = "flaky"
+            found["fix"] = "Rerun it, and fix the test."
+    return failures
 
 
 def pages(path: str, key: str = "") -> Iterator[dict[str, Any]]:
