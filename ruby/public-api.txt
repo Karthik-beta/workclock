@@ -1,0 +1,48 @@
+module Workclock
+class Workclock::Error < StandardError
+  CODES = ["invalid_argument", "invalid_json", "unsupported_version", "invalid_value", "limit_exceeded", "unsupported_operation", "unknown_zone", "invalid_holiday_rule", "no_working_time", "out_of_range", "internal_error"]
+  .from_code [[:req, :code]]
+  #code []
+class Workclock::Error::InternalError < Workclock::Error
+class Workclock::Error::InvalidArgument < Workclock::Error
+class Workclock::Error::InvalidHolidayRule < Workclock::Error
+class Workclock::Error::InvalidJson < Workclock::Error
+class Workclock::Error::InvalidValue < Workclock::Error
+class Workclock::Error::LimitExceeded < Workclock::Error
+class Workclock::Error::NoWorkingTime < Workclock::Error
+class Workclock::Error::OutOfRange < Workclock::Error
+class Workclock::Error::UnknownZone < Workclock::Error
+class Workclock::Error::UnsupportedOperation < Workclock::Error
+class Workclock::Error::UnsupportedVersion < Workclock::Error
+module Workclock::HolidayRules
+  .expand [[:req, :group_json]]
+class Workclock::Schedule < Object
+  ROLLS = [:following, :preceding, :modified_following, :modified_preceding]
+  .from_json [[:req, :json]]
+  #add [[:req, :t], [:req, :seconds]]
+  #add_business_days [[:req, :date], [:req, :n], [:key, :roll]]
+  #between [[:req, :a], [:req, :b]]
+  #business_date_of [[:req, :t], [:key, :cutoff]]
+  #business_day? [[:req, :date]]
+  #business_days [[:req, :a], [:req, :b]]
+  #clone [[:key, :freeze]]
+  #close []
+  #dup []
+  #hours_on [[:req, :date]]
+  #next_change [[:req, :t]]
+  #next_period [[:req, :t]]
+  #periods [[:req, :a], [:req, :b]]
+  #previous_change [[:req, :t]]
+  #previous_period [[:req, :t]]
+  #status [[:req, :t]]
+  #sub [[:req, :t], [:req, :seconds]]
+  #working? [[:req, :t]]
+class Workclock::Status < Data
+  .[] [[:rest]]
+  .inspect []
+  .members []
+  .new [[:rest]]
+  #closes_at []
+  #open []
+  #open? []
+  #opens_at []
