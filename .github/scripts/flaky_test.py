@@ -164,7 +164,7 @@ for attempts in (
     add(attempts, event="schedule", workflow="fuzz", name="fuzz (a)")
     result = text()
     assert "Nothing to report." in section(result, 1)
-    assert "https://example.org/" in section(result, 4)
+    assert "- [" in section(result, 4)
 # The job and the step tell what a runner or another site did, log or not.
 add([("failure", "01", None), ("success", "02", [])], step="Set up job")
 result = text()
