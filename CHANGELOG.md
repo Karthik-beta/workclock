@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.6.0-rc.1] - 2026-12-27
+## [0.6.0] - 2026-12-28
 
 ### Added
 
@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Java: a first binding of the C ABI for JDK 25, under `java/`. From
   0.6.0 it is on Maven Central as `io.github.karthik-beta:workclock`; candidates
   are not.
+- Java: the jar names its module, `io.github.karthikbeta.workclock`.
 - Python: `between_many`, `add_many` and `sub_many` take a pandas `Series` of
   zone-aware datetimes and return a `Series` with the same index. A missing
   value gives a missing result. pandas is not a new dependency.
@@ -62,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Python: every method that takes a datetime failed with an `AttributeError` on
   [pendulum](https://pendulum.eustace.io) datetimes, and so did a pendulum
   duration as an amount. Both now work.
+
+## [0.6.0-rc.1] - 2026-12-27
+
+A release candidate for 0.6.0. Its changes are listed under [0.6.0].
 
 ## [0.5.0] - 2026-12-27
 
@@ -321,7 +326,8 @@ A release candidate for 0.5.0. Its changes are listed under [0.5.0].
 - Examples in Rust, Python and JavaScript: when a support ticket is due and
   how much of its SLA has been used.
 
-[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.6.0-rc.1...HEAD
+[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.6.0
 [0.6.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.6.0-rc.1
 [0.5.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0
 [0.5.0-rc.2]: https://github.com/Karthik-beta/workclock/releases/tag/v0.5.0-rc.2
