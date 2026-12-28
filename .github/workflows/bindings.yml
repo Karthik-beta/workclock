@@ -315,6 +315,11 @@ jobs:
           gpg --batch --passphrase "" --quick-generate-key test default sign never
           bash java/bundle.sh "$RUNNER_TEMP/jar" "$RUNNER_TEMP/bundle.zip"
           unzip -l "$RUNNER_TEMP/bundle.zip"
+      - name: Compare the public API with its snapshot
+        run: |
+          version="$(sed -n 's|^  <version>\(.*\)</version>.*|\1|p' java/pom.xml)"
+          bash java/public-api.sh "$RUNNER_TEMP/jar/workclock-$version.jar" > public-api.txt
+          diff java/public-api.txt public-api.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jar

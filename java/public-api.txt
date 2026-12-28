@@ -1,0 +1,74 @@
+public final class io.github.karthikbeta.workclock.HolidayRules {
+  public static java.util.List<java.time.LocalDate> expand(java.lang.String);
+}
+public final class io.github.karthikbeta.workclock.Interval extends java.lang.Record {
+  public io.github.karthikbeta.workclock.Interval(java.time.Instant, java.time.Instant);
+  public final java.lang.String toString();
+  public final int hashCode();
+  public final boolean equals(java.lang.Object);
+  public java.time.Instant start();
+  public java.time.Instant end();
+}
+public final class io.github.karthikbeta.workclock.Roll extends java.lang.Enum<io.github.karthikbeta.workclock.Roll> {
+  public static final io.github.karthikbeta.workclock.Roll FOLLOWING;
+  public static final io.github.karthikbeta.workclock.Roll PRECEDING;
+  public static final io.github.karthikbeta.workclock.Roll MODIFIED_FOLLOWING;
+  public static final io.github.karthikbeta.workclock.Roll MODIFIED_PRECEDING;
+  public static io.github.karthikbeta.workclock.Roll[] values();
+  public static io.github.karthikbeta.workclock.Roll valueOf(java.lang.String);
+}
+public final class io.github.karthikbeta.workclock.Schedule implements java.lang.AutoCloseable {
+  public static io.github.karthikbeta.workclock.Schedule fromJson(java.lang.String);
+  public java.time.Duration between(java.time.Instant, java.time.Instant);
+  public java.time.Instant add(java.time.Instant, java.time.Duration);
+  public java.time.Instant sub(java.time.Instant, java.time.Duration);
+  public boolean isWorking(java.time.Instant);
+  public io.github.karthikbeta.workclock.Status status(java.time.Instant);
+  public io.github.karthikbeta.workclock.Interval nextPeriod(java.time.Instant);
+  public io.github.karthikbeta.workclock.Interval previousPeriod(java.time.Instant);
+  public java.time.Instant nextChange(java.time.Instant);
+  public java.time.Instant previousChange(java.time.Instant);
+  public java.util.List<io.github.karthikbeta.workclock.Interval> periods(java.time.Instant, java.time.Instant);
+  public java.util.List<io.github.karthikbeta.workclock.Interval> hoursOn(java.time.LocalDate);
+  public boolean isBusinessDay(java.time.LocalDate);
+  public long businessDays(java.time.LocalDate, java.time.LocalDate);
+  public java.time.LocalDate addBusinessDays(java.time.LocalDate, long);
+  public java.time.LocalDate addBusinessDays(java.time.LocalDate, long, io.github.karthikbeta.workclock.Roll);
+  public java.time.LocalDate businessDateOf(java.time.Instant);
+  public java.time.LocalDate businessDateOf(java.time.Instant, java.time.LocalTime);
+  public void close();
+}
+public final class io.github.karthikbeta.workclock.Status extends java.lang.Record {
+  public io.github.karthikbeta.workclock.Status(boolean, java.time.Instant, java.time.Instant);
+  public final java.lang.String toString();
+  public final int hashCode();
+  public final boolean equals(java.lang.Object);
+  public boolean isOpen();
+  public java.time.Instant closesAt();
+  public java.time.Instant opensAt();
+}
+public abstract class io.github.karthikbeta.workclock.WorkclockException extends java.lang.RuntimeException {
+  public java.lang.String code();
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$InternalError extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$InvalidArgument extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$InvalidHolidayRule extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$InvalidJson extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$InvalidValue extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$LimitExceeded extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$NoWorkingTime extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$OutOfRange extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$UnknownZone extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$UnsupportedOperation extends io.github.karthikbeta.workclock.WorkclockException {
+}
+public final class io.github.karthikbeta.workclock.WorkclockException$UnsupportedVersion extends io.github.karthikbeta.workclock.WorkclockException {
+}
