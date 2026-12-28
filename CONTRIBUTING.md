@@ -230,6 +230,33 @@ run if there is none.
 Kani, mutation tests, the deep properties and the release builds have their own
 workflows, which start on a schedule, for a release or on their own paths.
 
+### Changed answers
+
+A pull request that changes the engine, the C ABI or a dependency runs the
+`answers` job. It asks the engine of `main` and the pull request's the same
+300,000 questions and shows in its summary, and in `ci_report.py explain`,
+which answers differ, such as "12 of 300,000 answers changed, all on days when
+clocks go back". The questions come from a fixed seed, with a fixed share for
+shift edges, clock changes and the ends of the supported range. This adds to the
+tests and proofs and replaces none of them: it says what changed, not what is
+right.
+
+If answers change on purpose, say which ones in the changelog fragment, with the
+words "answers change"; without them the job fails. A fix that changes answers
+also adds its smallest example to `tests/fixtures/design_examples.json`, so that
+every binding keeps it. On a pull request from a fork the job only shows a
+notice, and a maintainer adds the fragment. "Not comparable" means that one of
+the versions does not build or no longer takes the same requests, and needs the
+fragment too.
+
+To see one example with both answers, or to compare your branch, with Rust and
+Python 3.11 or later (on Windows, Python also needs the `tzdata` package):
+
+```sh
+python3 .github/scripts/answers.py ask <case> <commit>
+python3 .github/scripts/answers.py compare origin/main
+```
+
 ### Flaky tests
 
 Every Monday `.github/workflows/flaky.yml` reads the CI runs of the last 7 days

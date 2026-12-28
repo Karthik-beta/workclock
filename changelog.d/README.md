@@ -21,6 +21,9 @@ blank lines. For example, `changelog.d/js-date-only.fixed.md`:
   date; it now throws a `RangeError` like every other malformed date.
 ```
 
+If the engine gives other answers, the entry says which, with the words "answers
+change" ([Changed answers](../CONTRIBUTING.md#changed-answers)).
+
 Check the fragments and see the next release's section with:
 
 ```sh
