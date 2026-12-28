@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,15 +12,22 @@ using Workclock;
 const string Office =
     """{"spec":1,"schedule":{"type":"rules","zone":"UTC","workdays":[{"start":"09:00","end":"17:00","days":["mon","tue","wed","thu","fri"]}]}}""";
 
+if (args is ["api"])
+{
+    PublicApi().ForEach(Console.WriteLine);
+    return 0;
+}
+
 if (args.Length == 0 || args.Length % 2 != 0)
 {
-    Console.Error.WriteLine("usage: Workclock.Tests <stream.jsonl> <transcript.jsonl> [...]");
+    Console.Error.WriteLine("usage: Workclock.Tests api | <stream.jsonl> <transcript.jsonl> [...]");
     return 2;
 }
 
 var failures = 0;
 var monday = At("2026-01-05T09:00:00Z");
 
+Check(PublicApi().SequenceEqual(File.ReadLines("dotnet/public-api.txt")), "dotnet/public-api.txt lists another API");
 ErrorMapping();
 Precision();
 DateTimes();
@@ -54,6 +62,47 @@ void Throws<T>(Action action, string name)
     {
         Check(error is T, $"{name}: {error.GetType().Name}");
     }
+}
+
+// Properties are listed by their accessors. Nullable reference types are not listed.
+List<string> PublicApi()
+{
+    const BindingFlags Declared =
+        BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+    var lines = new List<string>();
+    foreach (var type in typeof(Schedule).Assembly.GetExportedTypes().OrderBy(type => type.FullName, StringComparer.Ordinal))
+    {
+        var modifiers = (type.IsAbstract ? "abstract " : "") + (type.IsSealed ? "sealed " : "");
+        // An enum's interfaces are the runtime's, not ours.
+        var interfaces = type.GetInterfaces().Where(_ => !type.IsEnum).Select(i => $"{i}").Order(StringComparer.Ordinal);
+        lines.Add($"{modifiers}{type} : {string.Join(", ", interfaces.Prepend($"{type.BaseType}"))}");
+        lines.AddRange(type.GetMembers(Declared)
+            .Where(member => member is MethodBase or FieldInfo)
+            .Select(member => "    " + Member(member))
+            .Order(StringComparer.Ordinal));
+    }
+
+    return lines;
+
+    static string Member(MemberInfo member)
+    {
+        if (member is FieldInfo field)
+        {
+            return $"{field.FieldType} {field.Name}" + (field.IsLiteral ? $" = {field.GetRawConstantValue()}" : "");
+        }
+
+        var method = (MethodBase)member;
+        var result = (method as MethodInfo)?.ReturnParameter;
+        var names = result?.GetCustomAttribute<TupleElementNamesAttribute>()?.TransformNames;
+        return (method.IsStatic ? "static " : "")
+            + (result is null ? "" : $"{result.ParameterType} ")
+            + (names is null ? "" : $"({string.Join(", ", names)}) ")
+            + $"{method.Name}({string.Join(", ", method.GetParameters().Select(Parameter))})";
+    }
+
+    static string Parameter(ParameterInfo parameter) =>
+        $"{parameter.ParameterType} {parameter.Name}"
+            + (parameter.HasDefaultValue ? $" = {parameter.DefaultValue ?? "null"}" : "");
 }
 
 void ErrorMapping()

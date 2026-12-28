@@ -1,0 +1,70 @@
+abstract sealed Workclock.HolidayRules : System.Object
+    static System.Collections.Generic.IReadOnlyList`1[System.DateOnly] Expand(System.String groupJson)
+sealed Workclock.InternalErrorException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.InvalidArgumentException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.InvalidHolidayRuleException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.InvalidJsonException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.InvalidValueException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.LimitExceededException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.NoWorkingTimeException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.OutOfRangeException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.Roll : System.Enum
+    System.Int32 value__
+    Workclock.Roll Following = 0
+    Workclock.Roll ModifiedFollowing = 2
+    Workclock.Roll ModifiedPreceding = 3
+    Workclock.Roll Preceding = 1
+sealed Workclock.Schedule : System.Object, System.IDisposable
+    System.Boolean IsBusinessDay(System.DateOnly date)
+    System.Boolean IsWorking(System.DateTime t)
+    System.Boolean IsWorking(System.DateTimeOffset t)
+    System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset]] (Start, End) HoursOn(System.DateOnly date)
+    System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset]] (Start, End) Periods(System.DateTime a, System.DateTime b)
+    System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset]] (Start, End) Periods(System.DateTime a, System.DateTimeOffset b)
+    System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset]] (Start, End) Periods(System.DateTimeOffset a, System.DateTime b)
+    System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset]] (Start, End) Periods(System.DateTimeOffset a, System.DateTimeOffset b)
+    System.DateOnly AddBusinessDays(System.DateOnly date, System.Int64 n, Workclock.Roll roll = Following)
+    System.DateOnly BusinessDateOf(System.DateTime t, System.Nullable`1[System.TimeOnly] cutoff = null)
+    System.DateOnly BusinessDateOf(System.DateTimeOffset t, System.Nullable`1[System.TimeOnly] cutoff = null)
+    System.DateTimeOffset Add(System.DateTime t, System.TimeSpan duration)
+    System.DateTimeOffset Add(System.DateTimeOffset t, System.TimeSpan duration)
+    System.DateTimeOffset Sub(System.DateTime t, System.TimeSpan duration)
+    System.DateTimeOffset Sub(System.DateTimeOffset t, System.TimeSpan duration)
+    System.Int64 BusinessDays(System.DateOnly a, System.DateOnly b)
+    System.Nullable`1[System.DateTimeOffset] NextChange(System.DateTime t)
+    System.Nullable`1[System.DateTimeOffset] NextChange(System.DateTimeOffset t)
+    System.Nullable`1[System.DateTimeOffset] PreviousChange(System.DateTime t)
+    System.Nullable`1[System.DateTimeOffset] PreviousChange(System.DateTimeOffset t)
+    System.TimeSpan Between(System.DateTime a, System.DateTime b)
+    System.TimeSpan Between(System.DateTime a, System.DateTimeOffset b)
+    System.TimeSpan Between(System.DateTimeOffset a, System.DateTime b)
+    System.TimeSpan Between(System.DateTimeOffset a, System.DateTimeOffset b)
+    System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset] (Start, End) NextPeriod(System.DateTime t)
+    System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset] (Start, End) NextPeriod(System.DateTimeOffset t)
+    System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset] (Start, End) PreviousPeriod(System.DateTime t)
+    System.ValueTuple`2[System.DateTimeOffset,System.DateTimeOffset] (Start, End) PreviousPeriod(System.DateTimeOffset t)
+    System.Void Dispose()
+    Workclock.Status Status(System.DateTime t)
+    Workclock.Status Status(System.DateTimeOffset t)
+    static Workclock.Schedule FromJson(System.String json)
+sealed Workclock.Status : System.Object, System.IEquatable`1[Workclock.Status]
+    .ctor(System.Boolean IsOpen, System.Nullable`1[System.DateTimeOffset] ClosesAt, System.Nullable`1[System.DateTimeOffset] OpensAt)
+    System.Boolean Equals(System.Object obj)
+    System.Boolean Equals(Workclock.Status other)
+    System.Boolean get_IsOpen()
+    System.Int32 GetHashCode()
+    System.Nullable`1[System.DateTimeOffset] get_ClosesAt()
+    System.Nullable`1[System.DateTimeOffset] get_OpensAt()
+    System.String ToString()
+    System.Void Deconstruct(System.Boolean& IsOpen, System.Nullable`1[System.DateTimeOffset]& ClosesAt, System.Nullable`1[System.DateTimeOffset]& OpensAt)
+    System.Void set_ClosesAt(System.Nullable`1[System.DateTimeOffset] value)
+    System.Void set_IsOpen(System.Boolean value)
+    System.Void set_OpensAt(System.Nullable`1[System.DateTimeOffset] value)
+    Workclock.Status <Clone>$()
+    static System.Boolean op_Equality(Workclock.Status left, Workclock.Status right)
+    static System.Boolean op_Inequality(Workclock.Status left, Workclock.Status right)
+sealed Workclock.UnknownZoneException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.UnsupportedOperationException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+sealed Workclock.UnsupportedVersionException : Workclock.WorkclockException, System.Runtime.Serialization.ISerializable
+abstract Workclock.WorkclockException : System.Exception, System.Runtime.Serialization.ISerializable
+    System.String get_Code()

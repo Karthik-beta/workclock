@@ -408,6 +408,19 @@ accepted input, a limit, the schedule schema or a shared-fixture answer.
 Additions pass. For an intended change, and after adding to the contract before
 a release, run it with `--update` and review the diff of the baseline.
 
+### Language packages
+
+CI compares the public API of each package with a snapshot
+([ADR 0031](docs/adr/0031-language-packages-for-1-0.md)). After an intended
+change, write the list again from the repository root and review its diff. Java
+needs a jar of the compiled classes:
+
+```sh
+dotnet run --project dotnet/Workclock.Tests -- api > dotnet/public-api.txt
+ruby ruby/test/test.rb api > ruby/public-api.txt
+bash java/public-api.sh workclock.jar > java/public-api.txt
+```
+
 ### Workflows
 
 CI checks `.github/` with [zizmor](https://docs.zizmor.sh) for security
