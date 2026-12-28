@@ -23,7 +23,9 @@ the same files that the pull request just tested.
   issue.
 - `release.yml` stops at a tag whose commit has no green full run, before it
   builds or publishes anything.
-- The quick checks run first, and nothing else starts until they pass.
+- The quick checks run first, and nothing else starts until they pass. On a pull
+  request from a fork everything starts anyway, so that a new contributor sees
+  the test results next to a formatting mistake.
 - External links are checked weekly, not on pull requests, because other sites
   break and slow down without a change here.
 

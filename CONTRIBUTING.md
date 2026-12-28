@@ -179,9 +179,10 @@ packaging, run only in CI, and only for changes that can affect them. The table
 in [`.github/scripts/ci_jobs.py`](.github/scripts/ci_jobs.py) maps each path to
 groups of jobs: documentation runs the quick `lint` job and the tests that read
 it, a binding runs its own checks, and any path the table does not list runs
-every group. `lint` runs first, and the others start only if it passes. `ci-ok`
-fails if a job the table asks for did not pass. A new path or job needs a row or
-group there, which `ci_jobs_test.py` checks.
+every group. `lint` runs first, and the others start only if it passes, except
+on a pull request from a fork, where they always start. `ci-ok` fails if `lint`
+or a job the table asks for did not pass. A new path or job needs a row or group
+there, which `ci_jobs_test.py` checks.
 
 A pull request, and each push to `main`, tests on the oldest and newest
 supported versions on Linux and on one macOS and one Windows runner. A full run
