@@ -73,8 +73,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          for test in cache_check changelog ci_jobs ci_report contract_check full_run package_check pr_bot public_api registry_readme study support_check; do
-            python3 ".github/scripts/${test}_test.py" || status=1
+          for test in .github/scripts/*_test.py; do
+            python3 "$test" || status=1
           done
           exit "$status"
       # Checks every lockfile (Rust, Python, npm) against the OSV database;
