@@ -24,7 +24,9 @@ from ci_jobs import (
     FULL_ONLY,
     GROUPS,
     LEGS,
+    PULL_REQUEST_ONLY,
     READ_BY_NAME,
+    SHARED_TESTS,
     TABLE,
     groups_for,
     jobs_for,
@@ -58,13 +60,14 @@ CASES = {
     "website/app/docs/[[...slug]]/page.tsx": "website",
     "crates/workclock/src/engine.rs": ENGINE,
     "crates/workclock/tests/engine.rs": "rust",
-    "crates/workclock/tests/support/oracle.rs": ENGINE,
+    "crates/workclock/tests/support/oracle.rs": SHARED_TESTS,
     "crates/workclock/benches/instructions.rs": "rust counts",
     "crates/workclock/examples/sla.rs": "rust",
-    "tests/fixtures/design_examples.json": ENGINE,
+    "tests/fixtures/design_examples.json": SHARED_TESTS,
     "Cargo.lock": ENGINE,
     "fuzz/fuzz_targets/operations.rs": "fuzz",
-    "crates/workclock-ffi/src/abi.rs": "rust ffi fuzz replay bindings",
+    "crates/workclock-ffi/src/abi.rs": "rust ffi fuzz replay bindings answers",
+    "crates/workclock-ffi/tests/client.c": "rust ffi fuzz replay bindings",
     "crates/workclock-ffi/benches/c_abi.c": "rust",
     "dotnet/Workclock/Workclock.csproj": "bindings",
     "ruby/lib/workclock.rb": "bindings",
@@ -80,6 +83,7 @@ CASES = {
     "js/test/support/fixture.ts": "js replay",
     ".github/workflows/bindings.yml": "bindings",
     ".github/scripts/run-host-matrix.sh": "js python",
+    ".github/scripts/answers.py": "answers",
     # No row matches these, so they run everything.
     ".github/workflows/ci.yml": EVERYTHING,
     ".github/workflows/new.yml": EVERYTHING,
@@ -201,11 +205,11 @@ with (
         assert select() == ({"bindings", "website"}, FEW)
         for unknown in ("", "0" * 40):
             os.environ["BEFORE"] = unknown
-            assert select() == (ALL_JOBS, FEW)
+            assert select() == (ALL_JOBS - PULL_REQUEST_ONLY, FEW)
         for event in ("schedule", "workflow_dispatch"):
             os.environ["GITHUB_EVENT_NAME"] = event
             jobs, legs = select()
-            assert jobs == ALL_JOBS | FULL_ONLY
+            assert jobs == (ALL_JOBS | FULL_ONLY) - PULL_REQUEST_ONLY
             assert {job: len(found) for job, found in legs.items()} == {
                 "python-test": 6,
                 "bindings": 4,
@@ -240,12 +244,13 @@ assert set(needed[1].split(", ")) == set(ci) - {"ci-ok", "report"}
 assert "    if: always()\n" in ci["ci-ok"]
 
 # The account runs 20 jobs at once, so a change to the engine takes no more:
-# lint, ci-ok, the chosen jobs with their legs, and in bindings.yml an archive
-# for each platform and the packages.
+# the chosen jobs with their legs, and in bindings.yml an archive for each
+# platform and the packages. lint is over before they start, and ci-ok waits
+# for them all.
 archives = workflow_jobs("c-package.yml")["package"].count("            target: ")
-runners = 2 + archives + 1
+runners = archives + 1
 runners += sum(len(FEW.get(job, [job])) for job in jobs_for([("M", "Cargo.lock")]))
-assert (archives, runners) == (4, 20), f"{runners} jobs for a change to the engine"
+assert (archives, runners) == (4, 19), f"{runners} jobs for a change to the engine"
 
 # The fuzz job restores the corpus of every target.
 targets = subprocess.run(

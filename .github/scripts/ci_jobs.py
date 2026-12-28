@@ -5,7 +5,8 @@
 
 A pull request or a push to main needs the jobs that the files it changes can
 affect; a file that no row of TABLE matches needs every job. A full run, which
-is any other event, adds the FULL_ONLY jobs and the other LEGS.
+is any other event, adds the FULL_ONLY jobs and the other LEGS. Only pull
+requests have the PULL_REQUEST_ONLY jobs.
 
 `select` writes the choice to GITHUB_OUTPUT. `check`, run by the ci-ok job, fails
 unless each chosen job passed and every other job was skipped.
@@ -34,15 +35,21 @@ GROUPS = {
     "website": {"website"},
     "examples": {"doc-examples"},
     "bindings": {"bindings"},
+    "answers": {"answers"},
 }
 EVERYTHING = " ".join(GROUPS)
 # The website uses the engine and the fixture only through what js/ and
 # website/ build. website.yml builds it again for each such change on main, and
 # full runs check it.
 ENGINE = " ".join(group for group in GROUPS if group != "website")
+# The engine's fixtures and shared test code cannot change its answers.
+SHARED_TESTS = " ".join(group for group in ENGINE.split() if group != "answers")
 
 # Jobs that only full runs have.
 FULL_ONLY = {"test", "python-free-threaded", "reproducible"}
+
+# Jobs that compare a pull request with main.
+PULL_REQUEST_ONLY = {"answers"}
 
 # The matrix of a job on pull requests and pushes, and what full runs add.
 LEGS: dict[str, tuple[list[object], list[object]]] = {
@@ -98,6 +105,7 @@ TABLE: list[tuple[str, str]] = [
     (".github/workflows/conformance.yml .github/workflows/fuzz.yml", ""),
     (".github/workflows/links.yml .github/scripts/full_run*.py", ""),
     (".github/scripts/cache_check*.py", ""),
+    (".github/scripts/answers*.py", "answers"),
     (".github/scripts/ci_report*.py .github/scripts/commits-check.sh", ""),
     (".github/workflows/pr-bot.yml .github/scripts/pr_bot*.py", ""),
     (".github/scripts/land*.py", ""),
@@ -123,15 +131,21 @@ TABLE: list[tuple[str, str]] = [
     ("spec/baseline-v1.json", ""),
     (".cargo/mutants.toml verification/*", ""),
     # The engine. Every binding is built from its sources and fixtures.
-    ("crates/workclock/tests/support/*", ENGINE),
-    ("crates/workclock/tests/conformance.rs", ENGINE),
+    ("crates/workclock/tests/support/*", SHARED_TESTS),
+    ("crates/workclock/tests/conformance.rs", SHARED_TESTS),
+    ("tests/fixtures/replay_c_abi.py", ENGINE),
     ("crates/workclock/tests/*", "rust"),
     ("crates/workclock/benches/*", "rust counts"),
     ("crates/workclock/examples/*", "rust"),
-    ("crates/workclock/* Cargo.toml Cargo.lock tests/fixtures/*", ENGINE),
+    ("crates/workclock/public-api.txt tests/fixtures/*", SHARED_TESTS),
+    ("crates/workclock/* Cargo.toml Cargo.lock", ENGINE),
     ("fuzz/*", "fuzz"),
     # The bindings.
     ("crates/workclock-ffi/benches/* crates/workclock-ffi/examples/*", "rust"),
+    (
+        "crates/workclock-ffi/src/* crates/workclock-ffi/Cargo.toml",
+        "rust ffi fuzz replay bindings answers",
+    ),
     ("crates/workclock-ffi/*", "rust ffi fuzz replay bindings"),
     ("dotnet/* ruby/* java/*", "bindings"),
     ("crates/workclock-py/*", "rust types python counts replay"),
@@ -217,13 +231,17 @@ def select() -> tuple[set[str], dict[str, list[object]]]:
     """Return the jobs this run needs and the matrix of each job that has one."""
     everything = without_repeats(set().union(*GROUPS.values()))
     if os.environ["GITHUB_EVENT_NAME"] not in ("pull_request", "push"):
-        return everything | FULL_ONLY, {job: a + b for job, (a, b) in LEGS.items()}
+        jobs = (everything | FULL_ONLY) - PULL_REQUEST_ONLY
+        return jobs, {job: a + b for job, (a, b) in LEGS.items()}
     legs = {job: pull_request for job, (pull_request, _) in LEGS.items()}
     try:
-        return jobs_for(changed_files()), legs
+        jobs = jobs_for(changed_files())
     except (subprocess.CalledProcessError, ValueError) as error:
         print(f"::warning::running every job, because the changes are unknown: {error}")
-        return everything, legs
+        jobs = everything
+    if os.environ["GITHUB_EVENT_NAME"] == "push":
+        jobs -= PULL_REQUEST_ONLY
+    return jobs, legs
 
 
 def problems(needs: dict[str, dict[str, object]]) -> list[str]:

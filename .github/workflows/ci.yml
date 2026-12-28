@@ -457,6 +457,35 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # Asks main's engine and the pull request's the same 300,000 questions, and
+  # shows which answers differ. If some do, it fails unless a changelog fragment
+  # says so; on a contributor's fork it only says so, and a maintainer adds the
+  # fragment.
+  answers:
+    needs: lint
+    if: contains(fromJSON(needs.lint.outputs.jobs), 'answers')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      # The first parent of the merge commit is main as it is tested here.
+      - name: Compare the answers with main's
+        env:
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
+        run: python3 .github/scripts/answers.py compare HEAD^1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: answers
+          path: target/answers/answers.json
+          if-no-files-found: ignore
+
   # A minute per target, all at once on the runner's four cores; fuzz.yml runs
   # them longer every night.
   fuzz:
@@ -864,7 +893,7 @@ jobs:
   ci-ok:
     # A skipped required check counts as passed, so this one always runs.
     if: always()
-    needs: [lint, static, test, coverage, ffi, instructions, fuzz, python-test, python-free-threaded, wasm, doc-examples, website, reproducible, bindings]
+    needs: [lint, static, test, coverage, ffi, instructions, answers, fuzz, python-test, python-free-threaded, wasm, doc-examples, website, reproducible, bindings]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

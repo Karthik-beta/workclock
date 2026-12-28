@@ -17,7 +17,8 @@ the same files that the pull request just tested.
 
 - A pull request and a push to `main` run the jobs their files can affect, on
   Linux with the oldest and newest supported versions and on one macOS and one
-  Windows runner. `ci_jobs_test.py` keeps a change to the engine within 20 jobs.
+  Windows runner. `ci_jobs_test.py` keeps a change to the engine within 20 jobs
+  at once.
 - A full run has every job on every platform. It runs every night on `main`, and
   by hand on any branch or tag. If it fails on `main`, it opens or updates one
   issue.
