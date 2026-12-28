@@ -76,10 +76,12 @@ database that has been tampered with.
 
 ## Evidence
 
-- CI on every push to `main` and every pull request that changes the engine:
+- CI every night, before each release and on every change to the engine:
   tests in three languages against the shared examples, property tests against
   a brute-force oracle, fuzzing, clippy (pedantic) and a 90% line coverage
-  floor. Other pull requests run the checks their files can affect
+  floor. The nightly and release runs cover every supported platform; a change
+  runs on a part of them ([ADR 0032](adr/0032-reduced-and-full-ci-runs.md)), and
+  only the checks its files can affect
   ([`ci_jobs.py`](../.github/scripts/ci_jobs.py)). `cargo deny` and CodeQL run
   on every pull request.
 - C ABI CI is configured to generate the header and exercise the static and
