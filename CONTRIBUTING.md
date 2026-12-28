@@ -1,7 +1,23 @@
 # Contributing to workclock
 
-Thanks for helping. By participating you agree to the
+Thanks for helping. First-time contributors are welcome, and small changes such
+as a typo or a clearer sentence count. By participating you agree to the
 [code of conduct](CODE_OF_CONDUCT.md).
+
+## Your first pull request
+
+1. Fork the repository and make your change on a branch.
+2. If you changed code, run the tests of the language you touched:
+   [Rust](#rust), [Python](#python) or [JavaScript](#javascript). You don't need
+   the other toolchains; CI runs the rest.
+3. Commit with `git commit -s`, which adds the [sign-off](#sign-off) line.
+4. Open a pull request and say what you changed and why.
+
+That is enough. The rest of this page is reference, and you don't need to read
+it first. If a check fails and you don't see why, or you don't know how to test
+something, open the pull request anyway and ask there. A maintainer can help
+with, or finish, the commit titles, the changelog entry, the documentation and
+the other languages.
 
 ## Find something to work on
 
@@ -10,20 +26,24 @@ Thanks for helping. By participating you agree to the
   are small and say where to start and how to check the result.
 - [help wanted](https://github.com/Karthik-beta/workclock/labels/help%20wanted)
   issues are larger.
-- Comment on an issue before starting so two people don't do the same work,
-  and ask in [Discussions](https://github.com/Karthik-beta/workclock/discussions)
-  if anything is unclear.
+- For anything larger than a small fix, comment on the issue first so two people
+  don't do the same work. A small fix needs no issue.
+- If anything is unclear, ask in
+  [Discussions](https://github.com/Karthik-beta/workclock/discussions).
 
 ## Ground rules
 
-- **No fix without a failing test.** A bug fix starts with a test that fails on
-  the current code. Upstream businesstimedelta issues are first reproduced
-  against businesstimedelta 1.0.1. Include the issue number in the regression
-  test name so a failure points back to the report. For example, a Python
-  test for issue #123 could be named `test_issue_123_skips_a_holiday`.
+These are what a change meets by the time it is merged, not what you need before
+you open a pull request.
+
+- **No fix without a failing test.** A bug fix comes with a test that fails on
+  the current code. If you can't write one, describe how to reproduce the bug.
+  Upstream businesstimedelta issues are first reproduced against
+  businesstimedelta 1.0.1. Include the issue number in the regression test name
+  so a failure points back to the report. For example, a Python test for issue #123 could be named `test_issue_123_skips_a_holiday`.
 - **New functionality comes with tests.** A new feature adds its DESIGN.md
-  examples to the shared fixture and tests in every binding it reaches, in
-  the same pull request.
+  examples to the shared fixture and tests in every binding it reaches. You can
+  start with one language.
 - **Never weaken a test to make it pass.** If a test disagrees with the spec in
   `DESIGN.md`, raise it in the PR instead.
 - **Discuss first** before adding a dependency or renaming public API.
