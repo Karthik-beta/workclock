@@ -307,6 +307,13 @@ jobs:
           mv "$dll.away" "$dll"
 
           "${pack[@]}"
+      # Renaming the module after a release would break every module that requires it.
+      - name: Check the module name
+        run: |
+          version="$(sed -n 's|^  <version>\(.*\)</version>.*|\1|p' java/pom.xml)"
+          module="$(jar --describe-module --file "$RUNNER_TEMP/jar/workclock-$version.jar")"
+          echo "$module"
+          grep -q '^io\.github\.karthikbeta\.workclock\(@[^ ]*\)\? automatic$' <<< "$module"
       # The release signs with the maintainer's key; this one is thrown away.
       - name: Check that the Maven Central bundle can be made
         run: |

@@ -14,7 +14,8 @@ runtime dependency. It is on Maven Central from version 0.6.0:
 
 The jar carries the native library for `linux-x64`, `linux-arm64` (glibc 2.35 or
 later), `osx-arm64` and `win-x64` (needs the Visual C++ runtime). Run your
-application with `--enable-native-access=ALL-UNNAMED`. The library is extracted
+application with `--enable-native-access=ALL-UNNAMED`, or, on the module path, with
+`--enable-native-access=io.github.karthikbeta.workclock`. The library is extracted
 to a new directory under `java.io.tmpdir`, which must allow loading it; on
 Windows the copy stays there after exit.
 
