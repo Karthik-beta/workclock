@@ -101,7 +101,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           status=0
-          for test in changelog ci_jobs full_run package_check registry_readme study; do
+          for test in cache_check changelog ci_jobs full_run package_check registry_readme study; do
             python3 ".github/scripts/${test}_test.py" || status=1
           done
           exit "$status"
@@ -895,6 +895,9 @@ jobs:
     needs: [lint, static, test, coverage, ffi, instructions, fuzz, python-test, python-free-threaded, wasm, doc-examples, website, reproducible, bindings]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -902,6 +905,13 @@ jobs:
       - env:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 .github/scripts/ci_jobs.py check
+      # Main saves the caches, so its runs show whether they still fit.
+      - name: Look for caches that no longer fit
+        if: ${{ always() && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/cache_check.py
 
   # Opens an issue, or updates the open one, when a full run fails on main.
   report:
