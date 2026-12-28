@@ -11,6 +11,8 @@
     <Authors>Karthik P</Authors>
     <Description>Business-time arithmetic: working hours, breaks, holidays and time zones, on the workclock engine.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://workclock.karthik.nz/docs/languages/dotnet/</PackageProjectUrl>
+    <PackageTags>business-hours;business-days;working-hours;sla;holidays;time-zones</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/Karthik-beta/workclock</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
