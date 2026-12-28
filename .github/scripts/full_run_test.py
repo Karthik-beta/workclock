@@ -16,7 +16,15 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 import full_run
-from full_run import TITLE, failure_body, open_issue, refusal, report, require
+from full_run import (
+    TITLE,
+    failure_body,
+    open_issue,
+    refusal,
+    report,
+    require,
+    write_issue,
+)
 
 
 def run(event: str, conclusion: str | None, number: int = 7) -> dict[str, Any]:
@@ -67,10 +75,6 @@ assert re.findall(r"^- \[([\w-]+)\]", body, re.MULTILINE) == ["fuzz", "website"]
 
 BOT = {"login": "github-actions[bot]"}
 OURS = {"number": 5, "title": TITLE, "user": BOT}
-assert (
-    open_issue([{**OURS, "user": {"login": "someone"}}, {**OURS, "title": "x"}]) is None
-)
-assert open_issue([{**OURS, "title": "x", "number": 4}, OURS]) == 5
 
 # The commands, end to end but for the network.
 calls: list[tuple[str, str, Any]] = []
@@ -84,6 +88,14 @@ def fake(path: str, method: str = "GET", body: dict[str, Any] | None = None) -> 
 
 
 full_run.api = fake
+answers["GET", "issues"] = [
+    {**OURS, "user": {"login": "someone"}},
+    {**OURS, "title": "x"},
+]
+assert open_issue(TITLE) is None
+answers["GET", "issues"].append(OURS)
+assert open_issue(TITLE) == OURS
+
 os.environ |= {
     "GITHUB_REPOSITORY": "o/r",
     "GITHUB_SERVER_URL": "https://example.org",
@@ -112,6 +124,10 @@ for issues, method, path in (([], "POST", "issues"), ([OURS], "PATCH", "issues/5
         assert report() == 0
     assert calls[-1][:2] == (method, path)
     assert "abc123" in calls[-1][2]["body"]
+answers["GET", "issues"] = []
+with contextlib.redirect_stdout(io.StringIO()):
+    write_issue(TITLE, "", create=False)
+assert calls[-1][0] == "GET"
 
 # release.yml asks before anything else starts.
 release = Path(".github/workflows/release.yml").read_text(encoding="utf-8")

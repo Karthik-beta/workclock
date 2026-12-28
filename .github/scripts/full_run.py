@@ -62,20 +62,6 @@ def failure_body(jobs: list[dict[str, Any]], commit: str, run_url: str) -> str:
     )
 
 
-def open_issue(issues: list[dict[str, Any]]) -> int | None:
-    """Return the number of the issue that an earlier report opened."""
-    # Anyone can open an issue with this title, so the author counts too.
-    return next(
-        (
-            issue["number"]
-            for issue in issues
-            if issue["title"] == TITLE
-            and issue["user"]["login"] == "github-actions[bot]"
-        ),
-        None,
-    )
-
-
 def api(path: str, method: str = "GET", body: dict[str, Any] | None = None) -> Any:  # noqa: ANN401
     """Call the GitHub API for this repository."""
     command = ["gh", "api", "--method", method]
@@ -89,6 +75,30 @@ def api(path: str, method: str = "GET", body: dict[str, Any] | None = None) -> A
         encoding="utf-8",
     ).stdout
     return json.loads(out)
+
+
+def open_issue(title: str) -> dict[str, Any] | None:
+    """Return the open issue that an earlier report wrote."""
+    # Anyone can open an issue with this title, so the author counts too.
+    return next(
+        (
+            issue
+            for issue in api("issues?state=open&labels=area:ci&per_page=100")
+            if issue["title"] == title
+            and issue["user"]["login"] == "github-actions[bot]"
+        ),
+        None,
+    )
+
+
+def write_issue(title: str, body: str, *, create: bool = True) -> None:
+    """Update the open issue with this title, or open one."""
+    if issue := open_issue(title):
+        api(f"issues/{issue['number']}", "PATCH", {"body": body})
+    elif create:
+        new = {"title": title, "body": body, "labels": ["type:bug", "area:ci"]}
+        issue = api("issues", "POST", new)
+    print(f"reported in #{issue['number']}" if issue else "nothing to report")
 
 
 def require() -> int:
@@ -120,13 +130,7 @@ def report() -> int:
     body = failure_body(
         jobs, os.environ["GITHUB_SHA"], f"{server}/{repository}/actions/runs/{run}"
     )
-    number = open_issue(api("issues?state=open&labels=area:ci&per_page=100"))
-    if number is None:
-        issue = {"title": TITLE, "body": body, "labels": ["type:bug", "area:ci"]}
-        number = api("issues", "POST", issue)["number"]
-    else:
-        api(f"issues/{number}", "PATCH", {"body": body})
-    print(f"reported in #{number}")
+    write_issue(TITLE, body)
     return 0
 
 
