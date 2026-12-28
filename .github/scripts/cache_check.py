@@ -10,10 +10,10 @@ ci-ok job runs this on main. It only warns.
 
 import os
 import re
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+import ci_report
 from full_run import api
 
 ALLOWED = 10
@@ -30,10 +30,8 @@ def compiled(log: str) -> int:
 
 
 def job_log(job: dict[str, Any]) -> str:
-    """Return the log of a finished job, or nothing if GitHub does not have it."""
-    path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job['id']}/logs"
-    out = subprocess.run(["gh", "api", path], stdout=subprocess.PIPE, check=False)
-    return out.stdout.decode(errors="replace")
+    """Return the log of a finished job, or nothing if gh cannot give it."""
+    return ci_report.job_log(job["id"])
 
 
 def main() -> None:

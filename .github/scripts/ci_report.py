@@ -465,10 +465,21 @@ def failure(check: Check, job: str, step: str, lines: list[str]) -> dict[str, An
 
 
 def job_log(job: int) -> str:
-    """Return the log of a job, or nothing if GitHub does not have it."""
+    """Return the log of a job, or nothing, and say why, if gh cannot give it."""
     path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/jobs/{job}/logs"
-    out = subprocess.run(["gh", "api", path], capture_output=True, check=False)
-    return "" if out.returncode else out.stdout.decode(errors="replace")
+    command = ["gh", "api", path]
+    # gh 2.97 and later refuses a log with colour codes without this flag, and
+    # an older gh does not know it. step_log takes the codes out.
+    out = subprocess.run(
+        [*command, "--allow-escape-sequences"], capture_output=True, check=False
+    )
+    if out.returncode and b"unknown flag" in out.stderr:
+        out = subprocess.run(command, capture_output=True, check=False)
+    if out.returncode:
+        reason = clean(out.stderr.decode(errors="replace").strip())
+        print(f"no log of job {job}: {reason}", file=sys.stderr)
+        return ""
+    return out.stdout.decode(errors="replace")
 
 
 def job_failures(
