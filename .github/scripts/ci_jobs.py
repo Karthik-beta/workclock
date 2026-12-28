@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Karthik P
 # SPDX-License-Identifier: MIT
-"""Decides which jobs of ci.yml a pull request needs, from the files it changes.
+"""Decides which jobs of ci.yml a run needs, and on which platforms.
 
-`select` writes the jobs to GITHUB_OUTPUT. `check`, run by the ci-ok job, fails
-unless each of them passed and every other job was skipped. Pushes to main run
-every job, and so does a file that no row of TABLE matches.
+A pull request or a push to main needs the jobs that the files it changes can
+affect; a file that no row of TABLE matches needs every job. A full run, which
+is any other event, adds the FULL_ONLY jobs and the other LEGS.
+
+`select` writes the choice to GITHUB_OUTPUT. `check`, run by the ci-ok job, fails
+unless each chosen job passed and every other job was skipped.
 """
 
 import json
@@ -15,31 +18,56 @@ import sys
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
 
-# Jobs that always run, on every pull request and push.
-ALWAYS = {"changes", "lint"}
+# Jobs that always run. The others start only when they pass.
+ALWAYS = {"lint"}
 
-# Each group of checks and its jobs in ci.yml. The last three are jobs of
-# bindings.yml, which builds the native libraries whenever it runs.
+# Each group of checks and its jobs in ci.yml.
 GROUPS = {
-    "rust": {"clippy", "test", "docs"},
-    "core": {"coverage", "msrv", "semver"},
+    "rust": {"static", "coverage"},
     "counts": {"instructions"},
     "fuzz": {"fuzz"},
-    "ffi": {"ffi-c", "ffi-miri", "ffi-asan"},
-    "types": {"python-lint"},
-    "python": {"python-test", "python-free-threaded"},
-    "wheel": {"reproducible"},
+    "ffi": {"ffi"},
+    "types": {"static"},
+    "python": {"python-test"},
     "js": {"wasm"},
-    "replay": {"replay"},
+    "replay": {"wasm"},
     "website": {"website"},
     "examples": {"doc-examples"},
-    "native": {"bindings"},
-    "dotnet": {"bindings", "dotnet-package"},
-    "ruby": {"bindings", "ruby-package"},
-    "java": {"bindings", "java-package"},
+    "bindings": {"bindings"},
 }
 EVERYTHING = " ".join(GROUPS)
-BINDINGS = "native dotnet ruby java"
+# The website uses the engine and the fixture only through what js/ and
+# website/ build. website.yml builds it again for each such change on main, and
+# full runs check it.
+ENGINE = " ".join(group for group in GROUPS if group != "website")
+
+# Jobs that only full runs have.
+FULL_ONLY = {"test", "python-free-threaded", "reproducible"}
+
+# The matrix of a job on pull requests and pushes, and what full runs add.
+LEGS: dict[str, tuple[list[object], list[object]]] = {
+    # Linux on the oldest and the newest Python, the other systems on one each.
+    "python-test": (
+        [
+            {"os": "ubuntu-latest", "python": "3.11"},
+            {"os": "ubuntu-latest", "python": "3.15"},
+            {"os": "macos-latest", "python": "3.15"},
+            {"os": "windows-latest", "python": "3.11"},
+        ],
+        [
+            {"os": "macos-latest", "python": "3.11"},
+            {"os": "windows-latest", "python": "3.15"},
+        ],
+    ),
+    # Where bindings.yml tests the packages.
+    "bindings": (
+        ["ubuntu-latest", "macos-latest", "windows-latest"],
+        ["ubuntu-24.04-arm"],
+    ),
+}
+
+# The jobs that together run every test of doc-examples.
+SUITES = {"coverage", "python-test", "wasm"}
 
 # Paths and the groups that can notice a change to them; the first match wins,
 # and `*` also matches `/`. An empty row leaves only the ALWAYS jobs, which
@@ -63,15 +91,16 @@ TABLE: list[tuple[str, str]] = [
     (".github/CODEOWNERS .github/allowed_signers .github/dependabot.yml", ""),
     (".github/scorecard-baseline.json", ""),
     # Workflows and scripts. ci.yml and this script match no row.
-    (".github/workflows/bindings.yml .github/workflows/c-package.yml", BINDINGS),
+    (".github/workflows/bindings.yml .github/workflows/c-package.yml", "bindings"),
     (".github/workflows/benchmarks.yml .github/workflows/build.yml", ""),
     (".github/workflows/c-abi-benchmark.yml .github/workflows/codeql.yml", ""),
     (".github/workflows/conformance.yml .github/workflows/fuzz.yml", ""),
+    (".github/workflows/links.yml .github/scripts/full_run*.py", ""),
     (".github/workflows/deep-properties.yml .github/workflows/kani.yml", ""),
     (".github/workflows/mutants.yml .github/workflows/registry-check.yml", ""),
     (".github/workflows/release.yml .github/workflows/scorecard.yml", ""),
     (".github/workflows/verus.yml .github/workflows/website.yml", ""),
-    (".github/scripts/licenses*.py", BINDINGS),
+    (".github/scripts/licenses*.py .github/scripts/test-gem.sh", "bindings"),
     (".github/scripts/changelog*.py", "types"),
     (".github/scripts/npm-install-check.sh", "js"),
     (".github/scripts/replay-conformance.sh", "replay"),
@@ -84,21 +113,19 @@ TABLE: list[tuple[str, str]] = [
     (".github/scripts/install-check.sh", ""),
     (".cargo/mutants.toml verification/*", ""),
     # The engine. Every binding is built from its sources and fixtures.
-    ("crates/workclock/tests/support/*", EVERYTHING),
-    ("crates/workclock/tests/conformance.rs", EVERYTHING),
-    ("crates/workclock/tests/*", "rust core"),
+    ("crates/workclock/tests/support/*", ENGINE),
+    ("crates/workclock/tests/conformance.rs", ENGINE),
+    ("crates/workclock/tests/*", "rust"),
     ("crates/workclock/benches/*", "rust counts"),
     ("crates/workclock/examples/*", "rust"),
-    ("crates/workclock/* Cargo.toml Cargo.lock tests/fixtures/*", EVERYTHING),
+    ("crates/workclock/* Cargo.toml Cargo.lock tests/fixtures/*", ENGINE),
     ("fuzz/*", "fuzz"),
     # The bindings.
     ("crates/workclock-ffi/benches/* crates/workclock-ffi/examples/*", "rust"),
-    ("crates/workclock-ffi/*", f"rust ffi fuzz replay {BINDINGS}"),
-    ("dotnet/*", "dotnet"),
-    ("ruby/*", "ruby"),
-    ("java/*", "java"),
-    ("crates/workclock-py/*", "rust types python wheel counts replay"),
-    ("python/* pyproject.toml uv.lock", "types python wheel counts replay"),
+    ("crates/workclock-ffi/*", "rust ffi fuzz replay bindings"),
+    ("dotnet/* ruby/* java/*", "bindings"),
+    ("crates/workclock-py/*", "rust types python counts replay"),
+    ("python/* pyproject.toml uv.lock", "types python counts replay"),
     (
         "tests/python/replay_conformance.py tests/python/support/*",
         "types python replay",
@@ -143,37 +170,50 @@ def jobs_for(changes: Iterable[tuple[str, str]]) -> set[str]:
         found = groups_for(path, deleted=status == "D")
         print(f"{status} {path}: {' '.join(sorted(found)) or 'lint only'}")
         groups |= found
-    return set().union(*(GROUPS[group] for group in groups))
+    return without_repeats(set().union(*(GROUPS[group] for group in groups)))
+
+
+def without_repeats(jobs: set[str]) -> set[str]:
+    """Leave out doc-examples when the full suites run its tests too."""
+    return jobs - {"doc-examples"} if jobs >= SUITES else jobs
 
 
 def changed_files() -> list[tuple[str, str]]:
-    """Return what the checked-out merge commit changes on the base branch."""
+    """Return what the checked-out commit changes on the base branch."""
+    base = os.environ.get("BEFORE")
+    if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+        # A checkout that is not a pull request's merge commit has no second parent.
+        subprocess.run(["git", "rev-parse", "--verify", "HEAD^2"], check=True)
+        base = "HEAD^1"
+    # A push that creates the branch has no commit before it, only zeros.
+    subprocess.run(["git", "rev-parse", "--verify", f"{base}^{{commit}}"], check=True)
     # Without rename detection, a rename is a deletion and an addition.
-    diff = ["git", "diff", "--name-status", "--no-renames", "-z", "HEAD^1", "HEAD"]
-    # A checkout that is not a pull request's merge commit has no second parent.
-    subprocess.run(["git", "rev-parse", "--verify", "HEAD^2"], check=True)
+    diff = ["git", "diff", "--name-status", "--no-renames", "-z", f"{base}", "HEAD"]
     out = subprocess.run(diff, capture_output=True, check=True, encoding="utf-8").stdout
     fields = out.split("\0")[:-1]
     if not fields:
-        raise ValueError("the pull request changes no files")
+        raise ValueError("no files change")
     return list(zip(fields[::2], fields[1::2], strict=True))
 
 
-def select() -> set[str]:
-    """Return the jobs this run needs: all of them unless a rule says otherwise."""
-    everything = set().union(*GROUPS.values())
-    if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
-        return everything
+def select() -> tuple[set[str], dict[str, list[object]]]:
+    """Return the jobs this run needs and the matrix of each job that has one."""
+    everything = without_repeats(set().union(*GROUPS.values()))
+    if os.environ["GITHUB_EVENT_NAME"] not in ("pull_request", "push"):
+        return everything | FULL_ONLY, {job: a + b for job, (a, b) in LEGS.items()}
+    legs = {job: pull_request for job, (pull_request, _) in LEGS.items()}
     try:
-        return jobs_for(changed_files())
+        return jobs_for(changed_files()), legs
     except (subprocess.CalledProcessError, ValueError) as error:
         print(f"::warning::running every job, because the changes are unknown: {error}")
-        return everything
+        return everything, legs
 
 
 def problems(needs: dict[str, dict[str, object]]) -> list[str]:
     """Return what is wrong with the results of the jobs ci-ok needs."""
-    outputs = needs["changes"]["outputs"]
+    if (lint := needs["lint"]["result"]) != "success":
+        return [f"lint: {lint}, so no other job started"]
+    outputs = needs["lint"]["outputs"]
     selected = ALWAYS | set(
         json.loads(outputs.get("jobs") or "[]") if isinstance(outputs, dict) else []
     )
@@ -187,10 +227,11 @@ def problems(needs: dict[str, dict[str, object]]) -> list[str]:
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["select"]:
-        jobs = json.dumps(sorted(select()))
-        print(f"jobs: {jobs}")
+        jobs, legs = select()
+        chosen = f"jobs={json.dumps(sorted(jobs))}\nlegs={json.dumps(legs)}\n"
+        print(chosen)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            output.write(f"jobs={jobs}\n")
+            output.write(chosen)
     elif sys.argv[1:] == ["check"]:
         errors = problems(json.loads(os.environ["NEEDS"]))
         for error in errors:
