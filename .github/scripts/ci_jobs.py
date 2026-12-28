@@ -97,6 +97,7 @@ TABLE: list[tuple[str, str]] = [
     (".github/workflows/conformance.yml .github/workflows/fuzz.yml", ""),
     (".github/workflows/links.yml .github/scripts/full_run*.py", ""),
     (".github/scripts/cache_check*.py", ""),
+    (".github/scripts/commits-check.sh", ""),
     (".github/workflows/deep-properties.yml .github/workflows/kani.yml", ""),
     (".github/workflows/mutants.yml .github/workflows/registry-check.yml", ""),
     (".github/workflows/release.yml .github/workflows/scorecard.yml", ""),
