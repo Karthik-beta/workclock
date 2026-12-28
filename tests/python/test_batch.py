@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
+from support.warned import points_at
 from workclock import (
     Holidays,
     OutOfRangeError,
@@ -311,7 +312,7 @@ def test_values_read_as_utc_beside_arrays_are_deprecated(nights: Schedule) -> No
         with pytest.warns(DeprecationWarning, match="as UTC with a NumPy array") as w:
             worked = nights.between_many(starts, end)  # type: ignore[call-overload]
         assert worked.tolist() == [timedelta(hours=2)]
-        assert w[0].filename == __file__
+        assert points_at(w[0], __file__)
     with pytest.warns(DeprecationWarning, match="as UTC with a NumPy array"):
         nights.next_change_many(np.array(["2026-01-05T22"]))
 

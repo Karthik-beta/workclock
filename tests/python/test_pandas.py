@@ -14,6 +14,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 import pytest
+from support.warned import points_at
 from workclock import CombinedSchedule, OutOfRangeError, Schedule, WorkDay
 
 LONDON = "Europe/London"
@@ -218,7 +219,7 @@ def test_other_array_types_are_deprecated_sequences(
     for call in calls:
         with pytest.warns(DeprecationWarning, match=r"pass list\(values\)") as caught:
             assert isinstance(call(), list)
-        assert caught[0].filename == __file__
+        assert points_at(caught[0], __file__)
 
 
 def test_series_of_dates_are_deprecated_sequences() -> None:
@@ -244,7 +245,7 @@ def test_dropping_digits_below_a_microsecond_is_deprecated(
     match = "digits below a microsecond, which are dropped"
     with pytest.warns(DeprecationWarning, match=match) as caught:
         assert office.between(fine, end) == 2 * HOUR
-    assert caught[0].filename == __file__
+    assert points_at(caught[0], __file__)
     with pytest.warns(DeprecationWarning, match=match):
         assert office.between_many([fine], [end]) == [2 * HOUR]
     with pytest.warns(DeprecationWarning, match=match):
