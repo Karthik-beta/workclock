@@ -18,6 +18,9 @@ A business-time library: a Rust engine (`crates/workclock`) with Python
 - **Never commit to `main`.** Work on a branch and open a pull request. Use
   small commits in [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
   form, one concern per pull request.
+- **Merge only when the maintainer says so, and with `land.py`**
+  ([Landing pull requests](CONTRIBUTING.md#landing-pull-requests)), never with
+  `gh pr merge --admin`. `ci-ok` does not cover CodeQL, and `--admin` skips it.
 - **Tests first for fixes.** A bug fix starts with a test that fails without
   it. Never weaken, skip or delete a test to make a change pass.
 - **Keep the bindings in step.** A behaviour change updates DESIGN.md, the
