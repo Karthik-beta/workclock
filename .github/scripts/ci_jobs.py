@@ -86,7 +86,7 @@ TABLE: list[tuple[str, str]] = [
     ("docs/* changelog.d/* skills/* study/* spec/*.md tests/fixtures/*.md", ""),
     ("fuzz/README.md dotnet/README.md ruby/README.md java/README.md", ""),
     ("LICENSE NOTICE LICENSES/* crates/workclock/LICENSE REUSE.toml", ""),
-    ("CITATION.cff context7.json deny.toml .coderabbit.yaml .editorconfig", ""),
+    ("CITATION.cff context7.json deny.toml .editorconfig", ""),
     (".github/ISSUE_TEMPLATE/* .github/PULL_REQUEST_TEMPLATE.md", ""),
     (".github/CODEOWNERS .github/allowed_signers .github/dependabot.yml", ""),
     (".github/scorecard-baseline.json", ""),

@@ -114,10 +114,7 @@ with `git rebase --signoff main`.
 
 Every change reaches `main` through a pull request that a maintainer reviews.
 The `main` branch requires a passing `ci-ok` check and one approving review
-of the latest push. CodeRabbit (`.coderabbit.yaml`) reviews each pull request
-and approves it once its comments are resolved; comment `@coderabbitai review`
-to start a review. The maintainer still reads every change before merging.
-A reviewer checks that:
+of the latest push. A reviewer checks that:
 
 - **The behaviour is specified.** A behaviour change updates DESIGN.md and the
   shared fixture, and every binding passes the new examples.
