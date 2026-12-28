@@ -297,7 +297,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: stable
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cbindgen
+        with:
+          path: ~/.cargo/bin/cbindgen
+          key: cbindgen-0.29.4-${{ runner.os }}-${{ runner.arch }}
       - run: cargo install --locked cbindgen@0.29.4
+        if: steps.cbindgen.outputs.cache-hit != 'true'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cbindgen.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cargo/bin/cbindgen
+          key: ${{ steps.cbindgen.outputs.cache-primary-key }}
       - name: Build both library forms and run the C clients against them
         run: |
           cargo build -p workclock-ffi --locked
@@ -369,6 +380,7 @@ jobs:
           fetch-depth: 0
       - run: sudo apt-get update && sudo apt-get install -y valgrind
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        id: rust
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -377,7 +389,7 @@ jobs:
       # The runner refuses a gungraun of any other version than its own, and
       # a pull request may change that version, so base and head each get the
       # runner their Cargo.lock asks for.
-      - name: Install gungraun-runner
+      - name: Choose the versions of gungraun-runner
         id: runner
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -386,10 +398,28 @@ jobs:
             if [ "$side" = base ]; then rev="$BASE"; else rev="$GITHUB_SHA"; fi
             version="$(git show "$rev:Cargo.lock" | awk '/^name = "gungraun"$/ {getline; gsub(/"/, "", $3); v = $3} END {print v}')"
             if [ -z "$version" ]; then continue; fi
-            root="$RUNNER_TEMP/gungraun-runner-$version"
-            cargo install --locked --version "$version" --root "$root" gungraun-runner
-            echo "$side=$root/bin/gungraun-runner" >> "$GITHUB_OUTPUT"
+            echo "$side=$RUNNER_TEMP/gungraun-runner/$version/bin/gungraun-runner" >> "$GITHUB_OUTPUT"
+            echo "$version" >> "$RUNNER_TEMP/versions"
           done
+          echo "versions=$(sort -u "$RUNNER_TEMP/versions" | paste -sd _)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gungraun
+        with:
+          path: ${{ runner.temp }}/gungraun-runner
+          key: gungraun-runner-${{ steps.runner.outputs.versions }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.cachekey }}
+      - name: Install gungraun-runner
+        if: steps.gungraun.outputs.cache-hit != 'true'
+        env:
+          VERSIONS: ${{ steps.runner.outputs.versions }}
+        run: |
+          for version in ${VERSIONS//_/ }; do
+            cargo install --locked --version "$version" --root "$RUNNER_TEMP/gungraun-runner/$version" gungraun-runner
+          done
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.gungraun.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/gungraun-runner
+          key: ${{ steps.gungraun.outputs.cache-primary-key }}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.15"
@@ -855,6 +885,7 @@ jobs:
     uses: ./.github/workflows/bindings.yml # zizmor: ignore[self-repository]
     with:
       test-on: ${{ toJSON(fromJSON(needs.lint.outputs.legs).bindings) }}
+      cache-tools: true
 
   # Single status check for branch protection, so adding a job never
   # requires editing the protection rule.

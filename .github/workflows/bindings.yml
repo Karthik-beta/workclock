@@ -12,6 +12,10 @@ on:
         description: A JSON list of the runners that test the packages.
         required: true
         type: string
+      cache-tools:
+        description: Passed on to c-package.yml. A release leaves it out.
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -25,6 +29,8 @@ jobs:
   archives:
     # actionlint does not accept the $/ form zizmor asks for yet.
     uses: ./.github/workflows/c-package.yml # zizmor: ignore[self-repository]
+    with:
+      cache-tools: ${{ inputs.cache-tools }}
 
   # A release publishes the files of this job, so it uses no cache, and nothing
   # else gets into its artifacts.

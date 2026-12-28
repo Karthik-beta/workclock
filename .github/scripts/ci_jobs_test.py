@@ -251,6 +251,18 @@ targets = subprocess.run(
 restored = re.findall(r"path: fuzz/evolved/(\w+)\n", ci["fuzz"])
 assert sorted(restored) == sorted(json.loads(targets))
 
+# A release never takes a tool from a cache: only ci.yml asks for that.
+for name in ("bindings.yml", "c-package.yml"):
+    text = Path(".github/workflows", name).read_text(encoding="utf-8")
+    declared = text.split("      cache-tools:\n")[1].split("type: boolean")[0]
+    assert "default: false" in declared, name
+    for step in re.split(r"^      - ", text, flags=re.MULTILINE):
+        if "actions/cache" in step:
+            assert re.search(r"^ +if: inputs\.cache-tools && ", step, re.M), name
+for name in ("build.yml", "release.yml"):
+    text = Path(".github/workflows", name).read_text(encoding="utf-8")
+    assert not re.search("cache-tools|actions/cache|rust-cache", text), name
+
 # A pull request that changes a script of the release starts release.yml.
 workflows = {
     name: Path(".github/workflows", name).read_text(encoding="utf-8")
