@@ -21,6 +21,10 @@ cargo add workclock jiff     # the Rust API takes and returns jiff 1.x types
 Requires CPython 3.11+, Node.js 22+ or Rust 1.85+. On Windows, Python's
 `zoneinfo.ZoneInfo("Europe/London")` also needs `pip install tzdata`.
 
+From 0.6 there are also packages for .NET, Java, Ruby and C, which take the
+schedule as a JSON document: https://workclock.karthik.nz/docs/languages/dotnet.md
+(or `java.md`, `ruby.md`, `c.md`).
+
 ## Rules that are easy to get wrong
 
 - Every instant must be timezone-aware: Python `datetime` with `tzinfo`,

@@ -3,23 +3,35 @@ title: Java and Kotlin
 description: Use workclock from Java or Kotlin on JDK 25, through the Foreign Function and Memory API.
 ---
 
-<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
-
 workclock for Java is a binding of the [C ABI](/docs/languages/c/) with no runtime dependency. The same Rust engine does the arithmetic. Kotlin uses the same classes; there is no separate Kotlin package, and Kotlin is not tested in CI.
 
 ## Requirements
 
-JDK 25 or later, on a 64-bit platform. The planned jar carries the native library for Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
+JDK 25 or later, on a 64-bit platform. The jar carries the native library for Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
 
 ## Install
 
-Build the native library and compile the classes from source:
+The package is on [Maven Central](https://central.sonatype.com/artifact/io.github.karthik-beta/workclock) from version 0.6.0:
+
+```xml
+<dependency>
+  <groupId>io.github.karthik-beta</groupId>
+  <artifactId>workclock</artifactId>
+  <version>0.6.0</version>
+</dependency>
+```
+
+With Gradle, add `implementation("io.github.karthik-beta:workclock:0.6.0")`. Run your application with `--enable-native-access=ALL-UNNAMED`.
+
+On other platforms, build the native library with Rust 1.85 or later, compile the classes, and name the library in `-Dworkclock.library`:
 
 ```sh
 git clone https://github.com/Karthik-beta/workclock
 cargo build --manifest-path workclock/Cargo.toml -p workclock-ffi --locked --release
 javac -d workclock/java/out $(find workclock/java/src/main -name '*.java')
 ```
+
+The library is `libworkclock_ffi.so` on Linux, `libworkclock_ffi.dylib` on macOS and `workclock_ffi.dll` on Windows, in `workclock/target/release/`.
 
 ## First example
 
@@ -47,13 +59,11 @@ public class Sla {
 }
 ```
 
-On Linux:
+Without a build tool, on Linux or macOS with the jar in the current directory:
 
 ```sh
-javac -cp workclock/java/out Sla.java
-java --enable-native-access=ALL-UNNAMED \
-  -Dworkclock.library="$PWD/workclock/target/release/libworkclock_ffi.so" \
-  -cp workclock/java/out:. Sla
+javac -cp workclock-0.6.0.jar Sla.java
+java --enable-native-access=ALL-UNNAMED -cp workclock-0.6.0.jar:. Sla
 ```
 
 It prints:
@@ -62,7 +72,7 @@ It prints:
 due 2026-12-30T09:30:00Z, used PT2H30M
 ```
 
-It is due at 09:30 on 30 December, and by 11:00 on 29 December it has used 2 hours 30 minutes. The library is `libworkclock_ffi.so` on Linux, `libworkclock_ffi.dylib` on macOS and `workclock_ffi.dll` on Windows, in `workclock/target/release/`.
+It is due at 09:30 on 30 December, and by 11:00 on 29 December it has used 2 hours 30 minutes.
 
 In Kotlin, with the same imports and `document` holding the JSON above, `use` closes the schedule:
 

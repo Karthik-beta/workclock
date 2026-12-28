@@ -63,6 +63,12 @@ npm i workclock
 The Rust API takes and returns [jiff](https://docs.rs/jiff) 1.x types, so
 Rust code depends on jiff too.
 
+From 0.6, the same engine is also a native library with packages for
+[.NET](https://workclock.karthik.nz/docs/languages/dotnet/),
+[Java and Kotlin](https://workclock.karthik.nz/docs/languages/java/),
+[Ruby](https://workclock.karthik.nz/docs/languages/ruby/) and
+[C and C++](https://workclock.karthik.nz/docs/languages/c/).
+
 ## Overview
 
 Fast, correct business-time arithmetic (working hours, SLAs, shifts) for Rust,

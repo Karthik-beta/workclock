@@ -3,17 +3,21 @@ title: ".NET"
 description: Use workclock from C# on .NET 10, through the native C library.
 ---
 
-<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
-
 workclock for .NET is a C# binding of the [C ABI](/docs/languages/c/). The same Rust engine does the arithmetic, so it gives the same answers as the other languages.
 
 ## Requirements
 
-.NET 10 or later. The planned package carries the native library for Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
+.NET 10 or later. The package carries the native library for Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
 
 ## Install
 
-Build the native library, then reference the project:
+The package is on [NuGet](https://www.nuget.org/packages/Workclock) from version 0.6.0:
+
+```sh
+dotnet add package Workclock
+```
+
+On other platforms, build the native library with Rust 1.85 or later, and reference the project instead:
 
 ```sh
 git clone https://github.com/Karthik-beta/workclock

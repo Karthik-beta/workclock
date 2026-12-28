@@ -3,17 +3,21 @@ title: Ruby
 description: Use workclock from Ruby 3.3 or later, through Fiddle and the native C library.
 ---
 
-<Callout title="Not released yet">Nothing on this page is in a release yet. Build or install it from source as shown.</Callout>
-
 workclock for Ruby calls the [C ABI](/docs/languages/c/) through Fiddle. The same Rust engine does the arithmetic, so it gives the same answers as the other languages.
 
 ## Requirements
 
-Ruby 3.3 or later. The planned platform gems carry the native library for Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
+Ruby 3.3 or later. The platform gems carry the native library for Linux x86_64 and arm64 (glibc 2.35 or later), macOS arm64 and Windows x86_64 (with the Visual C++ runtime).
 
 ## Install
 
-Build the native library, and name it in `WORKCLOCK_LIBRARY`:
+The gem is on [RubyGems](https://rubygems.org/gems/workclock) from version 0.6.0:
+
+```sh
+gem install workclock
+```
+
+On other platforms, build the native library with Rust 1.85 or later, name it in `WORKCLOCK_LIBRARY`, and run Ruby with `-I workclock/ruby/lib`:
 
 ```sh
 git clone https://github.com/Karthik-beta/workclock
@@ -45,7 +49,7 @@ support.close
 ```
 
 ```sh
-ruby -I workclock/ruby/lib sla.rb
+ruby sla.rb
 ```
 
 It prints `due 2026-12-30 09:30:00 UTC, used 9000 s`. It is due at 09:30 on 30 December, and by 11:00 on 29 December it has used 2 hours 30 minutes.
