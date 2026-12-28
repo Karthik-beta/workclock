@@ -6,6 +6,8 @@
 Run from the repository root: python3 .github/scripts/ci_jobs_test.py
 """
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -168,7 +170,11 @@ FEW = {job: legs for job, (legs, _) in LEGS.items()}
 root = Path.cwd()
 # The developer's own git settings, such as signing or hooks, do not apply.
 os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
-with tempfile.TemporaryDirectory() as scratch:
+# GitHub would show the warnings of this test on every run.
+with (
+    tempfile.TemporaryDirectory() as scratch,
+    contextlib.redirect_stdout(io.StringIO()),
+):
     os.chdir(scratch)
     try:
         git("init", "--initial-branch=main")
