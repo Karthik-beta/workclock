@@ -9,7 +9,8 @@ When is an 8-hour SLA due, and how many working hours passed between two times?
 The answer has to skip nights, weekends, breaks and holidays in the right time
 zone, and overnight shifts and daylight saving changes make it easy to get wrong.
 
-workclock does that arithmetic for Rust, Python and JavaScript, from one engine.
+workclock does that arithmetic for Rust, Python and JavaScript, and from 0.6 for
+.NET, Java and Kotlin, Ruby and C, from one engine.
 
 [![CI](https://github.com/Karthik-beta/workclock/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Karthik-beta/workclock/actions/workflows/ci.yml)
 [![Documentation](https://img.shields.io/badge/docs-workclock.karthik.nz-blue)](https://workclock.karthik.nz/)
@@ -93,7 +94,8 @@ At a glance:
 - **One-line migration:** `import workclock.compat as businesstimedelta`
   keeps the old API, and businesstimedelta's own test suite runs against it
   in CI.
-- **Same answers in Rust, Python and JavaScript** from one Rust core.
+- **Same answers in every language** from one Rust core. CI replays the same
+  examples for each package.
 
 > **Status:** pre-1.0; the API may still change in a minor release.
 
