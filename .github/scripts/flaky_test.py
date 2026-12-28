@@ -29,7 +29,7 @@ SEED = bytes.fromhex(
 
 runs: list[dict[str, Any]] = []
 jobs: dict[tuple[int, int], list[dict[str, Any]]] = {}
-logs: dict[int, list[str]] = {}
+logs: dict[int, list[str] | None] = {}
 asked: list[str] = []
 issues: list[dict[str, Any]] = []
 written: list[tuple[str, str, Any]] = []
@@ -52,8 +52,11 @@ def api(path: str, method: str = "GET", body: Any = None) -> Any:  # noqa: ANN40
 
 
 def job_log(job: int) -> str:
-    """Return the log of a job, all from one second."""
-    lines = ["##[group]Run tests", "##[endgroup]", *logs.get(job, [])]
+    """Return the log of a job, all from one second, or nothing for None."""
+    found = logs.get(job, [])
+    if found is None:
+        return ""
+    lines = ["##[group]Run tests", "##[endgroup]", *found]
     return "\n".join(f"2026-12-22T08:00:05.1Z {line}" for line in lines)
 
 
@@ -62,7 +65,7 @@ ci_report.job_log = job_log
 
 
 def add(
-    attempts: list[tuple[str, str, list[str]]],
+    attempts: list[tuple[str, str, list[str] | None]],
     *,
     name: str = "python-test (windows-latest, 3.11)",
     step: str = "Run uv run pytest",
@@ -103,13 +106,14 @@ def add(
 def text() -> str:
     """Return the body for the runs added so far, and forget them."""
     result, worth = flaky.body(flaky.recent_runs(TODAY), TODAY)
-    assert worth == bool(re.search(r"^- `|^      ", result, re.MULTILINE))
+    listed = re.search(r"^- `|^      ", result, re.MULTILINE)
+    assert worth == bool(listed or "Nothing to report." not in section(result, 4))
     runs.clear()
     return result
 
 
 def section(result: str, number: int) -> str:
-    """Return one of the three lists: flaky tests, inputs, other failures."""
+    """Return a list: flaky tests, inputs, other failures, unread logs."""
     return re.split("^## .*\n", result, flags=re.MULTILINE)[number]
 
 
@@ -119,7 +123,7 @@ NAME = "tests/python/test_a.py::test_a[x y]"
 # A retry that passes makes the test flaky. A job that was not repeated counts once.
 add([("failure", "01", FAILED), ("success", "02", []), ("success", "02", [])])
 flaky_list = section(text(), 1)
-assert f"- `{NAME}`: failed 1 times and passed 1 times, in `python-test" in flaky_list
+assert f"- `{NAME}`: failed 1 time and passed 1 time, in `python-test" in flaky_list
 assert "on `windows-latest`" in flaky_list
 assert "[2026-12-22](https://example.org/11)" in flaky_list
 
@@ -135,7 +139,7 @@ add([("cancelled", "01", FAILED), ("success", "02", [])])
 add([("failure", "01", FAILED)], event="push", conclusion="cancelled")
 add([("success", "02", [])], event="push")
 add([("failure", "01", FAILED), ("success", "02", [])], workflow="deflake")
-assert text().count("Nothing to report.") == 3
+assert text().count("Nothing to report.") == 4
 
 # Runners, the network and other sites have their own list.
 CASES = [
@@ -151,6 +155,21 @@ assert "Nothing to report." in section(result, 1)
 # A test that fails and also names the network is still a flaky test.
 add([("failure", "01", [*FAILED, "ECONNRESET"]), ("success", "02", [])])
 assert NAME in section(text(), 1)
+
+# A failure whose log GitHub did not give is not judged, with or without a pass.
+for attempts in (
+    [("failure", "01", None), ("success", "02", [])],
+    [("failure", "01", None)],
+):
+    add(attempts, event="schedule", workflow="fuzz", name="fuzz (a)")
+    result = text()
+    assert "Nothing to report." in section(result, 1)
+    assert "https://example.org/" in section(result, 4)
+# The job and the step tell what a runner or another site did, log or not.
+add([("failure", "01", None), ("success", "02", [])], step="Set up job")
+result = text()
+assert "- [" in section(result, 3)
+assert "Nothing to report." in section(result, 4)
 
 # A random input is a real failure, with or without a pass, until it is saved.
 KINDS = {
