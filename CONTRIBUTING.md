@@ -167,9 +167,10 @@ where the project is heading.
 ## Development
 
 The commands below are the ones CI runs, except that CI runs `cargo fmt` with
-`--check`. CI runs the Rust and Python tests on Linux, macOS and Windows, with
-Python 3.11 and 3.15, the Python tests on free-threaded Python 3.15 on Linux,
-and the JavaScript tests on Node.js 22, 24 and 26.
+`--check`. A [full run](#which-checks-run) runs the Rust and Python tests on
+Linux, macOS and Windows, with Python 3.11 and 3.15, the Python tests on
+free-threaded Python 3.15 on Linux, and the JavaScript tests on Node.js 22, 24
+and 26.
 
 ### Which checks run
 
@@ -177,10 +178,26 @@ Heavy checks, such as fuzzing, benchmarks, coverage, the platform matrix and
 packaging, run only in CI, and only for changes that can affect them. The table
 in [`.github/scripts/ci_jobs.py`](.github/scripts/ci_jobs.py) maps each path to
 groups of jobs: documentation runs the quick `lint` job and the tests that read
-it, a binding runs its own checks, and the engine, the shared fixture and any
-path the table does not list run everything. Every push to `main` runs
-everything, and `ci-ok` fails if a job the table asks for did not pass. A new
-path or job needs a row or group there, which `ci_jobs_test.py` checks.
+it, a binding runs its own checks, and any path the table does not list runs
+every group. `lint` runs first, and the others start only if it passes. `ci-ok`
+fails if a job the table asks for did not pass. A new path or job needs a row or
+group there, which `ci_jobs_test.py` checks.
+
+A pull request, and each push to `main`, tests on the oldest and newest
+supported versions on Linux and on one macOS and one Windows runner. A full run
+adds the other combinations, the Rust tests on macOS and Windows, free-threaded
+Python and the reproducible wheels
+([ADR 0032](docs/adr/0032-reduced-and-full-ci-runs.md)). It runs every night on
+`main`, and opens or updates an issue if it fails. To start one on a branch or a
+tag:
+
+```sh
+gh workflow run ci.yml --ref <branch or tag>
+```
+
+A release needs a green full run of its commit, and stops with the command to
+run if there is none.
+
 Kani, mutation tests, the deep properties and the release builds have their own
 workflows, which start on a schedule, for a release or on their own paths.
 
@@ -338,6 +355,10 @@ npm run build
 npm run check:agents
 npm run test:a11y
 ```
+
+CI also checks the site's links to its own pages and to files in this
+repository. `.github/workflows/links.yml` checks the links to other sites every
+week, and by hand on a branch.
 
 `npm run dev` serves the site while you edit, and `test:a11y` needs
 `npx playwright install chromium` once; on Linux, add `--with-deps` to install its system libraries too.

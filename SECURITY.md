@@ -100,7 +100,8 @@ with trusted publishing, except on Maven Central, which needs a stored token.
 
 - **Release tags** after 0.4.0 are signed with the maintainer's SSH key in
   [`.github/allowed_signers`](.github/allowed_signers), and the release
-  workflow stops on a tag without that signature. Check one with
+  workflow stops on a tag without that signature, or whose commit has not
+  passed CI on every platform. Check one with
   `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag <tag>`.
 - **GitHub release files** after 0.4.0 have build provenance attestations:
   `gh attestation verify <file> --repo Karthik-beta/workclock`. Each release
