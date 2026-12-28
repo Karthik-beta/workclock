@@ -153,7 +153,11 @@ rule without `start` or a string without an offset, throws a built-in
 - **One engine.** The same Rust core ships as the
   [`workclock`](https://crates.io/crates/workclock) crate and the
   [`workclock`](https://pypi.org/project/workclock/) Python package, with the
-  same results in every language.
+  same results in every language. It is also on
+  [NuGet](https://workclock.karthik.nz/docs/languages/dotnet/),
+  [Maven Central](https://workclock.karthik.nz/docs/languages/java/) and
+  [RubyGems](https://workclock.karthik.nz/docs/languages/ruby/), and as a
+  [C library](https://workclock.karthik.nz/docs/languages/c/).
 
 Every rule is specified with examples in
 [DESIGN.md](https://github.com/Karthik-beta/workclock/blob/main/DESIGN.md), and the package is checked against a

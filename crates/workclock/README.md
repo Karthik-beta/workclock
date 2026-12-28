@@ -11,7 +11,11 @@
 [![Conventional Commits](https://img.shields.io/badge/commits-conventional-fe5196.svg?logo=conventionalcommits&logoColor=white)](https://www.conventionalcommits.org/)
 
 Fast, correct business-time arithmetic (working hours, SLAs, shifts) for Rust,
-with Python and JavaScript bindings.
+with Python and JavaScript bindings. The same engine also has packages for
+[.NET](https://workclock.karthik.nz/docs/languages/dotnet/) on NuGet,
+[Java and Kotlin](https://workclock.karthik.nz/docs/languages/java/) on Maven Central,
+[Ruby](https://workclock.karthik.nz/docs/languages/ruby/) on RubyGems, and a
+[C library](https://workclock.karthik.nz/docs/languages/c/).
 
 - How much working time lies between two datetimes?
 - What datetime do you reach after adding or subtracting N working hours?
