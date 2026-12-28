@@ -14,7 +14,7 @@
   "Pinned-Dependencies": 10,
   "SAST": 10,
   "Security-Policy": 10,
-  "Signed-Releases": 9,
+  "Signed-Releases": 10,
   "Token-Permissions": 10,
   "Vulnerabilities": 10
 }
