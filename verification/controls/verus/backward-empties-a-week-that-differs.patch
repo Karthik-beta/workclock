@@ -1,0 +1,11 @@
+--- a/crates/workclock/src/kernel.rs
++++ b/crates/workclock/src/kernel.rs
+@@ -1075,7 +1075,7 @@ pub fn backward<S: Chunks>(
+                 }
+             }
+         }
+-        let blocks = if empty && week && source.repeats(hi) {
++        let blocks = if empty && week {
+             proof! {
+                 lemma_empty_back(source, lo, hi);
+             }

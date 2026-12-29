@@ -208,17 +208,21 @@ counted, instead of reading the next week, that figure is the working time of
 the next week, and claims 3, 4 and 5 still hold. A walk does this only when the
 source says the chunk is a whole week and that the two weeks repeat. `add` and
 `sub` also require that the week just counted held work, and that more is left
-to find than one week gives, so a reused week never holds the answer.
+to find than one week gives, so a reused week never holds the answer. When the
+week just walked had no work, `add` and `sub` take a week that repeats it as
+empty.
 
 **Why it holds.** A true "repeats" means both weeks have working time at the
 same places. So they hold equally much, the last work in the second is one week
 after the last work in the first, and any gap in the second is either inside the
 first too or is shorter than a week. `add` and `sub` do not compare that gap
-with the search limit, which is why the limit must be at least a week.
+with the search limit, which is why the limit must be at least a week. They do
+compare the gap that an empty week leaves.
 
 - **Assumptions:** those of claims 3 to 5
 - **Source:** `between`, `forward` and `backward` in the kernel; `lemma_week`,
-  `lemma_reuse` and `lemma_reuse_back` in `spec.rs`
+  `lemma_reuse`, `lemma_reuse_back`, `lemma_empty` and `lemma_empty_back` in
+  `spec.rs`
 - **CI job:** `proofs` in Verus proofs
 
 ## 7. The 400-year skip

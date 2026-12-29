@@ -11,16 +11,16 @@
 
 #[cfg(verus_only)]
 use crate::spec::{
-    at, bounded, chunked, comparable, covers, cycling, cycling_back, filled, followed, gathered,
-    holds, is_backward, is_chunk, is_forward, is_time, is_work, lemma_adds, lemma_append,
-    lemma_arrive, lemma_arrive_back, lemma_begin, lemma_begin_back, lemma_count, lemma_join,
-    lemma_leave, lemma_leave_back, lemma_lengths, lemma_multiple, lemma_ordered, lemma_pass,
-    lemma_pass_back, lemma_push, lemma_rank, lemma_rank_back, lemma_remembered, lemma_reuse,
-    lemma_reuse_back, lemma_run_out, lemma_run_out_back, lemma_skip, lemma_skip_ahead,
-    lemma_skip_back, lemma_sortable, lemma_sorted, lemma_sorted_pair, lemma_take, lemma_too_far,
-    lemma_too_far_back, lemma_uncovered, lengths, measured, merged, merging, on_way, on_way_back,
-    ordered, passed, passed_back, preceded, rank, remembered, size, sortable, supplies,
-    working_time,
+    after_empty, at, before_empty, bounded, chunked, comparable, covers, cycling, cycling_back,
+    filled, followed, gathered, holds, is_backward, is_chunk, is_forward, is_time, is_work,
+    lemma_adds, lemma_append, lemma_arrive, lemma_arrive_back, lemma_begin, lemma_begin_back,
+    lemma_count, lemma_empty, lemma_empty_back, lemma_join, lemma_leave, lemma_leave_back,
+    lemma_lengths, lemma_multiple, lemma_no_blocks, lemma_ordered, lemma_pass, lemma_pass_back,
+    lemma_push, lemma_rank, lemma_rank_back, lemma_remembered, lemma_reuse, lemma_reuse_back,
+    lemma_run_out, lemma_run_out_back, lemma_skip, lemma_skip_ahead, lemma_skip_back,
+    lemma_sortable, lemma_sorted, lemma_sorted_pair, lemma_take, lemma_too_far, lemma_too_far_back,
+    lemma_uncovered, lengths, measured, merged, merging, on_way, on_way_back, ordered, passed,
+    passed_back, preceded, rank, remembered, size, sortable, supplies, working_time,
 };
 #[cfg(verus_only)]
 use vstd::prelude::*;
@@ -773,6 +773,8 @@ pub fn forward<S: Chunks>(
     let mut left = d;
     let mut last_work = t;
     let mut previous: Option<<S::Time as Instant>::Length> = None;
+    // Whether the week just walked had no working time.
+    let mut empty = false;
     let mut cycle: Option<Cycle<S::Time, <S::Time as Instant>::Length>> = None;
     let mut lo = t;
     proof! {
@@ -792,6 +794,7 @@ pub fn forward<S: Chunks>(
             at(t) <= at(lo) <= at(last),
             on_way(source, t, d, limit, at(lo), at(last_work), left),
             preceded(source, t, lo, last_work, previous),
+            after_empty(source, lo, empty),
             cycling(source, t, d, limit, length, cycle),
         decreases rank(last) - rank(lo),
     ))]
@@ -815,6 +818,7 @@ pub fn forward<S: Chunks>(
                     last_work = work;
                     left = rest;
                     previous = None;
+                    empty = false;
                     continue;
                 }
             }
@@ -842,6 +846,9 @@ pub fn forward<S: Chunks>(
                     let rest = S::Time::minus(left, time);
                     proof! {
                         lemma_reuse(source, t, d, limit, lo, hi, last_work, left, time, work, rest);
+                        if empty {
+                            lemma_empty(source, lo, hi);
+                        }
                     }
                     left = rest;
                     last_work = work;
@@ -850,7 +857,14 @@ pub fn forward<S: Chunks>(
                 }
             }
         }
-        let blocks = source.blocks(lo, hi);
+        let blocks = if empty && week && source.repeats(lo) {
+            proof! {
+                lemma_empty(source, lo, hi);
+            }
+            Vec::new()
+        } else {
+            source.blocks(lo, hi)
+        };
         let mut time = S::Time::zero();
         let mut i = 0;
         proof! {
@@ -925,6 +939,12 @@ pub fn forward<S: Chunks>(
         } else {
             None
         };
+        empty = week && blocks.is_empty();
+        proof! {
+            if empty {
+                lemma_no_blocks(source, blocks@, lo, hi);
+            }
+        }
         lo = hi;
     }
     proof! {
@@ -969,6 +989,8 @@ pub fn backward<S: Chunks>(
     let mut left = d;
     let mut last_work = t;
     let mut previous: Option<<S::Time as Instant>::Length> = None;
+    // Whether the week just walked had no working time.
+    let mut empty = false;
     let mut cycle: Option<Cycle<S::Time, <S::Time as Instant>::Length>> = None;
     let mut hi = t;
     proof! {
@@ -988,6 +1010,7 @@ pub fn backward<S: Chunks>(
             at(first) <= at(hi) <= at(t),
             on_way_back(source, t, d, limit, at(hi), at(last_work), left),
             followed(source, t, hi, last_work, previous),
+            before_empty(source, hi, empty),
             cycling_back(source, t, d, limit, length, cycle),
         decreases rank(hi) - rank(first),
     ))]
@@ -1011,6 +1034,7 @@ pub fn backward<S: Chunks>(
                     last_work = work;
                     left = rest;
                     previous = None;
+                    empty = false;
                     continue;
                 }
             }
@@ -1040,6 +1064,9 @@ pub fn backward<S: Chunks>(
                         lemma_reuse_back(
                             source, t, d, limit, lo, hi, last_work, left, time, work, rest,
                         );
+                        if empty {
+                            lemma_empty_back(source, lo, hi);
+                        }
                     }
                     left = rest;
                     last_work = work;
@@ -1048,7 +1075,14 @@ pub fn backward<S: Chunks>(
                 }
             }
         }
-        let blocks = source.blocks(lo, hi);
+        let blocks = if empty && week && source.repeats(hi) {
+            proof! {
+                lemma_empty_back(source, lo, hi);
+            }
+            Vec::new()
+        } else {
+            source.blocks(lo, hi)
+        };
         let mut time = S::Time::zero();
         let mut i = blocks.len();
         proof! {
@@ -1123,6 +1157,12 @@ pub fn backward<S: Chunks>(
         } else {
             None
         };
+        empty = week && blocks.is_empty();
+        proof! {
+            if empty {
+                lemma_no_blocks(source, blocks@, lo, hi);
+            }
+        }
         hi = lo;
     }
     proof! {
