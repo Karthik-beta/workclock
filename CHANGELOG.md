@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.7.0-rc.1] - 2026-12-28
+## [0.7.0-rc.2] - 2026-12-29
 
 ### Added
 
@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RecurringHoliday.fixed(12, 25)`.
 - Rust: `RecurringHoliday` is no longer `Copy`, so that a later release can give
   a holiday a name. Call `.clone()` where a value is used more than once.
+- The NuGet package links to its documentation page and has search tags. The
+  Ruby gem has a description and links to its documentation and issue tracker.
 
 ### Deprecated
 
@@ -74,6 +76,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wrapped around to a wrong instant or amount with NumPy 2.4.
 - Python: the types of `between_many`, `add_many` and `sub_many` allow a single
   `datetime64`, aware `datetime` or `timedelta64` with an array.
+- `add` and `sub` are up to four times faster over long spans when a schedule
+  has weeks without working time. They read every such week, even when it
+  repeated the one before. The answers are the same.
+
+## [0.7.0-rc.1] - 2026-12-28
+
+A release candidate for 0.7.0. Its changes are listed under [0.7.0-rc.2].
 
 ## [0.6.0] - 2026-12-28
 
@@ -394,7 +403,8 @@ A release candidate for 0.5.0. Its changes are listed under [0.5.0].
 - Examples in Rust, Python and JavaScript: when a support ticket is due and
   how much of its SLA has been used.
 
-[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.7.0-rc.1...HEAD
+[Unreleased]: https://github.com/Karthik-beta/workclock/compare/v0.7.0-rc.2...HEAD
+[0.7.0-rc.2]: https://github.com/Karthik-beta/workclock/releases/tag/v0.7.0-rc.2
 [0.7.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.7.0-rc.1
 [0.6.0]: https://github.com/Karthik-beta/workclock/releases/tag/v0.6.0
 [0.6.0-rc.1]: https://github.com/Karthik-beta/workclock/releases/tag/v0.6.0-rc.1
