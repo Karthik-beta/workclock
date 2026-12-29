@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.7.0-rc.2</Version>
+    <Version>0.7.0</Version>
     <Authors>Karthik P</Authors>
     <Description>Business-time arithmetic: working hours, breaks, holidays and time zones, on the workclock engine.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
