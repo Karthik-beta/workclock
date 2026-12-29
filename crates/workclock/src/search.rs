@@ -614,6 +614,45 @@ mod tests {
         }
     }
 
+    /// Weeks with one hour of work in every fortieth, for walks along the edges
+    /// of weeks.
+    struct MostlyEmpty {
+        reads: Cell<u32>,
+    }
+
+    impl MostlyEmpty {
+        fn week(t: Timestamp) -> i64 {
+            t.duration_since(at("2001-01-01T00:00:00Z"))
+                .as_hours()
+                .div_euclid(7 * 24)
+        }
+    }
+
+    impl Search for MostlyEmpty {
+        fn working_time(&self, lo: Timestamp, hi: Timestamp) -> Vec<Block> {
+            self.reads.set(self.reads.get() + 1);
+            (Self::week(lo)..=Self::week(hi))
+                .filter(|n| n % 40 == 0)
+                .filter_map(|n| {
+                    let start = at("2001-01-01T00:00:00Z") + SignedDuration::from_hours(n * 7 * 24);
+                    Block::clipped(start, start + SignedDuration::from_hours(1), lo, hi)
+                })
+                .collect()
+        }
+
+        fn repeats(&self, at: Timestamp) -> bool {
+            !matches!(Self::week(at).rem_euclid(40), 0 | 1)
+        }
+
+        fn search_limit(&self) -> SignedDuration {
+            CHUNK * 60
+        }
+
+        fn irregular(&self) -> Range<Timestamp> {
+            Timestamp::MIN..Timestamp::MAX
+        }
+    }
+
     fn at(s: &str) -> Timestamp {
         s.parse().unwrap()
     }
@@ -818,5 +857,23 @@ mod tests {
             // the edges.
             assert!(idle.reads.get() <= 8_250, "{name}: {}", idle.reads.get());
         }
+    }
+
+    #[test]
+    fn a_walk_reads_repeated_empty_weeks_once() {
+        let start = at("2001-01-01T00:00:00Z");
+        let end = start + CHUNK * 400 + SignedDuration::from_hours(1);
+        let work = SignedDuration::from_hours(11);
+        let search = MostlyEmpty {
+            reads: Cell::new(0),
+        };
+
+        assert_eq!(search.add(start, work), Ok(end));
+        let forward = search.reads.replace(0);
+        assert!(forward <= 40, "read {forward} of 401 weeks");
+
+        assert_eq!(search.sub(start + CHUNK * 401, work), Ok(start));
+        let backward = search.reads.take();
+        assert!(backward <= 40, "read {backward} of 401 weeks");
     }
 }

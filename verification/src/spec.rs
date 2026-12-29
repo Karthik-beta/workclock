@@ -1812,6 +1812,126 @@ pub open spec fn preceded<S: Chunks>(
     }
 }
 
+/// Whether no set that `source` supplies has working time in `[lo, hi)`.
+#[verifier::prophetic]
+pub open spec fn is_empty<S: Chunks>(source: &S, lo: S::Time, hi: S::Time) -> bool {
+    forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) ==> idle(w, at(lo), at(hi))
+}
+
+/// Whether the week before `lo` has no working time, if `empty` says so.
+#[verifier::prophetic]
+pub open spec fn after_empty<S: Chunks>(source: &S, lo: S::Time, empty: bool) -> bool {
+    empty ==> exists|before: S::Time|
+        #[trigger] call_ensures(S::is_week, (source, before, lo), true) && is_empty(
+            source,
+            before,
+            lo,
+        )
+}
+
+/// Whether the week after `hi` has no working time, if `empty` says so.
+#[verifier::prophetic]
+pub open spec fn before_empty<S: Chunks>(source: &S, hi: S::Time, empty: bool) -> bool {
+    empty ==> exists|after: S::Time|
+        #[trigger] call_ensures(S::is_week, (source, hi, after), true) && is_empty(
+            source,
+            hi,
+            after,
+        )
+}
+
+/// A chunk without blocks has no working time.
+pub proof fn lemma_no_blocks<S: Chunks>(
+    source: &S,
+    blocks: Seq<Span<S::Time>>,
+    lo: S::Time,
+    hi: S::Time,
+)
+    requires
+        is_chunk(source, blocks, lo, hi),
+        blocks.len() == 0,
+    ensures
+        is_empty(source, lo, hi),
+{
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies idle(
+        w,
+        at(lo),
+        at(hi),
+    ) by {
+        assert forall|t: int| at(lo) <= t < at(hi) implies !#[trigger] w(t) by {
+            assert(!covers(blocks, t));
+        }
+    }
+}
+
+/// A week that repeats an empty one before it is empty.
+pub proof fn lemma_empty<S: Chunks>(source: &S, lo: S::Time, hi: S::Time)
+    requires
+        chunked(source),
+        at(lo) < at(hi),
+        after_empty(source, lo, true),
+        call_ensures(S::is_week, (source, lo, hi), true),
+        call_ensures(S::repeats, (source, lo), true),
+    ensures
+        is_empty(source, lo, hi),
+        is_chunk(source, Seq::<Span<S::Time>>::empty(), lo, hi),
+{
+    let before = choose|before: S::Time|
+        #[trigger] call_ensures(S::is_week, (source, before, lo), true) && is_empty(
+            source,
+            before,
+            lo,
+        );
+    let week = at(lo) - at(before);
+    assert(at(hi) - at(lo) == week);
+    let none = Seq::<Span<S::Time>>::empty();
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies idle(
+        w,
+        at(lo),
+        at(hi),
+    ) && is_work(none, w, at(lo), at(hi)) by {
+        assert(repeats_every(w, at(before), at(hi), week));
+        assert(idle(w, at(before), at(lo)));
+        assert forall|t: int| at(lo) <= t < at(hi) implies !#[trigger] w(t) by {
+            assert(!w(t - week));
+        }
+    }
+}
+
+/// A week that an empty one after it repeats is empty.
+pub proof fn lemma_empty_back<S: Chunks>(source: &S, lo: S::Time, hi: S::Time)
+    requires
+        chunked(source),
+        at(lo) < at(hi),
+        before_empty(source, hi, true),
+        call_ensures(S::is_week, (source, lo, hi), true),
+        call_ensures(S::repeats, (source, hi), true),
+    ensures
+        is_empty(source, lo, hi),
+        is_chunk(source, Seq::<Span<S::Time>>::empty(), lo, hi),
+{
+    let after = choose|after: S::Time|
+        #[trigger] call_ensures(S::is_week, (source, hi, after), true) && is_empty(
+            source,
+            hi,
+            after,
+        );
+    let week = at(hi) - at(lo);
+    assert(at(after) - at(hi) == week);
+    let none = Seq::<Span<S::Time>>::empty();
+    assert forall|w: spec_fn(int) -> bool| #[trigger] supplies(source, w) implies idle(
+        w,
+        at(lo),
+        at(hi),
+    ) && is_work(none, w, at(lo), at(hi)) by {
+        assert(repeats_every(w, at(lo), at(after), week));
+        assert(idle(w, at(hi), at(after)));
+        assert forall|t: int| at(lo) <= t < at(hi) implies !#[trigger] w(t) by {
+            assert(!w(t + week));
+        }
+    }
+}
+
 /// A week that repeats the one before it can be reused.
 pub proof fn lemma_reuse<S: Chunks>(
     source: &S,
