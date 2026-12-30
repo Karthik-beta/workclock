@@ -846,6 +846,19 @@ Sunday 2026-03-08 and back on Sunday 2026-11-01.
 | D11 | 03:00–04:00 Sun, Pacific/Chatham | `next_period(2026-04-04T12:00Z)` | Sun 2026-04-05 03:00 (+13:45)–04:00 (+12:45), 2h |
 | D12 | 00:05–00:30 Wed, Asia/Kathmandu | `next_period(1985-12-31T18:00Z)` | Wed 1986-01-01 00:20–00:30 (+05:45), 10min |
 | D13 | 00–10 every day, Europe/Amsterdam | `add(Sun 2022-10-30 02:00 +02:00, 1h)` | Sun 02:00 +01:00 ([moment-business-time #58](https://github.com/lennym/moment-business-time/issues/58)) |
+| D14 | 22–02:30 Sat | `next_period(Sat 2026-03-07 15:00 EST)` | Sat 22:00 EST–Sun 03:30 EDT, 4.5h |
+| D15 | 22–01:30 Sat | `next_period(Sat 2026-10-31 16:00 EDT)` | Sat 22:00 EDT–Sun 01:30 EDT, 3.5h |
+| D16 | 22–06 Sat, Australia/Sydney | `between(Sat 2026-04-04 20:00 AEDT, Sun 12:00 AEST)` | 9h |
+| D17 | 22–06 Sat, Australia/Sydney | `between(Sat 2026-10-03 20:00 AEST, Sun 12:00 AEDT)` | 7h |
+| D18 | 22–06 Sat, Australia/Lord_Howe | `between(Sat 2026-04-04 20:00 +11:00, Sun 12:00 +10:30)` | 8.5h |
+| D19 | 22–06 Sat, Australia/Lord_Howe | `between(Sat 2026-10-03 20:00 +10:30, Sun 12:00 +11:00)` | 7.5h |
+
+D14 and D15 end an overnight shift inside the gap and the overlap. A
+simulator that counts wall-clock minutes gets 4h for both, because it drops
+the missing half hour in D14 and counts the repeated half hour twice in D15;
+the compatible strategy moves D14's end to 03:30 and keeps D15's end at the
+first 01:30. D16 to D19 cover a Southern Hemisphere zone, where clocks go back
+in April, and Lord Howe Island, whose DST shift is 30 minutes.
 
 In Chatham, clocks advance from 02:45 to 03:45 in September and return
 from 03:45 to 02:45 in April. Kathmandu's 15-minute gap came from a change
