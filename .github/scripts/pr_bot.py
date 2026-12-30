@@ -51,10 +51,32 @@ OURS = (
 MERGED = "This is merged. Thank you for contributing to workclock!"
 NEXT_RELEASE = "Your change will be in the next release."
 RELEASED = "Your change is in [workclock {version}]({url})."
-STAR = (
-    "If you have a business second to spare, [a star](https://github.com/{repository}) "
-    "helps other people find workclock."
-)
+# The number of the pull request picks one.
+STARS = [
+    "We can work out the business hours between any two moments, except between now"
+    " and [your star]({url}).",
+    "Our night shift is short of [stars]({url}). You would think that is where "
+    "they'd be.",
+    "This bot gets no weekends, no lunch break and no salary. It does accept "
+    "[stars]({url}).",
+    "Astronomers need a telescope to find a new star. You only need [this "
+    "button]({url}).",
+    "Daylight saving time takes an hour from you every spring. [A star]({url}) "
+    "takes a second, and you can have it back.",
+    "Your change got past the tests, the linter and a human. [The star "
+    "button]({url}) is much less strict.",
+    "Legend has it that every [star]({url}) gives one time zone bug the day off.",
+    "Stars work nights, weekends and public holidays, and never ask for overtime. "
+    "[Hire one]({url})?",
+    "Estimated time to [star workclock]({url}): one business second. We checked, "
+    "and there are no holidays in the way.",
+    "The sun is a star, and it keeps terrible office hours. [Yours]({url}) could do"
+    " better.",
+    "There is no deadline for [leaving a star]({url}). For a project about "
+    "deadlines, that is a grand gesture.",
+    "It is always business hours somewhere, and [the star button]({url}) is open "
+    "there too.",
+]
 
 SIGN_OFF = (
     "One thing is missing: a sign-off line on each commit, which says that you may "
@@ -148,14 +170,14 @@ def release_of(pr: dict[str, Any]) -> str:
 
 def star(pr: dict[str, Any], old: str) -> str:
     """Ask for a star after a first pull request, until there is one."""
-    ask = STAR.format(repository=os.environ["GITHUB_REPOSITORY"])
+    url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
     # GitHub no longer says after the merge that it was the first, but the
     # comment does. shortcut: reads every star, fine up to a few thousand.
-    if (FIRST not in old and ask not in old) or any(
+    if (FIRST not in old and f"]({url})" not in old) or any(
         user["login"] == pr["user"]["login"] for user in pages("stargazers")
     ):
         return ""
-    return ask
+    return STARS[pr["number"] % len(STARS)].format(url=url)
 
 
 def message(
