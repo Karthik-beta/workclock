@@ -205,6 +205,24 @@ hub.comments = [{"id": 3, "body": MARKER, **person("someone")}]
 assert pr_bot.AGAIN in hub.visit()
 assert hub.writes == [("POST", "issues/5/comments")]
 
+# The thanks for a first pull request ask for a star, until there is one.
+hub = GitHub(pull())
+assert "a star" not in hub.visit()
+hub.lists["pulls"][0] |= MERGE
+assert "[a star](https://github.com/o/r) helps" in hub.visit(LATER)
+count = len(hub.writes)
+hub.visit(LATER)
+assert len(hub.writes) == count
+hub.lists["stargazers"] = [{"login": "someone"}, {"login": EVIL}]
+assert "a star" not in hub.visit(LATER)
+# It takes no for an answer: it asks neither again nor on a later pull request.
+hub.lists["stargazers"] = []
+assert "a star" not in hub.visit(LATER)
+hub = GitHub(pull(**person(association="CONTRIBUTOR")))
+hub.visit()
+hub.lists["pulls"][0] |= MERGE
+assert "a star" not in hub.visit(LATER)
+
 # These pull requests are none of its business.
 NOT_OURS = [
     pull(1, **OWNER),
