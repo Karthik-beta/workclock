@@ -32,9 +32,66 @@ REPLY_WITHIN = timedelta(hours=48)
 # Older pull requests are left as they are, which also bounds the API calls.
 WATCHED = timedelta(days=90)
 
-FIRST = "Thank you for your pull request, and welcome to workclock!"
-AGAIN = "Thank you for another pull request!"
-FOOTER = "I'm a bot. I keep this one comment up to date and don't post others."
+# The number of the pull request picks one line from each list. Facts and requests
+# always read the same, and nothing jokes about a failed check or a late reply.
+
+# In every line of FIRST: it tells star() that the pull request was the first.
+WELCOME = "welcome to workclock"
+FIRST = [
+    "Hello, and welcome to workclock! The library only counts business hours, but "
+    "good ideas are welcome at any hour.",
+    "Welcome to workclock! Somewhere a time zone just got nervous, because one more "
+    "person is watching it.",
+    'Welcome to workclock, where "it works on my machine" is always followed by "in '
+    'which time zone?"',
+    "A new face! Welcome to workclock. Pull up a chair, the argument about daylight "
+    "saving time has only been going since 1916.",
+    "Welcome to workclock! You saw a project about time zones and didn't run away. We"
+    " like you already.",
+    "You've clocked in! Welcome to workclock. There are no timesheets here, and the "
+    "company is good.",
+    "Welcome to workclock! Your first pull request is right on time, whatever time it"
+    " is where you are.",
+    "Hi there, and welcome to workclock! This project has strong opinions about 2:30 "
+    "in the morning. We'd love to hear yours.",
+    "Welcome to workclock! It's your first day, there is no dress code, and you have "
+    "already done the useful part.",
+    "Welcome to workclock! We were counting the business hours until someone new "
+    "joined in, and the count just reached zero.",
+    "Knock, knock? Come in, it's open source. Welcome to workclock!",
+    "Welcome to workclock! One line or a thousand, this is now partly your project "
+    "too. Questions and half-formed ideas are as welcome as code.",
+    "Welcome to workclock! Coffee is self-service, the clocks are mostly right, and "
+    "nobody here will laugh at a question.",
+]
+AGAIN = [
+    "You came back! The clocks missed you.",
+    "Look who's clocking in again. Good to see you!",
+    "Welcome back! Your chair is still warm.",
+    "Another one from you? This is turning into a regular shift, and we're not "
+    "complaining.",
+    "Good to see you again! We kept your favourite time zone just as you left it.",
+    "Back for more! Once is a visit, twice is a habit, and it's a habit we fully "
+    "support.",
+    "The night shift, the day shift and now your shift. Good to have you back!",
+    "Hello again! At this rate you'll need your own entry in the time zone database.",
+    "A familiar face! What did you find this time?",
+    "Welcome back! You know where everything is, so tell us if we've left something "
+    "in a silly place.",
+    "It's you! Seeing a name we know is the best part of this bot's day.",
+]
+BOT_HERE = "I'm a bot."
+FOOTERS = [
+    "I keep this one comment up to date and don't post others.",
+    "This is my only comment. I just keep editing it, like a nervous novelist.",
+    "One comment is all I get, so I keep it up to date.",
+    "I'll update this comment instead of filling your inbox. You're welcome, inbox.",
+    "I only ever write this one comment, and I update it when something changes. The "
+    "humans do the rest of the talking.",
+    "I live in this one comment and tidy it when things change. It's small, but it's "
+    "home.",
+    "I never sleep, but I do stay in this one comment and keep it current.",
+]
 PROMISE = "A maintainer will reply by {by}."
 LATE = (
     "A maintainer should have replied by {by} and hasn't yet. Sorry, that is our "
@@ -45,13 +102,43 @@ NEEDS_APPROVAL = (
     "contributors. There is nothing you need to do."
 )
 PASSED = "The checks pass."
+CHEERS = [
+    "The clocks nodded in agreement, all at slightly different times.",
+    "Green looks good on you.",
+    "Somewhere in a data centre, a small green light is very proud of you.",
+    "We looked for something to complain about and came back with nothing.",
+    "The machines have no further questions. Humans may still have some.",
+    "They all agreed with each other, which is more than most meetings manage.",
+    "The robots are happy, and they are hard to please.",
+    "All green, like a calendar with no meetings in it.",
+    "If this were a meeting, it would have ended early.",
+]
 OURS = (
     "A check failed. A maintainer will look into it, and you don't need to do anything."
 )
-MERGED = "This is merged. Thank you for contributing to workclock!"
+MERGED = "This is merged!"
+PARTY = [
+    "Your name is in the project's history now, and no clock change can move it.",
+    "Somebody's day will be easier because of you. They'll never know, but we do.",
+    "Take the rest of the day off. We checked, and it counts as working time.",
+    "That's a wrap! If anything else looked odd while you were in there, we'd love to"
+    " hear about it.",
+    "You can clock out now. Or don't, there is always another time zone to annoy.",
+    "It took a maintainer, some robots and you, and you did the hard part.",
+    "This project is a little better than it was yesterday, in every time zone.",
+    "Tell a friend, tell a clock, tell that colleague who still adds eight hours by "
+    "hand.",
+    "What should we fix next? You've seen the inside now, so your opinion counts "
+    "double.",
+    "Good work outlasts daylight saving time. We hope.",
+    "Thank you for spending some of your own hours on everyone else's.",
+    "High five! Imagine a small robot arm, slightly too slow, but sincere.",
+    "If you ever want company on a bigger idea, open an issue and think out loud. "
+    "That's how the good ones start.",
+    "The clocks have been informed, and they've promised to behave.",
+]
 NEXT_RELEASE = "Your change will be in the next release."
 RELEASED = "Your change is in [workclock {version}]({url})."
-# The number of the pull request picks one.
 STARS = [
     "We can work out the business hours between any two moments, except between now"
     " and [your star]({url}).",
@@ -101,6 +188,11 @@ ASKS = {
 }
 
 
+def pick(pr: dict[str, Any], lines: list[str]) -> str:
+    """Return the same line for a pull request every time."""
+    return lines[pr["number"] % len(lines)]
+
+
 def when(stamp: str) -> datetime:
     """Return the time in an API answer."""
     return datetime.fromisoformat(stamp)
@@ -134,7 +226,7 @@ def checks(pr: dict[str, Any]) -> str:
     if run["conclusion"] == "action_required":
         return NEEDS_APPROVAL
     if run["conclusion"] == "success":
-        return PASSED
+        return f"{PASSED} {pick(pr, CHEERS)}"
     if run["conclusion"] != "failure":
         return ""
     failures = run_failures(run, logs=False)
@@ -173,11 +265,11 @@ def star(pr: dict[str, Any], old: str) -> str:
     url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
     # GitHub no longer says after the merge that it was the first, but the
     # comment does. shortcut: reads every star, fine up to a few thousand.
-    if (FIRST not in old and f"]({url})" not in old) or any(
+    if (WELCOME not in old.lower() and f"]({url})" not in old) or any(
         user["login"] == pr["user"]["login"] for user in pages("stargazers")
     ):
         return ""
-    return STARS[pr["number"] % len(STARS)].format(url=url)
+    return pick(pr, STARS).format(url=url)
 
 
 def message(
@@ -185,7 +277,7 @@ def message(
 ) -> str:
     """Return the whole comment that the pull request should have."""
     if pr["merged_at"]:
-        parts = [MERGED, release_of(pr), star(pr, old)]
+        parts = [f"{MERGED} {pick(pr, PARTY)}", release_of(pr), star(pr, old)]
     else:
         due = when(pr["created_at"]) + REPLY_WITHIN
         by = f"{due.day} {due:%B %Y, %H:%M} UTC"
@@ -193,8 +285,10 @@ def message(
         if any(map(maintainer, [*comments, *pages(f"pulls/{pr['number']}/reviews")])):
             reply = ""
         first = pr["author_association"] != "CONTRIBUTOR"
-        parts = [FIRST if first else AGAIN, checks(pr), reply]
-    return "\n\n".join([MARKER, *filter(None, parts), FOOTER])
+        parts = [pick(pr, FIRST if first else AGAIN), checks(pr), reply]
+    return "\n\n".join(
+        [MARKER, *filter(None, parts), f"{BOT_HERE} {pick(pr, FOOTERS)}"]
+    )
 
 
 def watched(since: datetime) -> Iterator[dict[str, Any]]:
