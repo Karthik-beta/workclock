@@ -4,7 +4,8 @@
 """Keeps one comment on each pull request from an outside contributor.
 
 The comment welcomes them, says when a maintainer replies, gives the command for
-one failed check at a time, and thanks them after the merge. The bot edits it as
+one failed check at a time, and thanks them after the merge. The thanks for a
+first pull request ask for a star, unless they gave one. The bot edits it as
 things change. It never closes, labels or fails anything.
 
 Titles, names, logs and files come from anyone, so none of them gets into a
@@ -50,6 +51,10 @@ OURS = (
 MERGED = "This is merged. Thank you for contributing to workclock!"
 NEXT_RELEASE = "Your change will be in the next release."
 RELEASED = "Your change is in [workclock {version}]({url})."
+STAR = (
+    "If you have a business second to spare, [a star](https://github.com/{repository}) "
+    "helps other people find workclock."
+)
 
 SIGN_OFF = (
     "One thing is missing: a sign-off line on each commit, which says that you may "
@@ -141,10 +146,24 @@ def release_of(pr: dict[str, Any]) -> str:
     return NEXT_RELEASE
 
 
-def message(pr: dict[str, Any], comments: list[dict[str, Any]], now: datetime) -> str:
+def star(pr: dict[str, Any], old: str) -> str:
+    """Ask for a star after a first pull request, until there is one."""
+    ask = STAR.format(repository=os.environ["GITHUB_REPOSITORY"])
+    # GitHub no longer says after the merge that it was the first, but the
+    # comment does. shortcut: reads every star, fine up to a few thousand.
+    if (FIRST not in old and ask not in old) or any(
+        user["login"] == pr["user"]["login"] for user in pages("stargazers")
+    ):
+        return ""
+    return ask
+
+
+def message(
+    pr: dict[str, Any], comments: list[dict[str, Any]], old: str, now: datetime
+) -> str:
     """Return the whole comment that the pull request should have."""
     if pr["merged_at"]:
-        parts = [MERGED, release_of(pr)]
+        parts = [MERGED, release_of(pr), star(pr, old)]
     else:
         due = when(pr["created_at"]) + REPLY_WITHIN
         by = f"{due.day} {due:%B %Y, %H:%M} UTC"
@@ -184,7 +203,7 @@ def update(pr: dict[str, Any], now: datetime, *, live: bool) -> str:
     # Once it names the release, there is nothing more to say.
     if RELEASED.split("{")[0] in old:
         return ""
-    new = message(pr, comments, now)
+    new = message(pr, comments, old, now)
     if new == old:
         return ""
     late = LATE.split("{")[0]
