@@ -205,23 +205,30 @@ hub.comments = [{"id": 3, "body": MARKER, **person("someone")}]
 assert pr_bot.AGAIN in hub.visit()
 assert hub.writes == [("POST", "issues/5/comments")]
 
-# The thanks for a first pull request ask for a star, until there is one.
-hub = GitHub(pull())
-assert "a star" not in hub.visit()
-hub.lists["pulls"][0] |= MERGE
-assert "[a star](https://github.com/o/r) helps" in hub.visit(LATER)
-count = len(hub.writes)
-hub.visit(LATER)
-assert len(hub.writes) == count
+# The thanks for a first pull request ask for a star, until there is one. The
+# number of the pull request picks the wording, which then stays the same.
+LINK = "](https://github.com/o/r)"
+asked = set()
+for number in range(len(pr_bot.STARS)):
+    hub = GitHub(pull(number))
+    assert LINK not in hub.visit()
+    hub.lists["pulls"][0] |= MERGE
+    text = hub.visit(LATER)
+    assert text.count(LINK) == 1, text
+    asked.add(text)
+    count = len(hub.writes)
+    hub.visit(LATER)
+    assert len(hub.writes) == count
+assert len(asked) == len(pr_bot.STARS)
 hub.lists["stargazers"] = [{"login": "someone"}, {"login": EVIL}]
-assert "a star" not in hub.visit(LATER)
+assert LINK not in hub.visit(LATER)
 # It takes no for an answer: it asks neither again nor on a later pull request.
 hub.lists["stargazers"] = []
-assert "a star" not in hub.visit(LATER)
+assert LINK not in hub.visit(LATER)
 hub = GitHub(pull(**person(association="CONTRIBUTOR")))
 hub.visit()
 hub.lists["pulls"][0] |= MERGE
-assert "a star" not in hub.visit(LATER)
+assert LINK not in hub.visit(LATER)
 
 # These pull requests are none of its business.
 NOT_OURS = [
