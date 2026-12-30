@@ -129,7 +129,7 @@ class GitHub:
 # A first pull request gets one comment; the same state writes nothing more.
 hub = GitHub(pull())
 text = hub.visit()
-assert pr_bot.FIRST in text
+assert pr_bot.FIRST[5] in text
 assert "A maintainer will reply by 3 February 2027, 10:00 UTC." in text
 hub.visit()
 assert hub.writes == [("POST", "issues/5/comments")]
@@ -202,7 +202,7 @@ assert hub.writes.count(("POST", "issues/5/comments")) == 1
 # A returning contributor, and someone who copies the marker.
 hub = GitHub(pull(**person(association="CONTRIBUTOR")))
 hub.comments = [{"id": 3, "body": MARKER, **person("someone")}]
-assert pr_bot.AGAIN in hub.visit()
+assert pr_bot.AGAIN[5] in hub.visit()
 assert hub.writes == [("POST", "issues/5/comments")]
 
 # The thanks for a first pull request ask for a star, until there is one. The
@@ -229,6 +229,34 @@ hub = GitHub(pull(**person(association="CONTRIBUTOR")))
 hub.visit()
 hub.lists["pulls"][0] |= MERGE
 assert LINK not in hub.visit(LATER)
+
+# A welcome that an older version of the bot wrote still counts as the first.
+hub = GitHub(pull(**MERGE))
+old = "Thank you for your pull request, and welcome to workclock!"
+hub.comments = [{"id": 9, "body": f"{MARKER}\n\n{old}", **person(BOT, "Bot")}]
+assert LINK in hub.visit(LATER)
+
+# Every line gets used, and none hides a fact or says what the code looks for.
+LISTS = (pr_bot.FIRST, pr_bot.AGAIN, pr_bot.CHEERS, pr_bot.PARTY, pr_bot.FOOTERS)
+for lines in LISTS:
+    assert len(set(lines)) == len(lines)
+    for line in lines:
+        assert (pr_bot.WELCOME in line.lower()) == (lines is pr_bot.FIRST), line
+        assert not re.search(r"[{}]|sorry|release|reply|https?:", line, re.I), line
+for number in range(max(map(len, LISTS))):
+    for association, greetings in (
+        ("NONE", pr_bot.FIRST),
+        ("CONTRIBUTOR", pr_bot.AGAIN),
+    ):
+        hub = GitHub(pull(number, **person(association=association)))
+        hub.ci("success")
+        text = hub.visit()
+        assert pr_bot.pick(hub.lists["pulls"][0], greetings) in text
+        assert pr_bot.PASSED in text
+        assert "A maintainer will reply by 3 February 2027, 10:00 UTC." in text
+        assert pr_bot.BOT_HERE in text
+        hub.lists["pulls"][0] |= MERGE
+        assert pr_bot.MERGED in hub.visit(LATER)
 
 # These pull requests are none of its business.
 NOT_OURS = [
