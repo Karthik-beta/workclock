@@ -8,7 +8,7 @@ runtime dependency. It is on Maven Central from version 0.6.0:
 <dependency>
   <groupId>io.github.karthik-beta</groupId>
   <artifactId>workclock</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
 </dependency>
 ```
 

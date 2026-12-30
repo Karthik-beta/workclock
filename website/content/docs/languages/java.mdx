@@ -17,11 +17,11 @@ The package is on [Maven Central](https://central.sonatype.com/artifact/io.githu
 <dependency>
   <groupId>io.github.karthik-beta</groupId>
   <artifactId>workclock</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
 </dependency>
 ```
 
-With Gradle, add `implementation("io.github.karthik-beta:workclock:0.6.0")`. Run your application with `--enable-native-access=ALL-UNNAMED`.
+With Gradle, add `implementation("io.github.karthik-beta:workclock:0.7.0")`. Run your application with `--enable-native-access=ALL-UNNAMED`.
 
 On other platforms, build the native library with Rust 1.85 or later, compile the classes, and name the library in `-Dworkclock.library`:
 
@@ -62,8 +62,8 @@ public class Sla {
 Without a build tool, on Linux or macOS with the jar in the current directory:
 
 ```sh
-javac -cp workclock-0.6.0.jar Sla.java
-java --enable-native-access=ALL-UNNAMED -cp workclock-0.6.0.jar:. Sla
+javac -cp workclock-0.7.0.jar Sla.java
+java --enable-native-access=ALL-UNNAMED -cp workclock-0.7.0.jar:. Sla
 ```
 
 It prints:
