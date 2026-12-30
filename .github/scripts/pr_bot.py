@@ -5,8 +5,8 @@
 
 The comment welcomes them, says when a maintainer replies, gives the command for
 one failed check at a time, and thanks them after the merge. The thanks for a
-first pull request ask for a star, unless they gave one. The bot edits it as
-things change. It never closes, labels or fails anything.
+first pull request ask for a star. The bot edits it as things change. It
+never closes, labels or fails anything.
 
 Titles, names, logs and files come from anyone, so none of them gets into a
 comment: every message is written here, and only dates, numbers, commit hashes
@@ -261,13 +261,12 @@ def release_of(pr: dict[str, Any]) -> str:
 
 
 def star(pr: dict[str, Any], old: str) -> str:
-    """Ask for a star after a first pull request, until there is one."""
+    """Ask for a star after a first pull request."""
     url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
     # GitHub no longer says after the merge that it was the first, but the
-    # comment does. shortcut: reads every star, fine up to a few thousand.
-    if (WELCOME not in old.lower() and f"]({url})" not in old) or any(
-        user["login"] == pr["user"]["login"] for user in pages("stargazers")
-    ):
+    # comment does. Only collaborators can list the stars, so the bot can't check
+    # for one.
+    if WELCOME not in old.lower() and f"]({url})" not in old:
         return ""
     return pick(pr, STARS).format(url=url)
 

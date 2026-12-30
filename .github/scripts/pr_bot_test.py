@@ -10,6 +10,7 @@ import contextlib
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from datetime import timedelta
@@ -102,6 +103,9 @@ class GitHub:
                 self.comments.insert(0, {"id": 9, "body": text, **mine})
             return {}
         path, _, query = path.partition("?")
+        if path == "stargazers":
+            # GitHub shows the list to collaborators only, and the bot is none.
+            raise subprocess.CalledProcessError(1, "gh")
         if path == "commits":
             return [{"commit": {"committer": {"date": self.added}}}]
         if path == "actions/runs":
@@ -205,8 +209,8 @@ hub.comments = [{"id": 3, "body": MARKER, **person("someone")}]
 assert pr_bot.AGAIN[5] in hub.visit()
 assert hub.writes == [("POST", "issues/5/comments")]
 
-# The thanks for a first pull request ask for a star, until there is one. The
-# number of the pull request picks the wording, which then stays the same.
+# The thanks for a first pull request ask for a star. The number of the
+# pull request picks the wording, which then stays the same.
 LINK = "](https://github.com/o/r)"
 asked = set()
 for number in range(len(pr_bot.STARS)):
@@ -220,11 +224,7 @@ for number in range(len(pr_bot.STARS)):
     hub.visit(LATER)
     assert len(hub.writes) == count
 assert len(asked) == len(pr_bot.STARS)
-hub.lists["stargazers"] = [{"login": "someone"}, {"login": EVIL}]
-assert LINK not in hub.visit(LATER)
-# It takes no for an answer: it asks neither again nor on a later pull request.
-hub.lists["stargazers"] = []
-assert LINK not in hub.visit(LATER)
+# It takes no for an answer: it doesn't ask on a later pull request.
 hub = GitHub(pull(**person(association="CONTRIBUTOR")))
 hub.visit()
 hub.lists["pulls"][0] |= MERGE
