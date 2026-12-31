@@ -39,6 +39,12 @@ def person(login: str = EVIL, kind: str = "User", association: str = "NONE") -> 
 
 
 OWNER = person("owner", association="OWNER")
+NEWCOMER = person("newcomer")
+
+
+def starred(name: str, at: str = "2027-01-15T00:00:00Z") -> dict[str, Any]:
+    """Return one of a person's stars."""
+    return {"starred_at": at, "repo": {"full_name": name}}
 
 
 def pull(number: int = 5, **more: Any) -> dict[str, Any]:  # noqa: ANN401
@@ -71,7 +77,22 @@ class GitHub:
         self.jobs: list[dict[str, Any]] = []
         self.contains = "diverged"
         self.added = "2027-01-01T00:00:00Z"
+        self.stars: list[Any] | None = [starred("someone/else")]
+        self.merged = 1
         ci_report.api = pr_bot.api = self.api
+        pr_bot.public = self.public
+
+    def public(self, path: str) -> Any:  # noqa: ANN401
+        """Answer a call for what everybody can see."""
+        if path == "repos/o/r":
+            return {"created_at": "2026-10-22T00:00:00Z"}
+        if path.startswith("search/issues?"):
+            return {"total_count": self.merged}
+        assert path.startswith("users/newcomer/starred?"), path
+        if self.stars is None:
+            raise subprocess.CalledProcessError(1, "gh")
+        page = int(path.rpartition("=")[2])
+        return self.stars[(page - 1) * 100 : page * 100]
 
     def ci(self, conclusion: str | None, job: str = "", step: str = "") -> None:
         """Add a newer CI run, with one failed job if it has a name."""
@@ -95,17 +116,17 @@ class GitHub:
         if method != "GET":
             self.writes.append((method, path))
             if method == "PATCH":
-                self.comments[0]["body"] = body["body"]
+                number = int(path.rpartition("/")[2])
+                edited = next(c for c in self.comments if c["id"] == number)
+                edited["body"] = body["body"]
             elif path.endswith("/comments"):
                 # GitHub can return other line ends than it was given.
                 text = body["body"].replace("\n", "\r\n")
                 mine = person(BOT, "Bot")
-                self.comments.insert(0, {"id": 9, "body": text, **mine})
+                number = 9 + len(self.comments)
+                self.comments.insert(0, {"id": number, "body": text, **mine})
             return {}
         path, _, query = path.partition("?")
-        if path == "stargazers":
-            # GitHub shows the list to collaborators only, and the bot is none.
-            raise subprocess.CalledProcessError(1, "gh")
         if path == "commits":
             return [{"commit": {"committer": {"date": self.added}}}]
         if path == "actions/runs":
@@ -202,7 +223,11 @@ count = len(hub.writes)
 hub.contains = "diverged"
 hub.visit(LATER)
 assert len(hub.writes) == count
-assert hub.writes.count(("POST", "issues/5/comments")) == 1
+# The thank-you is a comment of its own, which GitHub sends a notification for.
+# The welcome keeps only its greeting.
+assert hub.writes.count(("POST", "issues/5/comments")) == 2
+ours = [c["body"] for c in hub.comments if c["user"]["login"] == BOT]
+assert ours[1] == f"{MARKER}\n\n{pr_bot.FIRST[5]}\n\n{pr_bot.BOT_HERE}"
 
 # A returning contributor, and someone who copies the marker.
 hub = GitHub(pull(**person(association="CONTRIBUTOR")))
@@ -210,39 +235,111 @@ hub.comments = [{"id": 3, "body": MARKER, **person("someone")}]
 assert pr_bot.AGAIN[5] in hub.visit()
 assert hub.writes == [("POST", "issues/5/comments")]
 
-# The thanks for a first pull request ask for a star. The number of the
-# pull request picks the wording, which then stays the same.
+# It asks for a star at two moments: when the checks pass, and in the first lines
+# of the thank-you. The wording stays the same on later visits.
 LINK = "](https://github.com/o/r)"
 asked = set()
-for number in range(len(pr_bot.STARS)):
-    hub = GitHub(pull(number))
+for number in range(300):
+    hub = GitHub(pull(number, **NEWCOMER))
     assert LINK not in hub.visit()
+    hub.ci("success")
+    text = hub.visit()
+    assert text.count(LINK) == 1, text
+    assert pr_bot.FAIR in text
+    asked.add(text.split("\n\n")[3])
     hub.lists["pulls"][0] |= MERGE
     text = hub.visit(LATER)
-    assert text.count(LINK) == 1, text
-    asked.add(text)
+    assert LINK in text.split("\n\n")[2], text
+    assert LINK not in hub.comments[1]["body"]
+    asked.add(text.split("\n\n")[2])
     count = len(hub.writes)
     hub.visit(LATER)
     assert len(hub.writes) == count
-assert len(asked) == len(pr_bot.STARS)
-# It takes no for an answer: it doesn't ask on a later pull request.
-hub = GitHub(pull(**person(association="CONTRIBUTOR")))
-hub.visit()
-hub.lists["pulls"][0] |= MERGE
-assert LINK not in hub.visit(LATER)
+assert len(asked) > 200, len(asked)
 
-# A welcome that an older version of the bot wrote still counts as the first.
-hub = GitHub(pull(**MERGE))
-old = "Thank you for your pull request, and welcome to workclock!"
-hub.comments = [{"id": 9, "body": f"{MARKER}\n\n{old}", **person(BOT, "Bot")}]
+# It does not ask while something is left to do.
+hub = GitHub(pull(**NEWCOMER))
+hub.ci("failure", "wasm", "Run npm test")
+assert LINK not in hub.visit()
+
+# It asks only somebody who can be seen not to have a star here.
+OLD = "2026-10-01T00:00:00Z"
+MANY = [starred("a/b")] * 100
+for stars, expected in [
+    ([starred("O/R")], True),
+    ([*MANY, starred("o/r")], True),
+    ([starred("a/b")], False),
+    (MANY, False),
+    ([*MANY[1:], starred("a/b", OLD), starred("o/r")], False),
+    (MANY * (pr_bot.STAR_PAGES + 1), None),
+    ([], None),
+    (None, None),
+]:
+    hub = GitHub(pull(**NEWCOMER, **MERGE))
+    hub.stars = stars
+    assert pr_bot.has_starred("newcomer") is expected
+    text = hub.visit(LATER)
+    assert (LINK in text) == (expected is False), text
+    assert pr_bot.STARRED not in text
+assert pr_bot.has_starred(EVIL) is None
+
+# A star that comes after asking gets a thank-you instead, which stays.
+for merged in ({}, MERGE):
+    hub = GitHub(pull(**NEWCOMER, **merged))
+    hub.ci("success")
+    assert LINK in hub.visit()
+    hub.stars = [starred("o/r")]
+    for _ in range(2):
+        text = hub.visit()
+        assert LINK not in text
+        assert pr_bot.STARRED in text
+
+# Somebody who comes back is asked only after a merge, and not for ever.
+returning = person("newcomer", association="CONTRIBUTOR")
+for merged, expected in [(pr_bot.ASK_UP_TO, True), (pr_bot.ASK_UP_TO + 1, False)]:
+    hub = GitHub(pull(**returning))
+    hub.merged = merged
+    hub.ci("success")
+    assert LINK not in hub.visit()
+    hub.lists["pulls"][0] |= MERGE
+    assert (LINK in hub.visit(LATER)) == expected
+
+# An older version of the bot wrote its thanks into the welcome. It stays one.
+hub = GitHub(pull(**NEWCOMER, **MERGE))
+old = f"{MARKER}\n\n{pr_bot.MERGED} Hooray."
+hub.comments = [{"id": 9, "body": old, **person(BOT, "Bot")}]
 assert LINK in hub.visit(LATER)
+assert {method for method, _ in hub.writes} == {"PATCH"}
+
+# What it says about the change is true.
+hub = GitHub(pull(**NEWCOMER))
+for merged_at, name, expected in [
+    ("2027-02-01T10:30:00Z", "x", "Monday|under two hours"),
+    ("2027-02-02T13:00:00Z", "x", "Tuesday|27 hours"),
+    ("2027-02-06T10:00:00Z", "x", "Saturday|UTC when"),
+    ("2027-02-06T10:00:00Z", "js/README.md", "Saturday|UTC when|JavaScript"),
+    ("2027-02-06T10:00:00Z", f"docs/{EVIL}.md", "Saturday|UTC when|docs|at 2 in"),
+]:
+    hub.lists |= {f"pulls/{n}/files": [{"filename": name}] for n in range(12)}
+    for number in range(12):
+        text = pr_bot.about(pull(number, merged_at=merged_at))
+        assert re.search(expected, text), text
 
 # Every line gets used, and none hides a fact or says what the code looks for.
-LISTS = (pr_bot.FIRST, pr_bot.AGAIN, pr_bot.CHEERS, pr_bot.PARTY, pr_bot.FOOTERS)
+LISTS = (
+    pr_bot.FIRST,
+    pr_bot.AGAIN,
+    pr_bot.CHEERS,
+    pr_bot.PARTY,
+    pr_bot.FOOTERS,
+    pr_bot.GRATEFUL,
+)
+for lines in (pr_bot.STARS, pr_bot.GREEN):
+    assert len(set(lines)) == len(lines)
+    assert all(line.count("]({url})") == 1 for line in lines)
 for lines in LISTS:
     assert len(set(lines)) == len(lines)
     for line in lines:
-        assert (pr_bot.WELCOME in line.lower()) == (lines is pr_bot.FIRST), line
         assert not re.search(r"[{}]|sorry|release|reply|https?:", line, re.I), line
 for number in range(max(map(len, LISTS))):
     for association, greetings in (
