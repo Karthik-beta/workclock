@@ -2,6 +2,10 @@
 
 
 
+## How you checked it
+
+<!-- One line is enough: a test you ran, or an answer you worked out by hand. -->
+
 ## Checklist
 
 New here? Leave open what you're unsure about, and we'll sort it out together.
