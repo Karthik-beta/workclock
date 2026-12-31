@@ -136,7 +136,7 @@ Every call ends, but its work grows with the range or amount it is given. `betwe
 
 Inputs finer than a language's precision are rejected, not truncated:
 
-- **Python:** NumPy `datetime64` and `timedelta64` values with digits below a microsecond raise `ValueError`. A pandas `Timestamp` or `Timedelta` passed on its own or in a list loses those digits with a `DeprecationWarning` in 0.7, and raises `ValueError` from 1.0; round it first, for example with `.floor("us")`.
+- **Python:** NumPy `datetime64` and `timedelta64` values with digits below a microsecond raise `ValueError`. So does a pandas `Timestamp` or `Timedelta` passed on its own or in a list; round it first, for example with `.floor("us")`.
 - **JavaScript:** rule times and ISO 8601 strings with digits below a millisecond raise `RangeError`, and so do instants in a `Float64Array` that are not whole milliseconds. Durations must be whole milliseconds within ±`Number.MAX_SAFE_INTEGER`, or they raise `RangeError`. A duration that is not a number or a `Temporal.Duration`, such as a string or a `BigInt`, raises `TypeError` and is not converted. Temporal instants and durations with digits below a millisecond raise `RangeError`, and so does a `Temporal.Duration` with years, months, weeks or days.
 
 Instants without a zone are rejected too, except in the compatibility layer and in NumPy arrays, which are read as UTC.
