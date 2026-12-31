@@ -61,6 +61,14 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           OPENED_BY: ${{ github.event.pull_request.user.login }}
         run: .github/scripts/commits-check.sh sign-off
+      # Coding agents add the file, and the person they work for deletes it.
+      - name: A human has read the change
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -e HUMAN-CHECK.md ]; then
+            echo "::error file=HUMAN-CHECK.md::Do what this file asks, then delete it."
+            exit 1
+          fi
       - run: .github/scripts/spdx-check.sh
         if: ${{ !cancelled() }}
       # Changelog fragments in changelog.d/ are well formed.

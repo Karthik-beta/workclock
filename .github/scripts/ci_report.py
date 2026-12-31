@@ -72,6 +72,15 @@ CHECKS = [
         quick=True,
     ),
     Check(
+        "HUMAN-001",
+        "rule",
+        "lint",
+        "A human has read the change",
+        "test ! -e HUMAN-CHECK.md",
+        "The person who opens the pull request does what the file asks and deletes it.",
+        "use-of-ai",
+    ),
+    Check(
         "SPDX-001",
         "rule",
         "lint",

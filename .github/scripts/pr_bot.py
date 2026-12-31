@@ -174,6 +174,15 @@ FORMAT = "The {language} code needs formatting. This does it:"
 FORMAT_HELP = "If you'd rather not, say so here and a maintainer will do it."
 TESTS = "The {language} tests don't pass yet. This runs them on your machine:"
 TESTS_HELP = "If the reason isn't clear, ask here and a maintainer will help."
+HUMAN = (
+    "One step is left for you, the person: read the change, do what HUMAN-CHECK.md "
+    "asks, then delete the file. This deletes it:"
+)
+HUMAN_COMMAND = (
+    "git rm HUMAN-CHECK.md && git commit --amend --no-edit && "
+    "git push --force-with-lease"
+)
+HUMAN_HELP = "If part of the change is unclear to you, ask here and we'll explain."
 
 COMMANDS = {check.code: check.reproduce for check in CHECKS}
 # What to ask for a failed check, the most useful first. A maintainer looks into
@@ -185,6 +194,7 @@ ASKS = {
     "JS-001": (TESTS.format(language="JavaScript"), COMMANDS["JS-001"], TESTS_HELP),
     "FMT-001": (FORMAT.format(language="Rust"), "cargo fmt --all", FORMAT_HELP),
     "RUFF-002": (FORMAT.format(language="Python"), "uvx ruff format", FORMAT_HELP),
+    "HUMAN-001": (HUMAN, HUMAN_COMMAND, HUMAN_HELP),
 }
 
 

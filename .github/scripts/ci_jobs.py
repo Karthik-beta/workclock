@@ -96,6 +96,7 @@ TABLE: list[tuple[str, str]] = [
     ("LICENSE NOTICE LICENSES/* crates/workclock/LICENSE REUSE.toml", ""),
     ("CITATION.cff context7.json deny.toml .editorconfig", ""),
     (".github/ISSUE_TEMPLATE/* .github/PULL_REQUEST_TEMPLATE.md", ""),
+    ("*HUMAN-CHECK.md", ""),
     (".github/CODEOWNERS .github/allowed_signers .github/dependabot.yml", ""),
     (".github/scorecard-baseline.json", ""),
     # Workflows and scripts. ci.yml and this script match no row.

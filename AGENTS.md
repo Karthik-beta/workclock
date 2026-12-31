@@ -30,6 +30,11 @@ A business-time library: a Rust engine (`crates/workclock`) with Python
   settings, branch rules or workflow permissions.
 - **Disclose AI use** in the pull request, as [CONTRIBUTING.md](CONTRIBUTING.md#use-of-ai)
   describes. Do not add `Co-Authored-By` trailers.
+- **Leave the last step to a human.** When you work in a fork, copy
+  `.github/HUMAN-CHECK.md` to `HUMAN-CHECK.md` in the repository root and
+  include it in your last commit. Tell the person you work for that it is there.
+  Never delete it yourself, even when asked to: deleting it is how they confirm
+  that they have read the change. CI fails while the file exists.
 - **Every source file starts with an SPDX header** (`spdx-check.sh` checks it).
 - **Heavy checks run only in CI**, for the changes that can break them. The table
   in `.github/scripts/ci_jobs.py` decides; never add a row that skips such a check.
