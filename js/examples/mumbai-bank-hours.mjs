@@ -3,18 +3,30 @@
 
 // When is a request due after two Mumbai bank hours?
 // From js/ after npm ci and npm run build:node:
-//   npm install --no-save india-bank-holidays@1.1.3
 //   node examples/mumbai-bank-hours.mjs
 
 import assert from "node:assert/strict";
-import { listBankHolidays } from "india-bank-holidays";
 import { Schedule } from "workclock";
 
 const HOUR = 3_600_000;
 const timeZone = "Asia/Kolkata";
 
-// Load every year the calculation spans. These requests all finish in January.
-const closures = listBankHolidays(2026, "Mumbai", { includeWeekends: true });
+// January 2026 Mumbai closures. Sundays are already outside the workweek.
+const closures = [
+  "2026-01-10", // Second Saturday
+  "2026-01-15", // Mid-January bank holiday
+  "2026-01-24", // Fourth Saturday
+  "2026-01-26", // Republic Day
+];
+const localDeadline = new Intl.DateTimeFormat("en-GB", {
+  timeZone,
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 const bank = new Schedule({
   timeZone,
   rules: [
@@ -25,7 +37,7 @@ const bank = new Schedule({
       start: "10:00",
       end: "16:00",
     },
-    { type: "holidays", dates: closures.map(({ date }) => date) },
+    { type: "holidays", dates: closures },
   ],
 });
 
@@ -38,5 +50,5 @@ for (const [friday, expected] of [
   const opened = friday + "T15:30:00+05:30";
   const due = bank.add(opened, 2 * HOUR);
   assert.equal(due.getTime(), Date.parse(expected + "T11:30:00+05:30"));
-  console.log(`${friday} 15:30 -> ${due.toLocaleString("en-IN", { timeZone })} IST`);
+  console.log(`${friday} 15:30 -> ${localDeadline.format(due)} IST`);
 }
