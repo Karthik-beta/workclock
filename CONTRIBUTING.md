@@ -59,6 +59,10 @@ AI tools are welcome, with two conditions:
   and can explain it in review. Changes that look generated and unreviewed are
   closed.
 
+If an agent worked on your change, it leaves a short `HUMAN-CHECK.md` for you.
+Read the change, work out one answer by hand, and delete the file; CI waits for
+that. If you wrote the change yourself, you won't see the file.
+
 If you work with a coding agent, point it at [AGENTS.md](AGENTS.md): the rules
 it must follow and the checks that keep the project's security posture from
 slipping.

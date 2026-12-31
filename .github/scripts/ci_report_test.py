@@ -25,6 +25,7 @@ from ci_report import CHECKS, LOG_LINES, check_for, clean, run_failures
 
 for job, step, code, kind in [
     ("lint", "Commits are signed off under the DCO", "DCO-001", "rule"),
+    ("lint", "A human has read the change", "HUMAN-001", "rule"),
     ("lint", "Run google/osv-scanner-action/osv@32d3cd4", "OSV-001", "rule"),
     ("lint", "Run actions/checkout@3d3c42e", "INFRA-001", "infrastructure"),
     ("wasm", "Set up job", "INFRA-001", "infrastructure"),

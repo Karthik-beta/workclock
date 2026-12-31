@@ -143,6 +143,7 @@ for conclusion, job, step, expected in [
     ("action_required", "", "", pr_bot.NEEDS_APPROVAL),
     ("failure", "lint", "Commits are signed off under the DCO", pr_bot.SIGN_OFF),
     ("failure", "lint", "Run cargo fmt --all --check", "cargo fmt --all"),
+    ("failure", "lint", "A human has read the change", "git rm HUMAN-CHECK.md &&"),
     ("failure", "python-test (x)", "Run uv run pytest", "uv run pytest"),
     ("failure", "lint", "Run zizmor .github/", pr_bot.OURS),
     ("failure", "wasm", "Set up job", pr_bot.OURS),
