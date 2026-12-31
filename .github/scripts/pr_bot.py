@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Karthik P
 # SPDX-License-Identifier: MIT
-"""Keeps one comment on each pull request from an outside contributor.
+"""Writes a welcome and a thank-you on each pull request from an outsider.
 
-The comment welcomes them, says when a maintainer replies, gives the command for
-one failed check at a time, and thanks them after the merge. The thanks for a
-first pull request ask for a star. The bot edits it as things change. It
-never closes, labels or fails anything.
+The welcome says when a maintainer replies and gives the command for one failed
+check at a time. The bot edits it as things change. The thank-you after the merge
+is a comment of its own, because GitHub sends no notification for an edit. Both
+can ask for a star, but only somebody whose public stars don't include this
+project. The bot never closes, labels or fails anything.
 
 Titles, names, logs and files come from anyone, so none of them gets into a
 comment: every message is written here, and only dates, numbers, commit hashes
@@ -14,12 +15,14 @@ and release versions are filled in.
 """
 
 import html
+import json
 import os
 import re
 import subprocess
 import sys
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time, timedelta
+from fnmatch import fnmatchcase
 from typing import Any
 
 from ci_report import CHECKS, files, pages, run_failures
@@ -35,8 +38,6 @@ WATCHED = timedelta(days=90)
 # The number of the pull request picks one line from each list. Facts and requests
 # always read the same, and nothing jokes about a failed check or a late reply.
 
-# In every line of FIRST: it tells star() that the pull request was the first.
-WELCOME = "welcome to workclock"
 FIRST = [
     "Hello, and welcome to workclock! The library only counts business hours, but "
     "good ideas are welcome at any hour.",
@@ -82,15 +83,13 @@ AGAIN = [
 ]
 BOT_HERE = "I'm a bot."
 FOOTERS = [
-    "I keep this one comment up to date and don't post others.",
-    "This is my only comment. I just keep editing it, like a nervous novelist.",
-    "One comment is all I get, so I keep it up to date.",
-    "I'll update this comment instead of filling your inbox. You're welcome, inbox.",
-    "I only ever write this one comment, and I update it when something changes. The "
-    "humans do the rest of the talking.",
-    "I live in this one comment and tidy it when things change. It's small, but it's "
-    "home.",
-    "I never sleep, but I do stay in this one comment and keep it current.",
+    "I keep this comment up to date instead of posting a new one for every push.",
+    "I just keep editing this comment, like a nervous novelist.",
+    "I update this comment instead of filling your inbox. You're welcome, inbox.",
+    "I edit this comment when something changes. The humans do the other talking.",
+    "I live in this comment and tidy it when things change. It's small, but it's home.",
+    "I never sleep, but I do keep this comment current.",
+    "I say hello, I say thank you, and in between I only edit this comment.",
 ]
 PROMISE = "A maintainer will reply by {by}."
 LATE = (
@@ -139,6 +138,72 @@ PARTY = [
 ]
 NEXT_RELEASE = "Your change will be in the next release."
 RELEASED = "Your change is in [workclock {version}]({url})."
+
+# What the star request after a merge starts with: something true about this pull
+# request.
+WEEKEND = [
+    "Merged on a {day}. workclock doesn't count those as working days, but we noticed.",
+    "A {day} merge! Officially zero business hours, unofficially much appreciated.",
+    "It was {day} in UTC when this went in, so by our own rules it took no working "
+    "time at all.",
+]
+WEEKDAY = [
+    "Merged on a {day}, and it was business hours somewhere.",
+    "{day}s are better with a merge in them.",
+    "For the record, it was {day} in UTC, and a good one.",
+    "Another {day}, another clock that behaves a little better.",
+]
+QUICK = [
+    "From opened to merged in {took}. Some meetings take longer.",
+    "Opened to merged in {took}, and nobody had to schedule a call.",
+    "This took {took} from start to merge, nights and lunch breaks included.",
+]
+# The first row with a pattern that matches a changed file wins.
+AREAS = [
+    (
+        "crates/workclock/src/*",
+        [
+            "Your work is in the engine now, so every language we support gets it.",
+            "The borrow checker let you through, and it doesn't do that for just "
+            "anyone.",
+        ],
+    ),
+    (
+        "python/* crates/workclock-py/* tests/python/* examples/python/*",
+        [
+            "Somewhere a Python developer is about to not write their own timedelta "
+            "loop.",
+            "Python has batteries included, and you just charged one.",
+        ],
+    ),
+    (
+        "js/* crates/workclock-wasm/*",
+        [
+            "Everyone who has ever fought JavaScript's Date object owes you one.",
+            "In JavaScript, January is month 0. You came to help anyway.",
+        ],
+    ),
+    (
+        "dotnet/* ruby/* java/* crates/workclock-ffi/*",
+        [
+            "One engine, many languages, and one more person who knows how they fit.",
+        ],
+    ),
+    (
+        "website/*",
+        [
+            "The website looks better already. Websites never say thank you, so we do.",
+        ],
+    ),
+    (
+        "*.md",
+        [
+            "Good docs save people more hours than we can count, and counting hours "
+            "is our whole job.",
+            "Someone will read what you wrote at 2 in the morning and be grateful.",
+        ],
+    ),
+]
 STARS = [
     "We can work out the business hours between any two moments, except between now"
     " and [your star]({url}).",
@@ -163,7 +228,71 @@ STARS = [
     "deadlines, that is a grand gesture.",
     "It is always business hours somewhere, and [the star button]({url}) is open "
     "there too.",
+    "You have code in this project now. [Starring it]({url}) is technically "
+    "supporting your own work, and we think that's healthy.",
+    "Other people find workclock through [its stars]({url}), and then they find "
+    "what you made.",
+    "If a friend had built this, you'd [give it a star]({url}). Good news: you did, "
+    "partly.",
+    "Sailors used stars to tell the time. We'd use [yours]({url}) mostly to feel "
+    "good about ourselves.",
+    "There is one button we can't press for you, and it's [this one]({url}).",
+    "A clock has twelve numbers and no feelings. The maintainer has feelings, and "
+    "[a star]({url}) helps.",
+    "We don't have stickers. We do have [a star button]({url}), and you've earned "
+    "the right to press it.",
+    "Leap seconds are being retired. [Your star]({url}) could have the free slot.",
+    "Next time you need to find this project again, [a star]({url}) works better "
+    "than 40 open tabs.",
+    "Every project has a wish list. Ours says: fewer time zones, or [one more "
+    "star]({url}). Only one of those is realistic.",
+    "Ask the clock when it's a good time to [leave a star]({url}). It says now. It "
+    "always says now.",
+    "[A star]({url}) weighs nothing, needs no tests and has never caused a merge "
+    "conflict.",
+    "The robots want to give you a medal, but they only have [a star "
+    "button]({url}), and it works the other way round.",
+    "Wishing on a star is slow and unreliable. [Clicking on one]({url}) works the "
+    "first time.",
+    "Some stars take a million years to form. [This kind]({url}) is faster.",
+    "Two in the morning can happen twice, or not at all. [A star]({url}) happens "
+    "once, and we remember it.",
+    "If workclock ever saves you an hour, [a star]({url}) is a fair price. We'll "
+    "take it in advance, too.",
 ]
+# While the pull request is open, next to the news that the checks pass.
+GREEN = [
+    "While the robots celebrate: [the star button]({url}) has no checks to pass at "
+    "all.",
+    "You have a minute while the humans catch up. [A star]({url}) takes one second "
+    "of it.",
+    "That was the hard button to turn green. [The easy one]({url}) turns yellow.",
+    "Waiting for a review is a fine time for stargazing. [We know a place]({url}).",
+    "The checks gave you a green light. If workclock deserves [a yellow "
+    "star]({url}), we'd be delighted.",
+    "Our tests can check a lot, but not whether you like the project. [This "
+    "button]({url}) can.",
+    "Now that the machines like you: if you like us back, [there's a button for "
+    "that]({url}).",
+    "The machines are done and the kettle is on. [Stars]({url}) go well with tea.",
+    "If you got this far, you've read more of workclock than most. [Worth a "
+    "star]({url})?",
+]
+FAIR = "It makes no difference to the review."
+# Every line starts with STARRED, which tells star() that it has said thanks.
+STARRED = "Thank you for the star!"
+GRATEFUL = [
+    "The night shift is fully staffed again.",
+    "It has been filed under good news.",
+    "The clocks are all pretending not to have noticed. They noticed.",
+    "One time zone bug has been given the day off, as promised.",
+    "The maintainer is smiling, in local time.",
+    "It's shining at the right hours and everything.",
+    "This bot has no feelings, and it felt that.",
+]
+# Somebody who keeps coming back has seen the button.
+ASK_UP_TO = 3
+STAR_PAGES = 10
 
 SIGN_OFF = (
     "One thing is missing: a sign-off line on each commit, which says that you may "
@@ -270,34 +399,103 @@ def release_of(pr: dict[str, Any]) -> str:
     return NEXT_RELEASE
 
 
+def public(path: str) -> Any:  # noqa: ANN401
+    """Call the GitHub API for what everybody can see."""
+    dated = "Accept: application/vnd.github.star+json"  # Adds starred_at to stars.
+    command = ["gh", "api", "-H", dated, path]
+    out = subprocess.run(command, stdout=subprocess.PIPE, check=True, encoding="utf-8")
+    return json.loads(out.stdout)
+
+
+def has_starred(login: str) -> bool | None:
+    """Whether a person has starred the project, or None if nobody can tell.
+
+    Only collaborators can list who starred a repository, but anyone can list what
+    a person starred. A private profile looks like one without stars.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9-]+", login):
+        return None
+    repository = os.environ["GITHUB_REPOSITORY"]
+    try:
+        created = when(public(f"repos/{repository}")["created_at"])
+        for page in range(1, STAR_PAGES + 1):
+            stars = public(f"users/{login}/starred?per_page=100&page={page}")
+            if any(s["repo"]["full_name"].lower() == repository.lower() for s in stars):
+                return True
+            if not stars:
+                return None if page == 1 else False
+            if when(stars[-1]["starred_at"]) < created:  # The newest come first.
+                return False
+    except (subprocess.CalledProcessError, KeyError, ValueError):
+        pass
+    return None
+
+
+def merges(login: str) -> int:
+    """Return how many pull requests of a person are merged."""
+    repository = os.environ["GITHUB_REPOSITORY"]
+    query = f"repo:{repository}+is:pr+is:merged+author:{login}"
+    return int(public(f"search/issues?q={query}&per_page=1")["total_count"])
+
+
 def star(pr: dict[str, Any], old: str) -> str:
-    """Ask for a star after a first pull request."""
+    """Ask for a star, or say thanks for one that came after asking."""
     url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
-    # GitHub no longer says after the merge that it was the first, but the
-    # comment does. Only collaborators can list the stars, so the bot can't check
-    # for one.
-    if WELCOME not in old.lower() and f"]({url})" not in old:
+    login = pr["user"]["login"]
+    asked = f"]({url})" in old
+    starred = has_starred(login)
+    if starred and (asked or STARRED in old):
+        return f"{STARRED} {pick(pr, GRATEFUL)}"
+    if starred is not False:
         return ""
-    return pick(pr, STARS).format(url=url)
+    if not pr["merged_at"]:
+        return f"\N{WHITE MEDIUM STAR} {pick(pr, GREEN).format(url=url)} {FAIR}"
+    if not asked and merges(login) > ASK_UP_TO:
+        return ""
+    return f"\N{WHITE MEDIUM STAR} {about(pr)} {pick(pr, STARS).format(url=url)}"
 
 
-def message(
+def about(pr: dict[str, Any]) -> str:
+    """Return a line about when the pull request was merged, or what it changes."""
+    merged = when(pr["merged_at"])
+    hours = (merged - when(pr["created_at"])) // timedelta(hours=1)
+    lines = [*(WEEKEND if merged.weekday() > 4 else WEEKDAY)]
+    if hours < 72:
+        lines += QUICK
+    changed = files(pr["number"])
+    for patterns, more in AREAS:
+        if any(fnmatchcase(file, p) for file in changed for p in patterns.split()):
+            lines += more
+            break
+    took = f"{hours} hours" if hours > 1 else "under two hours"
+    return pick(pr, lines).format(day=f"{merged:%A}", took=took)
+
+
+def comment(*parts: str) -> str:
+    """Return the text of a comment."""
+    return "\n\n".join([MARKER, *filter(None, parts)])
+
+
+def welcome(
     pr: dict[str, Any], comments: list[dict[str, Any]], old: str, now: datetime
 ) -> str:
-    """Return the whole comment that the pull request should have."""
-    if pr["merged_at"]:
-        parts = [f"{MERGED} {pick(pr, PARTY)}", release_of(pr), star(pr, old)]
-    else:
-        due = when(pr["created_at"]) + REPLY_WITHIN
-        by = f"{due.day} {due:%B %Y, %H:%M} UTC"
-        reply = (LATE if now > due else PROMISE).format(by=by)
-        if any(map(maintainer, [*comments, *pages(f"pulls/{pr['number']}/reviews")])):
-            reply = ""
-        first = pr["author_association"] != "CONTRIBUTOR"
-        parts = [pick(pr, FIRST if first else AGAIN), checks(pr), reply]
-    return "\n\n".join(
-        [MARKER, *filter(None, parts), f"{BOT_HERE} {pick(pr, FOOTERS)}"]
-    )
+    """Return the comment that an open pull request should have."""
+    due = when(pr["created_at"]) + REPLY_WITHIN
+    by = f"{due.day} {due:%B %Y, %H:%M} UTC"
+    reply = (LATE if now > due else PROMISE).format(by=by)
+    if any(map(maintainer, [*comments, *pages(f"pulls/{pr['number']}/reviews")])):
+        reply = ""
+    first = pr["author_association"] != "CONTRIBUTOR"
+    state = checks(pr)
+    ask = star(pr, old) if first and state.startswith(PASSED) else ""
+    greeting = pick(pr, FIRST if first else AGAIN)
+    return comment(greeting, state, ask, reply, f"{BOT_HERE} {pick(pr, FOOTERS)}")
+
+
+def thanks(pr: dict[str, Any], old: str) -> str:
+    """Return the comment that a merged pull request should have."""
+    done = f"{MERGED} {pick(pr, PARTY)}"
+    return comment(done, star(pr, old), release_of(pr), BOT_HERE)
 
 
 def watched(since: datetime) -> Iterator[dict[str, Any]]:
@@ -314,23 +512,30 @@ def watched(since: datetime) -> Iterator[dict[str, Any]]:
 
 
 def update(pr: dict[str, Any], now: datetime, *, live: bool) -> str:
-    """Write or edit the comment, and return what changed."""
+    """Write or edit the comments, and return what changed."""
     path = f"issues/{pr['number']}"
     comments = list(pages(f"{path}/comments"))
     # Anyone can write the marker, so the author counts too.
-    ours = [
-        comment
+    ours = {
+        MERGED in comment["body"]: (
+            comment["id"],
+            comment["body"].replace("\r\n", "\n").strip(),
+        )
         for comment in comments
         if (comment["user"] or {}).get("login") == BOT
         and comment["body"].startswith(MARKER)
-    ]
-    old = ours[0]["body"].replace("\r\n", "\n").strip() if ours else ""
+    }
+    number, old = ours.get(bool(pr["merged_at"]), (None, ""))
     # Once it names the release, there is nothing more to say.
     if RELEASED.split("{")[0] in old:
         return ""
-    new = message(pr, comments, old, now)
-    if new == old:
-        return ""
+    new = thanks(pr, old) if pr["merged_at"] else welcome(pr, comments, old, now)
+    changes = [(number, new)] if new != old else []
+    if pr["merged_at"] and False in ours:
+        # The checks, the promise and the request in the welcome are out of date.
+        number, old = ours[False]
+        greeting = comment(old.split("\n\n")[1], BOT_HERE)
+        changes += [(number, greeting)] if greeting != old else []
     late = LATE.split("{")[0]
     remind = late in new and late not in old
     if live:
@@ -338,11 +543,13 @@ def update(pr: dict[str, Any], now: datetime, *, live: bool) -> str:
             # An edited comment notifies nobody, and an assignment does.
             owner = os.environ["GITHUB_REPOSITORY_OWNER"]
             api(f"{path}/assignees", "POST", {"assignees": [owner]})
-        if ours:
-            api(f"issues/comments/{ours[0]['id']}", "PATCH", {"body": new})
-        else:
-            api(f"{path}/comments", "POST", {"body": new})
-    return new + ("\n\n(and assigns the maintainer)" if remind else "")
+        for number, body in changes:
+            if number:
+                api(f"issues/comments/{number}", "PATCH", {"body": body})
+            else:
+                api(f"{path}/comments", "POST", {"body": body})
+    shown = [body for _, body in changes]
+    return "\n\n".join([*shown, *["(and assigns the maintainer)"] * remind])
 
 
 def main() -> int:
