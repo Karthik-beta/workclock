@@ -112,7 +112,7 @@ files = [
 
 [[tool.mypy.overrides]]
 # These test dependencies do not ship type information.
-module = ["business_duration", "businesstimedelta.*", "dateutil.*", "pytz.*"]
+module = ["business_duration", "businesstimedelta.*", "croniter.*", "dateutil.*", "pytz.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
