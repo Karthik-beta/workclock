@@ -39,3 +39,28 @@ def test_overnight() -> None:
         "Sat 28 Mar 22:00 -> Sun 29 Mar 06:00: 7:00:00",
         "Sat 24 Oct 22:00 -> Sun 25 Oct 06:00: 9:00:00",
     ]
+
+def test_croniter_example() -> None:
+    output = subprocess.run(
+        [sys.executable, str(EXAMPLES / "croniter_example.py")],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    assert output == [
+        "Fri 01 Jan 18:30 -> Mon 04 Jan 09:00",
+        "Fri 01 Jan 13:30 -> Fri 01 Jan 14:00",
+        "Fri 01 Jan 10:30 -> Fri 01 Jan 10:30",
+    ]
+
+
+
+
+
+
+
+
+
+
+
+
