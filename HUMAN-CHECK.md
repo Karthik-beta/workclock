@@ -17,11 +17,3 @@ It takes a few minutes:
    ```
 
 Then push. Thank you for being the human in the loop!
-
-
-
-
-
-
-
-
