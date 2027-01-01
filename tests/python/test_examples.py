@@ -53,4 +53,3 @@ def test_croniter_example() -> None:
         "Fri 01 Jan 13:30 -> Fri 01 Jan 14:00",
         "Fri 01 Jan 10:30 -> Fri 01 Jan 10:30",
     ]
-
