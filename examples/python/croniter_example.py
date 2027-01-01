@@ -41,28 +41,3 @@ if __name__ == "__main__":
         due = croniter("30 * * * *", after).get_next(datetime)
         run_at = move_into_working_hours(due)
         print(f"{due:%a %d %b %H:%M} -> {run_at:%a %d %b %H:%M}")
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
