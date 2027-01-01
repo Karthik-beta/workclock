@@ -1,4 +1,6 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-FileCopyrightText: 2027 Vinod Guruswamy
+# SPDX-License-Identifier: MIT
+
 """Move a croniter run into working hours.
 
 croniter works out when a job is due; workclock moves that moment to the
@@ -14,12 +16,8 @@ from croniter import croniter
 from workclock import Break, Schedule, WorkDay
 
 office = Schedule(
-    WorkDay(
-        time(9),
-        time(17),
-        breaks=[Break(time(13), time(14))],
-    ),
-    tz="Asia/Kolkata",
+    [WorkDay(time(9), time(17)), Break(time(13), time(14))],
+    time_zone="Asia/Kolkata",
 )
 
 
@@ -43,3 +41,28 @@ if __name__ == "__main__":
         due = croniter("30 * * * *", after).get_next(datetime)
         run_at = move_into_working_hours(due)
         print(f"{due:%a %d %b %H:%M} -> {run_at:%a %d %b %H:%M}")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
