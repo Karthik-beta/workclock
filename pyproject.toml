@@ -43,6 +43,7 @@ dev = [
     "business-duration==0.68",
     "businesstimedelta==1.0.1",
     "coverage>=7.18.0",
+    "croniter>=8.0.1",
     "holidays",
     "hypothesis",
     "jsonschema",
