@@ -12,7 +12,6 @@ from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from croniter import croniter
-
 from workclock import Break, Schedule, WorkDay
 
 office = Schedule(
