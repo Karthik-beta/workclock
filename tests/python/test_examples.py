@@ -40,6 +40,7 @@ def test_overnight() -> None:
         "Sat 24 Oct 22:00 -> Sun 25 Oct 06:00: 9:00:00",
     ]
 
+
 def test_croniter_example() -> None:
     output = subprocess.run(
         [sys.executable, str(EXAMPLES / "croniter_example.py")],
@@ -52,15 +53,4 @@ def test_croniter_example() -> None:
         "Fri 01 Jan 13:30 -> Fri 01 Jan 14:00",
         "Fri 01 Jan 10:30 -> Fri 01 Jan 10:30",
     ]
-
-
-
-
-
-
-
-
-
-
-
 
