@@ -29,3 +29,15 @@ test("the overnight example prints what it claims", () => {
     "2026-10-24T21:00:00Z -> 2026-10-25T06:00:00Z: 9 h",
   ]);
 });
+
+test("the Mumbai bank-hours example prints what it claims", () => {
+  const script = fileURLToPath(
+    new URL("../examples/mumbai-bank-hours.mjs", import.meta.url),
+  );
+  const output = execFileSync(process.execPath, [script], { encoding: "utf8" });
+  expect(output.trim().split(/\r?\n/)).toEqual([
+    "2026-01-02 15:30 -> 03 Jan 2026, 11:30 IST",
+    "2026-01-09 15:30 -> 12 Jan 2026, 11:30 IST",
+    "2026-01-23 15:30 -> 27 Jan 2026, 11:30 IST",
+  ]);
+});
